@@ -5,7 +5,7 @@ import { defineConfig } from "astro/config";
 import { execSync } from "node:child_process";
 
 import { repository } from "./scripts/repository.mjs";
-import { versionAt } from "./scripts/version.mjs";
+import { buildInfo } from "./scripts/version.mjs";
 
 // The public site URL, used for canonical links. It is threadshot.app unless
 // SITE_URL overrides it (for a fork or a staging copy).
@@ -26,6 +26,7 @@ const fullCommit = () => {
 
 const commit = fullCommit();
 const repo = repository();
+const build = buildInfo(commit);
 
 export default defineConfig({
   site: /^https?:\/\//i.test(siteDomain) ? siteDomain : `https://${siteDomain}`,
@@ -48,7 +49,8 @@ export default defineConfig({
     // a new Date() would be the time of the visit rather than of the build.
     define: {
       __BUILD_COMMIT__: JSON.stringify(commit),
-      __BUILD_VERSION__: JSON.stringify(versionAt(commit)),
+      __BUILD_VERSION__: JSON.stringify(build.version),
+      __BUILD_FEATURES__: JSON.stringify(build.features),
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
       __REPOSITORY__: JSON.stringify(repo),
     },

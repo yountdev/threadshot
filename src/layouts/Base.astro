@@ -130,6 +130,13 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
           class="flex flex-col gap-y-1 tabular-nums sm:shrink-0 sm:items-end lg:flex-row lg:gap-x-4"
         >
           {
+            __BUILD_FEATURES__ && (
+              <span class="text-ink lg:border-r lg:border-line lg:pr-4">
+                Preview: {__BUILD_FEATURES__}
+              </span>
+            )
+          }
+          {
             __BUILD_COMMIT__ && (
               <span>
                 {__BUILD_VERSION__ && (
