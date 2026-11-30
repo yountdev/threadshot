@@ -33,5 +33,18 @@
   // Daily GIF/MP4 export counts (src/server/exportQuota.ts).
   "kv_namespaces": [
     { "binding": "LIMITS", "id": "5a916ed63c5448cb82fcf50da1d1b992" }
-  ]
+  ],
+  // Previews (dev.threadshot.app) get none of the above unless listed here.
+  // Their own namespaces keep preview traffic off production's counts.
+  "previews": {
+    "ratelimits": [
+      { "name": "X_POST_LIMIT", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } },
+      { "name": "X_REPLIES_LIMIT", "namespace_id": "2002", "simple": { "limit": 30, "period": 60 } },
+      { "name": "REDDIT_API_LIMIT", "namespace_id": "2003", "simple": { "limit": 30, "period": 60 } },
+      { "name": "ANIMATED_EXPORT_LIMIT", "namespace_id": "2004", "simple": { "limit": 2, "period": 60 } }
+    ],
+    "kv_namespaces": [
+      { "binding": "LIMITS", "id": "bbb15ec1a47f4025b3f6ea603ac73b96" }
+    ]
+  }
 }

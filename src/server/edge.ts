@@ -20,8 +20,8 @@ const visitorOf = (context: APIContext) => {
 };
 
 // Seconds until the visitor may try again, or 0 when this request is allowed.
-// Preview versions (dev.threadshot.app) get no rate-limit bindings, so there
-// the request goes through unlimited.
+// A Worker version without the binding (an older preview) lets the request
+// through unlimited.
 export const limitVisitor = async (name: LimitName, context: APIContext) => {
   const limiter = env[name] as RateLimit | undefined;
   if (!limiter) {

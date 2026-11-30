@@ -7,8 +7,8 @@ import { createRateLimit } from "../../server/rateLimit";
 import { isAllowedXClient, visitorOf } from "../../server/xAccess";
 
 // Animated exports are rendered in the browser; this only hands out permission
-// for one. Previews get no rate-limit binding, so this isolate-local limit
-// stands in for it there.
+// for one. This isolate-local limit backs up the rate-limit binding, which a
+// Worker version can be missing.
 const isLimited = createRateLimit({ limit: 2, windowMs: 60_000 });
 
 const json = (body: QuotaResult, status = 200) =>
