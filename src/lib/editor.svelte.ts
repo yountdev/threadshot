@@ -1,5 +1,6 @@
 import { domToBlob } from "modern-screenshot";
 
+import { account } from "./account.svelte";
 import type { AnimatedKind } from "./animated";
 import { captureOptions } from "./capture";
 
@@ -13,6 +14,12 @@ import {
 } from "../functions/util/format";
 import type { CommentSort } from "../types/reddit";
 import { exportScale, type FrameBackground } from "./frame";
+import {
+  DEFAULTS_KEY,
+  readStoredDefaults,
+  SAVED_OPTIONS,
+  type SavedOption,
+} from "./savedOptions";
 
 export type ScreenshotTheme = "light" | "dark";
 export type PostBodyMode = "full" | "snippet" | "off";
@@ -44,50 +51,6 @@ export interface CropTarget {
 const FILE_NAME = "threadshot";
 const PREVIEW_ID = "reddit-preview";
 
-// The options "Save as default" keeps in the browser's local storage.
-const DEFAULTS_KEY = "threadshot:defaults";
-const SAVED_OPTIONS = [
-  "theme",
-  "hideWatermark",
-  "imageColumns",
-  "postBody",
-  "isCensorUsernames",
-  "isCensorSubreddits",
-  "redactStyle",
-  "hidePostTags",
-  "hideUserFlair",
-  "showSubredditIcon",
-  "showProfileIcons",
-  "showXProfileIcons",
-  "xInlineNames",
-  "showParentPost",
-  "showFullText",
-  "showCommunityNote",
-  "showXReplies",
-  "xReplyCount",
-  "xReplySort",
-  "showLogo",
-  "hideBots",
-  "showComments",
-  "topLevelComments",
-  "commentReplies",
-  "replyDepth",
-  "commentSort",
-  "showDate",
-  "dateFormat",
-  "timeDisplay",
-  "timeFormat",
-  "frameEnabled",
-  "framePreset",
-  "frameBackground",
-  "frameColor",
-  "framePadding",
-  "frameRadius",
-  "frameShadow",
-  "frameBlur",
-  "frameDim",
-] as const;
-type SavedOption = (typeof SAVED_OPTIONS)[number];
 
 // Touch devices share the image, since a download lands in the Files app.
 export const isTouchDevice = () => matchMedia("(pointer: coarse)").matches;
@@ -163,16 +126,19 @@ class EditorState {
 
   constructor() {
     this.loadDefaults();
+    // An account's defaults win over this browser's once they arrive.
+    account.onChange((user) => {
+      if (user?.settings) {
+        this.applyDefaults(user.settings);
+      }
+    });
   }
 
-  // Storage can be missing or blocked (private browsing), so failures are quiet.
   private loadDefaults() {
-    let saved: Record<string, unknown>;
-    try {
-      saved = JSON.parse(localStorage.getItem(DEFAULTS_KEY) ?? "{}");
-    } catch {
-      return;
-    }
+    this.applyDefaults(readStoredDefaults());
+  }
+
+  private applyDefaults(saved: Record<string, unknown>) {
     const options = this as unknown as Record<SavedOption, unknown>;
     for (const key of SAVED_OPTIONS) {
       if (typeof saved[key] === typeof options[key]) {
@@ -181,16 +147,22 @@ class EditorState {
     }
   }
 
-  saveDefaults = () => {
-    const options = Object.fromEntries(
-      SAVED_OPTIONS.map((key) => [key, this[key]])
-    );
+  defaultsSnapshot = () =>
+    Object.fromEntries(SAVED_OPTIONS.map((key) => [key, this[key]]));
+
+  // Saves to this browser and, when signed in, to the account.
+  saveDefaults = async (): Promise<"account" | "browser" | "failed"> => {
+    const options = this.defaultsSnapshot();
+    let isLocal = true;
     try {
       localStorage.setItem(DEFAULTS_KEY, JSON.stringify(options));
-      return true;
     } catch {
-      return false;
+      isLocal = false;
     }
+    if (account.isSignedIn) {
+      return (await account.saveSettings(options)) ? "account" : isLocal ? "browser" : "failed";
+    }
+    return isLocal ? "browser" : "failed";
   };
 
   // How many settings only shown in Advanced have been moved off their default.

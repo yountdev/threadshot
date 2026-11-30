@@ -1,0 +1,112 @@
+import type { APIRoute } from "astro";
+
+import {
+  currentUserId,
+  database,
+  fail,
+  isAllowedRequest,
+  json,
+  readJson,
+  requireUser,
+  turnstileSiteKey,
+  unavailable,
+} from "../../../server/accounts";
+import { SESSION_COOKIE } from "../../../server/authCore";
+
+interface PasskeyRow {
+  id: string;
+  name: string;
+  backed_up: number;
+  created_at: number;
+  last_used_at: number | null;
+}
+
+// Who is signed in, with their settings, passkeys and recovery code count.
+export const GET: APIRoute = async (context) => {
+  if (!isAllowedRequest(context)) {
+    return fail(403, "Cross-site requests are not allowed.");
+  }
+  const db = database();
+  if (!db) {
+    return json({ available: false, user: null });
+  }
+  try {
+    const userId = await currentUserId(db, context);
+    if (!userId) {
+      return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
+    }
+    const [user, settings, passkeys, codes] = await db.batch([
+      db.prepare("SELECT created_at, history_enabled FROM users WHERE id = ?").bind(userId),
+      db.prepare("SELECT settings, version FROM user_settings WHERE user_id = ?").bind(userId),
+      db
+        .prepare(
+          "SELECT id, name, backed_up, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at"
+        )
+        .bind(userId),
+      db
+        .prepare(
+          "SELECT COUNT(*) AS left FROM recovery_codes WHERE user_id = ? AND used_at IS NULL"
+        )
+        .bind(userId),
+    ]);
+    const userRow = user.results[0] as { created_at: number; history_enabled: number } | undefined;
+    if (!userRow) {
+      return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
+    }
+    const settingsRow = settings.results[0] as { settings: string; version: number } | undefined;
+    return json({
+      available: true,
+      user: {
+        createdAt: userRow.created_at,
+        historyEnabled: userRow.history_enabled === 1,
+        settings: settingsRow ? JSON.parse(settingsRow.settings) : null,
+        settingsVersion: settingsRow?.version ?? 0,
+        passkeys: (passkeys.results as unknown as PasskeyRow[]).map((row) => ({
+          id: row.id,
+          name: row.name,
+          synced: row.backed_up === 1,
+          createdAt: row.created_at,
+          lastUsedAt: row.last_used_at,
+        })),
+        recoveryCodesLeft: (codes.results[0] as { left: number } | undefined)?.left ?? 0,
+      },
+    });
+  } catch {
+    return json({ available: false, user: null });
+  }
+};
+
+export const PATCH: APIRoute = async (context) => {
+  const auth = await requireUser(context);
+  if (auth instanceof Response) {
+    return auth;
+  }
+  const body = await readJson(context.request);
+  if (typeof body.historyEnabled !== "boolean") {
+    return fail(400, "Nothing to change.");
+  }
+  try {
+    await auth.db
+      .prepare("UPDATE users SET history_enabled = ? WHERE id = ?")
+      .bind(body.historyEnabled ? 1 : 0, auth.userId)
+      .run();
+    return json({ historyEnabled: body.historyEnabled });
+  } catch {
+    return unavailable();
+  }
+};
+
+// Deletes the account and, through the foreign keys, everything tied to it.
+export const DELETE: APIRoute = async (context) => {
+  const auth = await requireUser(context);
+  if (auth instanceof Response) {
+    return auth;
+  }
+  try {
+    await auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId).run();
+    context.cookies.delete(SESSION_COOKIE, { path: "/" });
+    return json({ deleted: true });
+  } catch {
+    return unavailable();
+  }
+};

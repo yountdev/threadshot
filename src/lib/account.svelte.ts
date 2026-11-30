@@ -1,0 +1,266 @@
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
+
+export interface Passkey {
+  id: string;
+  name: string;
+  synced: boolean;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+export interface AccountUser {
+  createdAt: number;
+  historyEnabled: boolean;
+  settings: Record<string, unknown> | null;
+  settingsVersion: number;
+  passkeys: Passkey[];
+  recoveryCodesLeft: number;
+}
+
+class AccountError extends Error {}
+
+// Survives the page load that follows signing in with a recovery code.
+const NEEDS_PASSKEY_KEY = "threadshot:needs-passkey";
+
+const rememberNeedsPasskey = (value: boolean) => {
+  try {
+    if (value) {
+      sessionStorage.setItem(NEEDS_PASSKEY_KEY, "1");
+    } else {
+      sessionStorage.removeItem(NEEDS_PASSKEY_KEY);
+    }
+  } catch {
+    // Storage blocked: the banner just won't come back after a reload.
+  }
+};
+
+const readNeedsPasskey = () => {
+  try {
+    return sessionStorage.getItem(NEEDS_PASSKEY_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const isCancelled = (error: unknown) =>
+  error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
+
+const send = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new AccountError(data.error ?? "Something went wrong. Please try again.");
+  }
+  return data as T;
+};
+
+// The signed-in account, shared by the header menu, the editor and /account.
+class AccountStore {
+  // Null until /api/me answers.
+  isAvailable = $state<boolean | null>(null);
+  user = $state<AccountUser | null>(null);
+  turnstileSiteKey = $state<string | null>(null);
+  // Set after signing in with a recovery code, until a new passkey is added.
+  needsPasskey = $state(typeof sessionStorage === "undefined" ? false : readNeedsPasskey());
+  isSheetOpen = $state(false);
+
+  private loading: Promise<void> | null = null;
+  private listeners = new Set<(user: AccountUser | null) => void>();
+
+  get isSignedIn() {
+    return this.user !== null;
+  }
+
+  // Called with the account after each load, so the editor can apply settings.
+  onChange = (listener: (user: AccountUser | null) => void) => {
+    this.listeners.add(listener);
+    if (this.isAvailable !== null) {
+      listener(this.user);
+    }
+    return () => this.listeners.delete(listener);
+  };
+
+  load = () => (this.loading ??= this.refresh());
+
+  refresh = async () => {
+    try {
+      const data = await send<{
+        available: boolean;
+        user: AccountUser | null;
+        turnstileSiteKey?: string | null;
+      }>("/api/me", "GET");
+      this.isAvailable = data.available;
+      this.user = data.user;
+      this.turnstileSiteKey = data.turnstileSiteKey ?? null;
+    } catch {
+      this.isAvailable = false;
+      this.user = null;
+    }
+    for (const listener of this.listeners) {
+      listener(this.user);
+    }
+  };
+
+  private setNeedsPasskey(value: boolean) {
+    this.needsPasskey = value;
+    rememberNeedsPasskey(value);
+  }
+
+  openSheet = () => {
+    this.isSheetOpen = true;
+  };
+
+  closeSheet = () => {
+    this.isSheetOpen = false;
+  };
+
+  // Returns the recovery codes to show once, or null if the person cancelled.
+  createAccount = async (options: {
+    historyEnabled: boolean;
+    settings: Record<string, unknown>;
+    turnstileToken?: string | null;
+  }) => {
+    const { startRegistration } = await import("@simplewebauthn/browser");
+    const start = await send<{
+      challengeId: string;
+      options: PublicKeyCredentialCreationOptionsJSON;
+    }>("/api/auth/register-options", "POST", { turnstileToken: options.turnstileToken });
+    let response;
+    try {
+      response = await startRegistration({ optionsJSON: start.options });
+    } catch (error) {
+      if (isCancelled(error)) {
+        return null;
+      }
+      throw new AccountError("This browser couldn't make a passkey.");
+    }
+    const done = await send<{ recoveryCodes: string[] }>("/api/auth/register-verify", "POST", {
+      challengeId: start.challengeId,
+      response,
+      historyEnabled: options.historyEnabled,
+      settings: options.settings,
+    });
+    await this.refresh();
+    return done.recoveryCodes;
+  };
+
+  // True once signed in; false if the person cancelled.
+  signIn = async () => {
+    const { startAuthentication } = await import("@simplewebauthn/browser");
+    const start = await send<{
+      challengeId: string;
+      options: PublicKeyCredentialRequestOptionsJSON;
+    }>("/api/auth/login-options", "POST", {});
+    let response;
+    try {
+      response = await startAuthentication({ optionsJSON: start.options });
+    } catch (error) {
+      if (isCancelled(error)) {
+        return false;
+      }
+      throw new AccountError("This browser couldn't use a passkey.");
+    }
+    await send("/api/auth/login-verify", "POST", { challengeId: start.challengeId, response });
+    await this.refresh();
+    return true;
+  };
+
+  recover = async (code: string) => {
+    await send("/api/auth/recover", "POST", { code });
+    this.setNeedsPasskey(true);
+    await this.refresh();
+  };
+
+  addPasskey = async () => {
+    const { startRegistration } = await import("@simplewebauthn/browser");
+    const start = await send<{
+      challengeId: string;
+      options: PublicKeyCredentialCreationOptionsJSON;
+    }>("/api/auth/register-options", "POST", {});
+    let response;
+    try {
+      response = await startRegistration({ optionsJSON: start.options });
+    } catch (error) {
+      if (isCancelled(error)) {
+        return false;
+      }
+      if (error instanceof Error && error.name === "InvalidStateError") {
+        throw new AccountError("That device already has a passkey on this account.");
+      }
+      throw new AccountError("This browser couldn't make a passkey.");
+    }
+    await send("/api/auth/register-verify", "POST", { challengeId: start.challengeId, response });
+    this.setNeedsPasskey(false);
+    await this.refresh();
+    return true;
+  };
+
+  renamePasskey = async (id: string, name: string) => {
+    await send(`/api/me/passkeys/${encodeURIComponent(id)}`, "PATCH", { name });
+    await this.refresh();
+  };
+
+  removePasskey = async (id: string) => {
+    await send(`/api/me/passkeys/${encodeURIComponent(id)}`, "DELETE");
+    await this.refresh();
+  };
+
+  newRecoveryCodes = async () => {
+    const { recoveryCodes } = await send<{ recoveryCodes: string[] }>(
+      "/api/me/recovery-codes",
+      "POST"
+    );
+    await this.refresh();
+    return recoveryCodes;
+  };
+
+  setHistoryEnabled = async (historyEnabled: boolean) => {
+    await send("/api/me", "PATCH", { historyEnabled });
+    if (this.user) {
+      this.user.historyEnabled = historyEnabled;
+    }
+  };
+
+  saveSettings = async (settings: Record<string, unknown>) => {
+    if (!this.user) {
+      return false;
+    }
+    try {
+      const { version } = await send<{ version: number }>("/api/me/settings", "PUT", { settings });
+      this.user.settings = settings;
+      this.user.settingsVersion = version;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  signOut = async () => {
+    await send("/api/auth/logout", "POST").catch(() => undefined);
+    this.setNeedsPasskey(false);
+    await this.refresh();
+  };
+
+  deleteAccount = async () => {
+    await send("/api/me", "DELETE");
+    this.setNeedsPasskey(false);
+    await this.refresh();
+  };
+}
+
+export const account = new AccountStore();
+
+export const errorMessage = (error: unknown) =>
+  error instanceof AccountError ? error.message : "Something went wrong. Please try again.";

@@ -129,10 +129,10 @@
   const isTouch = isTouchDevice();
 
   // Where the defaults went is shown on the button for a moment after saving.
-  let saveResult = $state<"saved" | "failed" | null>(null);
+  let saveResult = $state<"account" | "browser" | "failed" | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  const saveDefaults = () => {
-    saveResult = editor.saveDefaults() ? "saved" : "failed";
+  const saveDefaults = async () => {
+    saveResult = await editor.saveDefaults();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => (saveResult = null), 2500);
   };
@@ -669,7 +669,9 @@
       type="button"
     >
       <span aria-live="polite">
-        {#if saveResult === "saved"}
+        {#if saveResult === "account"}
+          Saved to your account
+        {:else if saveResult === "browser"}
           Saved to this browser's local storage
         {:else if saveResult === "failed"}
           Could not save: local storage is blocked

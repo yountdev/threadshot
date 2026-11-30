@@ -1,5 +1,6 @@
 ---
 
+import AccountMenu from "../components/account/AccountMenu.svelte";
 import LogoMark from "../components/LogoMark.svelte";
 
 import "../styles/global.css";
@@ -19,7 +20,7 @@ const SITE_NAME = "threadshot.app";
 
 const {
   title = "threadshot.app",
-  description = "Turn any Reddit thread or post on X into a clean, phone-sized image. Choose what to show, hide usernames, then download or share it. Free, no account.",
+  description = "Turn any Reddit thread or post on X into a clean, phone-sized image. Choose what to show, hide usernames, then download or share it. Free, no account needed.",
   image = "/og.png",
   imageAlt = "A Reddit thread and a post on X as clean images made with threadshot.app",
   noindex = false,
@@ -93,6 +94,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
           </span>
         </a>
         <nav class="-mr-2.5 flex items-center gap-1">
+          <AccountMenu client:load />
           <a
             class="nav-link"
             href={repo.newIssueUrl}
@@ -124,7 +126,8 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
         <p>
           <strong class="font-semibold text-ink">threadshot.app</strong> is not
           affiliated with Reddit or X. Posts and comments belong
-          to their authors.
+          to their authors.{" "}
+          <a class="underline hover:text-ink" href="/privacy">Privacy</a>
         </p>
         <p
           class="flex flex-col gap-y-1 tabular-nums sm:shrink-0 sm:items-end lg:flex-row lg:gap-x-4"

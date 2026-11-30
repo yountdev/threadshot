@@ -5,7 +5,8 @@ export type LimitName =
   | "X_POST_LIMIT"
   | "X_REPLIES_LIMIT"
   | "REDDIT_API_LIMIT"
-  | "ANIMATED_EXPORT_LIMIT";
+  | "ANIMATED_EXPORT_LIMIT"
+  | "AUTH_LIMIT";
 
 // Cloudflare's rate limits only count in whole periods, set in wrangler.jsonc.
 const LIMIT_PERIOD_SECONDS = 60;

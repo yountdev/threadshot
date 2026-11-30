@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  cleanPasskeyName,
+  defaultPasskeyName,
+  generateRecoveryCodes,
+  normalizeRecoveryCode,
+  relyingParty,
+  sanitizeSettings,
+  sha256Hex,
+} from "../src/server/authCore.ts";
+
+test("recovery codes are ten distinct XXXXX-XXXXX codes without look-alike characters", () => {
+  const codes = generateRecoveryCodes();
+  assert.equal(codes.length, 10);
+  assert.equal(new Set(codes).size, 10);
+  for (const code of codes) {
+    assert.match(code, /^[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}$/);
+  }
+});
+
+test("a recovery code is accepted in any case, with or without spaces and dashes", () => {
+  assert.equal(normalizeRecoveryCode("abcde-23456"), "ABCDE-23456");
+  assert.equal(normalizeRecoveryCode(" ABCDE 23456 "), "ABCDE-23456");
+  assert.equal(normalizeRecoveryCode("ABCDE23456"), "ABCDE-23456");
+  assert.equal(normalizeRecoveryCode("ABCDE-2345"), null);
+  assert.equal(normalizeRecoveryCode("ABCDE-23450"), null);
+  assert.equal(normalizeRecoveryCode("OBCDE-23456"), null);
+});
+
+test("hashes are stable hex SHA-256", async () => {
+  assert.equal(
+    await sha256Hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  );
+});
+
+test("threadshot.app and its subdomains share one relying party", () => {
+  assert.deepEqual(relyingParty(new URL("https://threadshot.app/api/x")), {
+    rpID: "threadshot.app",
+    origin: "https://threadshot.app",
+  });
+  assert.equal(relyingParty(new URL("https://dev.threadshot.app/")).rpID, "threadshot.app");
+  assert.equal(relyingParty(new URL("http://localhost:4321/")).rpID, "localhost");
+  assert.equal(relyingParty(new URL("https://threadshot.app.evil.example/")).rpID, "threadshot.app.evil.example");
+});
+
+test("settings keep only saved options with plain values", () => {
+  assert.deepEqual(
+    sanitizeSettings({ theme: "dark", framePadding: 40, showDate: false, evil: "x", hideBots: { a: 1 } }),
+    { theme: "dark", framePadding: 40, showDate: false }
+  );
+  assert.equal(sanitizeSettings(null), null);
+  assert.equal(sanitizeSettings([1, 2]), null);
+  assert.deepEqual(sanitizeSettings({ framePadding: Number.NaN }), {});
+});
+
+test("passkey names are trimmed and capped", () => {
+  assert.equal(cleanPasskeyName("  YubiKey   5C  "), "YubiKey 5C");
+  assert.equal(cleanPasskeyName("   "), null);
+  assert.equal(cleanPasskeyName(42), null);
+  assert.equal(cleanPasskeyName("x".repeat(100))?.length, 60);
+});
+
+test("new passkeys get a name from the device or the key type", () => {
+  assert.equal(defaultPasskeyName("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0)", ["internal", "hybrid"]), "iPhone");
+  assert.equal(defaultPasskeyName("Mozilla/5.0 (Macintosh; Intel Mac OS X)", ["usb", "nfc"]), "Security key");
+  assert.equal(defaultPasskeyName("Mozilla/5.0 (Windows NT 10.0)"), "Windows");
+  assert.equal(defaultPasskeyName("curl/8"), "Passkey");
+});
