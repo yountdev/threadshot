@@ -110,10 +110,12 @@
     }
     return [];
   });
-  // The frame's blurred background is the first picture still shown.
-  const blurSrc = $derived(
-    media.find((item) => editor.isMediaShown(item.key))?.src ?? media[0]?.src
-  );
+  // The frame's blurred background is the first picture still shown, or the
+  // frame picked from it when it is a video.
+  const blurSrc = $derived.by(() => {
+    const item = media.find((entry) => editor.isMediaShown(entry.key)) ?? media[0];
+    return item && (editor.mediaFrames[item.key]?.src || item.src);
+  });
   const PREVIEW_ID = "reddit-preview";
   let receivedIcons = $state<UserIcons>({});
 
