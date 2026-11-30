@@ -16,8 +16,14 @@ const visitorOf = (context: APIContext) => {
 };
 
 // Seconds until the visitor may try again, or 0 when this request is allowed.
+// Preview versions (dev.threadshot.app) get no rate-limit bindings, so there
+// the request goes through unlimited.
 export const limitVisitor = async (name: LimitName, context: APIContext) => {
-  const { success } = await env[name].limit({ key: visitorOf(context) });
+  const limiter = env[name] as RateLimit | undefined;
+  if (!limiter) {
+    return 0;
+  }
+  const { success } = await limiter.limit({ key: visitorOf(context) });
   return success ? 0 : LIMIT_PERIOD_SECONDS;
 };
 
