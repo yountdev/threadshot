@@ -23,6 +23,15 @@
       "name": "REDDIT_API_LIMIT",
       "namespace_id": "1003",
       "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "ANIMATED_EXPORT_LIMIT",
+      "namespace_id": "1004",
+      "simple": { "limit": 2, "period": 60 }
     }
+  ],
+  // Daily GIF/MP4 export counts (src/server/exportQuota.ts).
+  "kv_namespaces": [
+    { "binding": "LIMITS", "id": "5a916ed63c5448cb82fcf50da1d1b992" }
   ]
 }

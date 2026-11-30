@@ -155,6 +155,9 @@ class EditorState {
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
+  // False once the server says no more animated exports for now, either for
+  // this visitor or for the whole site.
+  isAnimatedAvailable = $state(true);
   // The finished image, shown in full when the share sheet could not open.
   exported = $state<{ file: File; url: string } | null>(null);
 
@@ -333,12 +336,33 @@ class EditorState {
     }
   };
 
+  // Any answer but a yes, including the site being down or over its own
+  // Cloudflare limits, turns the feature off.
+  private askAnimated = async (method: "GET" | "POST") => {
+    try {
+      const res = await fetch("/api/animated", { method });
+      return res.ok && (await res.json()).available === true;
+    } catch {
+      return false;
+    }
+  };
+
+  checkAnimated = async () => {
+    this.isAnimatedAvailable = await this.askAnimated("GET");
+  };
+
   // The card with its GIFs and videos playing. The encoders are large, so
   // they load only when asked for.
   downloadAnimated = async (kind: AnimatedKind) => {
     this.isDownloading = true;
     this.animatedProgress = 0;
     try {
+      if (!(await this.askAnimated("POST"))) {
+        this.isAnimatedAvailable = false;
+        // A per-minute limit passes; the daily caps keep it off.
+        setTimeout(this.checkAnimated, 60_000);
+        return;
+      }
       const node = this.findPreview();
       const { exportAnimated } = await import("./animatedExport");
       const blob = await exportAnimated(node, kind, this.mediaCrops, (fraction) => {

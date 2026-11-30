@@ -90,6 +90,13 @@
           : "MP4"
   );
   let isPickingAnimated = $state(false);
+  let hasCheckedAnimated = false;
+  $effect(() => {
+    if (moving.length && !hasCheckedAnimated) {
+      hasCheckedAnimated = true;
+      editor.checkAnimated();
+    }
+  });
 
   const exportAnimated = () => {
     if (animatedItem) {
@@ -246,11 +253,14 @@
   <button
     class="btn btn-secondary mt-2 w-full"
     aria-expanded={animatedItem ? undefined : isPickingAnimated}
-    disabled={!canDownload || editor.isDownloading}
+    disabled={!canDownload || editor.isDownloading || !editor.isAnimatedAvailable}
     onclick={exportAnimated}
     type="button"
   >
-    {#if editor.animatedProgress !== null}
+    {#if !editor.isAnimatedAvailable}
+      <FilmStrip size={20} weight="bold" />
+      {animatedLabel} export isn't available right now
+    {:else if editor.animatedProgress !== null}
       <Spinner />
       {progressText}
     {:else}
@@ -258,7 +268,7 @@
       {isTouch ? "Share" : "Download"} {animatedLabel}
     {/if}
   </button>
-  {#if isPickingAnimated && !animatedItem}
+  {#if isPickingAnimated && !animatedItem && editor.isAnimatedAvailable}
     <div class="mt-2 border border-line bg-white p-3">
       <p class="text-sm text-ink-2">
         An animated export shows one GIF or video and no other pictures. Pick it:
