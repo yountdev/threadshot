@@ -3,8 +3,10 @@
   import Check from "phosphor-svelte/lib/Check";
   import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
+  import FilmStrip from "phosphor-svelte/lib/FilmStrip";
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
+  import { animatedKind } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
   import {
@@ -45,7 +47,7 @@
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
     replyStatus?: "loading" | "error" | "empty" | "ready";
-    media?: { key: string; src: string; isVideo?: boolean }[];
+    media?: { key: string; src: string; isVideo?: boolean; isGif?: boolean }[];
     hasBlurImage?: boolean;
   } = $props();
 
@@ -71,6 +73,42 @@
     media.some((item) => editor.mediaFrames[item.key])
   );
   const hasVideo = $derived(media.some((item) => item.isVideo));
+  // An animated export plays exactly one GIF or video and shows no other
+  // media, so with more showing, one has to be picked first.
+  const moving = $derived(media.filter((item) => item.isVideo));
+  const shownMedia = $derived(media.filter((item) => editor.isMediaShown(item.key)));
+  const animatedItem = $derived(
+    shownMedia.length === 1 && shownMedia[0].isVideo ? shownMedia[0] : undefined
+  );
+  const animatedLabel = $derived(
+    animatedItem
+      ? animatedKind(animatedItem).toUpperCase()
+      : moving.every((item) => item.isGif)
+        ? "GIF"
+        : moving.some((item) => item.isGif)
+          ? "GIF or MP4"
+          : "MP4"
+  );
+  let isPickingAnimated = $state(false);
+
+  const exportAnimated = () => {
+    if (animatedItem) {
+      editor.downloadAnimated(animatedKind(animatedItem));
+    } else {
+      isPickingAnimated = !isPickingAnimated;
+    }
+  };
+
+  const pickAnimated = (item: (typeof media)[number]) => {
+    editor.showOnlyMedia(item.key, media.map((other) => other.key));
+    isPickingAnimated = false;
+    editor.downloadAnimated(animatedKind(item));
+  };
+  const progressText = $derived(
+    editor.animatedProgress === null
+      ? "Rendering"
+      : `Rendering ${Math.round(editor.animatedProgress * 100)}%`
+  );
 
   const resetCrops = () => {
     for (const item of media) {
@@ -192,7 +230,7 @@
   onclick={editor.download}
   type="button"
 >
-  {#if editor.isDownloading}
+  {#if editor.isDownloading && editor.animatedProgress === null}
     <Spinner />
     Rendering
   {:else if isTouch}
@@ -203,6 +241,48 @@
     Download PNG
   {/if}
 </button>
+
+{#if moving.length}
+  <button
+    class="btn btn-secondary mt-2 w-full"
+    aria-expanded={animatedItem ? undefined : isPickingAnimated}
+    disabled={!canDownload || editor.isDownloading}
+    onclick={exportAnimated}
+    type="button"
+  >
+    {#if editor.animatedProgress !== null}
+      <Spinner />
+      {progressText}
+    {:else}
+      <FilmStrip size={20} weight="bold" />
+      {isTouch ? "Share" : "Download"} {animatedLabel}
+    {/if}
+  </button>
+  {#if isPickingAnimated && !animatedItem}
+    <div class="mt-2 border border-line bg-white p-3">
+      <p class="text-sm text-ink-2">
+        An animated export shows one GIF or video and no other pictures. Pick it:
+      </p>
+      <div class="grid grid-cols-4 gap-2 pt-2">
+        {#each moving as item, index (item.key)}
+          <button
+            class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas hover:border-accent"
+            aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
+            onclick={() => pickAnimated(item)}
+            type="button"
+          >
+            <img class="size-full object-cover" alt="" src={item.src} />
+            <span
+              class="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] font-semibold text-white"
+            >
+              {item.isGif ? "GIF" : "Video"}
+            </span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+{/if}
 
 <div class="mt-6 flex flex-col border border-line bg-white px-4 lg:mt-4">
   <div

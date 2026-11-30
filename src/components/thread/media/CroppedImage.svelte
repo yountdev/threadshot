@@ -1,5 +1,6 @@
 <script lang="ts">
   import { editor } from "../../../lib/editor.svelte";
+  import { isVideoUrl } from "./videoFrame";
 
   // A picture filling its frame, cropped as chosen in the editor. The frame
   // takes its size from the class it is given. Tapping it in the preview opens
@@ -17,6 +18,8 @@
     video?: string;
     class?: string;
   } = $props();
+
+  const playsInExport = $derived(Boolean(mediaKey) && isVideoUrl(video));
 
   const crop = $derived(mediaKey ? editor.mediaCrops[mediaKey] : undefined);
   const shownSrc = $derived((mediaKey && editor.mediaFrames[mediaKey]?.src) || src);
@@ -57,6 +60,8 @@
     bind:clientWidth={frameWidth}
     bind:clientHeight={frameHeight}
     data-keep-size
+    data-video={playsInExport ? video : undefined}
+    data-video-crop={playsInExport ? mediaKey : undefined}
     onclick={openCrop}
     onkeydown={(event) => event.key === "Enter" && openCrop()}
     role="button"

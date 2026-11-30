@@ -102,6 +102,8 @@
   <img
     class="max-h-[520px] w-full bg-ap-line object-contain"
     alt="Video thumbnail"
+    data-video={videoKey}
+    data-video-fit="contain"
     onload={(event) => {
       if (!videoThumbnail && !pickedFrame && isBlack(event.currentTarget as HTMLImageElement)) {
         loadVideoFrame();

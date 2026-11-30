@@ -1,5 +1,8 @@
 import { domToBlob } from "modern-screenshot";
 
+import type { AnimatedKind } from "./animated";
+import { captureOptions } from "./capture";
+
 import type { RedactStyle } from "../functions/util/censorText";
 import {
   formatCommentTimestamp,
@@ -38,7 +41,8 @@ export interface CropTarget {
   video?: string;
 }
 
-const FILE_NAME = "threadshot.png";
+const FILE_NAME = "threadshot";
+const PREVIEW_ID = "reddit-preview";
 
 // The options "Save as default" keeps in the browser's local storage.
 const DEFAULTS_KEY = "threadshot:defaults";
@@ -149,6 +153,8 @@ class EditorState {
   frameBlur = $state(24);
   frameDim = $state(20);
   isDownloading = $state(false);
+  // How far an animated export has got, from 0 to 1, while one is running.
+  animatedProgress = $state<number | null>(null);
   // The finished image, shown in full when the share sheet could not open.
   exported = $state<{ file: File; url: string } | null>(null);
 
@@ -215,6 +221,11 @@ class EditorState {
 
   isMediaShown = (key: string) => !this.hiddenMedia.includes(key);
 
+  // An animated export shows a single piece of media, so the rest are hidden.
+  showOnlyMedia = (key: string, keys: string[]) => {
+    this.hiddenMedia = keys.filter((other) => other !== key);
+  };
+
   toggleMedia = (key: string) => {
     this.hiddenMedia = this.isMediaShown(key)
       ? [...this.hiddenMedia, key]
@@ -280,65 +291,65 @@ class EditorState {
     }
   };
 
+  private findPreview = () => {
+    const node = document.getElementById(PREVIEW_ID);
+    if (!node) {
+      throw new Error("Can't find the preview to generate an image from.");
+    }
+    return node;
+  };
+
+  private deliver = async (blob: Blob, extension: string) => {
+    const name = `${FILE_NAME}.${extension}`;
+    if (isTouchDevice()) {
+      await this.sendToTouchDevice(new File([blob], name, { type: blob.type }));
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.download = name;
+    link.href = url;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   download = async () => {
     this.isDownloading = true;
     try {
-      const node = document.getElementById("reddit-preview");
-      if (!node) {
-        throw new Error(
-          "Can't find the preview to generate an image from."
-        );
-      }
-
-      // The export lays text out slightly differently from the live page. Each
-      // cloned element would otherwise keep the exact height AND width it had
-      // on screen, so a title that wraps differently leaves a gap, and a
-      // shrink-to-fit header that now needs one pixel more wraps onto a second
-      // line and pushes the bottom out of the image. Let every cloned box size
-      // itself from its content instead. The card keeps its 390px width, images
-      // keep their size, and boxes that must stay fixed opt out with
-      // data-keep-size, or only their width with data-keep-width. A frame asks
-      // for its network's width in pixels. The size is passed in because the preview is zoomed out
-      // on narrow screens, which would otherwise shrink and clip the image.
-      const blob = await domToBlob(node, {
-        width: node.offsetWidth,
-        height: node.offsetHeight,
-        scale: exportScale(
-          node.offsetWidth,
-          Number(node.dataset.exportWidth) || undefined
-        ),
-        backgroundColor: getComputedStyle(node).backgroundColor,
-        onCloneEachNode: (cloned) => {
-          if (
-            cloned instanceof HTMLElement &&
-            !(cloned instanceof HTMLImageElement) &&
-            !cloned.hasAttribute("data-keep-size")
-          ) {
-            cloned.style.height = "auto";
-            if (cloned.id !== node.id && !cloned.hasAttribute("data-keep-width")) {
-              cloned.style.width = "auto";
-            }
-          }
-        },
-      });
-
-      if (isTouchDevice()) {
-        await this.sendToTouchDevice(
-          new File([blob], FILE_NAME, { type: "image/png" })
-        );
-        return;
-      }
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.download = FILE_NAME;
-      link.href = url;
-      link.click();
-      URL.revokeObjectURL(url);
+      const node = this.findPreview();
+      // A frame asks for its network's width in pixels.
+      const blob = await domToBlob(
+        node,
+        captureOptions(
+          node,
+          exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined)
+        )
+      );
+      await this.deliver(blob, "png");
     } catch (error) {
       alert(error instanceof Error ? error.message : "Something went wrong");
     } finally {
       this.isDownloading = false;
+    }
+  };
+
+  // The card with its GIFs and videos playing. The encoders are large, so
+  // they load only when asked for.
+  downloadAnimated = async (kind: AnimatedKind) => {
+    this.isDownloading = true;
+    this.animatedProgress = 0;
+    try {
+      const node = this.findPreview();
+      const { exportAnimated } = await import("./animatedExport");
+      const blob = await exportAnimated(node, kind, this.mediaCrops, (fraction) => {
+        this.animatedProgress = fraction;
+      });
+      await this.deliver(blob, kind);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Something went wrong");
+    } finally {
+      this.isDownloading = false;
+      this.animatedProgress = null;
     }
   };
 }

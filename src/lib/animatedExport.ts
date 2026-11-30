@@ -1,0 +1,302 @@
+import { applyPalette, GIFEncoder, quantize } from "gifenc";
+import {
+  ALL_FORMATS,
+  AudioSampleSink,
+  AudioSampleSource,
+  BlobSource,
+  BufferTarget,
+  CanvasSink,
+  CanvasSource,
+  canEncodeVideo,
+  getFirstEncodableAudioCodec,
+  Input,
+  type InputAudioTrack,
+  type InputVideoTrack,
+  Mp4OutputFormat,
+  Output,
+  Quality,
+} from "mediabunny";
+import { domToCanvas } from "modern-screenshot";
+
+import { fetchVideo } from "../components/thread/media/videoFrame";
+import {
+  animatedSize,
+  frameRate,
+  isTooLong,
+  MAX_SECONDS,
+  GIF_FRAME_MS,
+  maskBounds,
+  placeVideo,
+  type AnimatedKind,
+  type Rect,
+} from "./animated";
+import { captureOptions } from "./capture";
+import type { MediaCrop } from "./editor.svelte";
+
+// The one video or GIF that plays in the export carries its source URL, how it
+// fills its box, and its crop key, set by the media components.
+const SELECTOR = "[data-video]";
+const HIGH = new Quality("high");
+const GIF_SAMPLE_FRAMES = 4;
+
+interface Item {
+  track: InputVideoTrack;
+  audio: InputAudioTrack | null;
+  start: number;
+  duration: number;
+  fit: "cover" | "contain";
+  crop?: MediaCrop;
+  background: string;
+  bounds: Rect;
+  mask: OffscreenCanvas;
+  layer: OffscreenCanvas;
+}
+
+const openVideo = async (url: string) => {
+  const input = new Input({
+    source: new BlobSource(await fetchVideo(url)),
+    formats: ALL_FORMATS,
+  });
+  const track = await input.getPrimaryVideoTrack();
+  if (!track || !(await track.canDecode())) {
+    input.dispose();
+    throw new Error("This browser can't read this video.");
+  }
+  const audio = await input.getPrimaryAudioTrack();
+  return { input, track, audio: audio && (await audio.canDecode()) ? audio : null };
+};
+
+// Renders the card with only the item showing, as a solid shape, so its box in
+// the export, rounded corners and all, comes from the same layout as the card.
+const renderMask = async (node: HTMLElement, element: HTMLElement, scale: number) => {
+  const canvas = await domToCanvas(node, {
+    ...captureOptions(node, scale, (cloned) => {
+      if (cloned.matches(SELECTOR)) {
+        cloned.style.visibility = "visible";
+        cloned.style.background = "#000";
+        cloned.style.filter = "brightness(0)";
+      } else {
+        cloned.style.visibility = "hidden";
+      }
+    }),
+    backgroundColor: null,
+  });
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) {
+    throw new Error("Can't draw the export in this browser.");
+  }
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const bounds = maskBounds((i) => data[i * 4 + 3], canvas.width, canvas.height);
+  if (!bounds) {
+    throw new Error("Can't find the GIF or video in the preview.");
+  }
+  const mask = new OffscreenCanvas(bounds.width, bounds.height);
+  mask.getContext("2d")?.drawImage(canvas, -bounds.x, -bounds.y);
+  return {
+    bounds,
+    mask,
+    layer: new OffscreenCanvas(bounds.width, bounds.height),
+    fit: element.dataset.videoFit === "contain" ? ("contain" as const) : ("cover" as const),
+    background: getComputedStyle(element).backgroundColor,
+  };
+};
+
+const drawItem = (
+  context: OffscreenCanvasRenderingContext2D,
+  item: Item,
+  frame: HTMLCanvasElement | OffscreenCanvas | undefined
+) => {
+  if (!frame) {
+    return;
+  }
+  const { bounds, layer } = item;
+  const layerContext = layer.getContext("2d");
+  if (!layerContext) {
+    return;
+  }
+  layerContext.globalCompositeOperation = "source-over";
+  layerContext.clearRect(0, 0, layer.width, layer.height);
+  if (item.fit === "contain") {
+    layerContext.fillStyle = item.background;
+    layerContext.fillRect(0, 0, layer.width, layer.height);
+  }
+  const place = placeVideo(bounds, frame, item.fit, item.crop);
+  layerContext.drawImage(frame, place.x, place.y, place.width, place.height);
+  layerContext.globalCompositeOperation = "destination-in";
+  layerContext.drawImage(item.mask, 0, 0);
+  context.drawImage(layer, bounds.x, bounds.y);
+};
+
+const fitSize = async (kind: AnimatedKind, node: HTMLElement, fps: number) => {
+  const card = { width: node.offsetWidth, height: node.offsetHeight };
+  const target = Number(node.dataset.exportWidth) || undefined;
+  if (kind === "gif") {
+    return animatedSize(kind, card, target);
+  }
+  // Some encoders take less than 4096px a side, so step down until one fits.
+  for (const side of [4096, 3072, 2048, 1920, 1280]) {
+    const size = animatedSize(kind, card, target, side);
+    if (await canEncodeVideo("avc", { ...size, frameRate: fps })) {
+      return size;
+    }
+  }
+  throw new Error("This browser can't make an MP4 this size. Try a smaller post.");
+};
+
+// The card with its one GIF or video playing, as long as the item itself.
+export const exportAnimated = async (
+  node: HTMLElement,
+  kind: AnimatedKind,
+  crops: Record<string, MediaCrop>,
+  onProgress: (fraction: number) => void
+): Promise<Blob> => {
+  const elements = node.querySelectorAll<HTMLElement>(SELECTOR);
+  if (elements.length !== 1) {
+    throw new Error("Show just one GIF or video to make an animated export.");
+  }
+  const [element] = elements;
+  const { input, track, audio } = await openVideo(element.dataset.video ?? "");
+  try {
+    const start = await track.getFirstTimestamp();
+    const duration = (await track.computeDuration()) - start;
+    if (isTooLong(kind, duration)) {
+      throw new Error(
+        `${kind === "gif" ? "GIFs" : "Videos"} over ${MAX_SECONDS[kind]} seconds can't be exported.`
+      );
+    }
+    const { averagePacketRate } = await track.computePacketStats(60);
+    const fps = frameRate(kind, [averagePacketRate]);
+    const frameCount = Math.max(1, Math.round(duration * fps));
+    const size = await fitSize(kind, node, fps);
+
+    const base = await domToCanvas(node, captureOptions(node, size.scale));
+    const cropKey = element.dataset.videoCrop;
+    const item: Item = {
+      track,
+      audio,
+      start,
+      duration,
+      crop: cropKey ? crops[cropKey] : undefined,
+      ...(await renderMask(node, element, size.scale)),
+    };
+
+    const canvas = new OffscreenCanvas(size.width, size.height);
+    const context = canvas.getContext("2d", { willReadFrequently: kind === "gif" });
+    if (!context) {
+      throw new Error("Can't draw the export in this browser.");
+    }
+    const frames = new CanvasSink(track, { poolSize: 2 }).canvasesAtTimestamps(
+      Array.from({ length: frameCount }, (_, i) => start + i / fps)
+    );
+    const nextFrame = async () => {
+      const result = await frames.next();
+      context.globalCompositeOperation = "source-over";
+      context.drawImage(base, 0, 0);
+      drawItem(context, item, result.done ? undefined : result.value?.canvas);
+    };
+
+    return kind === "gif"
+      ? await encodeGif(canvas, context, item, frameCount, nextFrame, base, onProgress)
+      : await encodeMp4(canvas, item, frameCount, fps, duration, nextFrame, onProgress);
+  } finally {
+    input.dispose();
+  }
+};
+
+const encodeGif = async (
+  canvas: OffscreenCanvas,
+  context: OffscreenCanvasRenderingContext2D,
+  item: Item,
+  frameCount: number,
+  nextFrame: () => Promise<void>,
+  base: HTMLCanvasElement,
+  onProgress: (fraction: number) => void
+) => {
+  const { width, height } = canvas;
+  // One palette for every frame keeps the card itself from flickering. It is
+  // built from the card and a few frames spread through the GIF.
+  const sample = new OffscreenCanvas(width, height * (GIF_SAMPLE_FRAMES + 1));
+  const sampleContext = sample.getContext("2d");
+  if (!sampleContext) {
+    throw new Error("Can't draw the export in this browser.");
+  }
+  sampleContext.drawImage(base, 0, 0);
+  const sink = new CanvasSink(item.track);
+  for (let i = 1; i <= GIF_SAMPLE_FRAMES; i++) {
+    const time = item.start + (item.duration * (i - 1)) / GIF_SAMPLE_FRAMES;
+    context.drawImage(base, 0, 0);
+    drawItem(context, item, (await sink.getCanvas(time))?.canvas);
+    sampleContext.drawImage(canvas, 0, i * height);
+  }
+  const palette = quantize(
+    sampleContext.getImageData(0, 0, sample.width, sample.height).data,
+    256
+  );
+
+  const gif = GIFEncoder();
+  for (let i = 0; i < frameCount; i++) {
+    await nextFrame();
+    const { data } = context.getImageData(0, 0, width, height);
+    gif.writeFrame(applyPalette(data, palette), width, height, {
+      palette: i === 0 ? palette : undefined,
+      delay: GIF_FRAME_MS,
+    });
+    onProgress((i + 1) / frameCount);
+  }
+  gif.finish();
+  return new Blob([new Uint8Array(gif.bytes())], { type: "image/gif" });
+};
+
+const encodeMp4 = async (
+  canvas: OffscreenCanvas,
+  item: Item,
+  frameCount: number,
+  fps: number,
+  duration: number,
+  nextFrame: () => Promise<void>,
+  onProgress: (fraction: number) => void
+) => {
+  const output = new Output({
+    format: new Mp4OutputFormat({ fastStart: "in-memory" }),
+    target: new BufferTarget(),
+  });
+  const video = new CanvasSource(canvas, { codec: "avc", quality: HIGH });
+  output.addVideoTrack(video, { frameRate: fps });
+
+  let addAudio: (() => Promise<void>) | undefined;
+  const track = item.audio;
+  if (track) {
+    const codec = await getFirstEncodableAudioCodec(["aac", "opus"], {
+      numberOfChannels: await track.getNumberOfChannels(),
+      sampleRate: await track.getSampleRate(),
+    });
+    if (codec) {
+      const audio = new AudioSampleSource({ codec, quality: HIGH });
+      output.addAudioTrack(audio);
+      addAudio = async () => {
+        const start = await track.getFirstTimestamp();
+        for await (const sample of new AudioSampleSink(track).samples(start, start + duration)) {
+          sample.setTimestamp(sample.timestamp - start);
+          await audio.add(sample);
+          sample.close();
+        }
+      };
+    }
+  }
+
+  await output.start();
+  const addVideo = async () => {
+    for (let i = 0; i < frameCount; i++) {
+      await nextFrame();
+      await video.add(i / fps, 1 / fps);
+      onProgress((i + 1) / frameCount);
+    }
+  };
+  await Promise.all([addVideo(), addAudio?.()]);
+  await output.finalize();
+  const { buffer } = output.target;
+  if (!buffer) {
+    throw new Error("The video came out empty.");
+  }
+  return new Blob([buffer], { type: "video/mp4" });
+};

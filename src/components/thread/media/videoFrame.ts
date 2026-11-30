@@ -17,16 +17,21 @@ export const isVideoUrl = (url: string | undefined): url is string =>
 // X's video host turns away requests that name another site as the referrer,
 // which a video element always does, so its videos are fetched whole without
 // one. The URL returned is revoked with releaseVideo.
-export const loadVideo = async (url: string) => {
-  if (!url.startsWith("https://video.twimg.com/")) {
-    return url;
+export const fetchVideo = async (url: string) => {
+  if (!isVideoUrl(url)) {
+    throw new Error("That video is not from Reddit or X.");
   }
   const res = await fetch(url, { referrerPolicy: "no-referrer" });
   if (!res.ok) {
     throw new Error(`The video host returned ${res.status}.`);
   }
-  return URL.createObjectURL(await res.blob());
+  return res.blob();
 };
+
+export const loadVideo = async (url: string) =>
+  url.startsWith("https://video.twimg.com/")
+    ? URL.createObjectURL(await fetchVideo(url))
+    : url;
 
 export const releaseVideo = (src: string) => {
   if (src.startsWith("blob:")) {
