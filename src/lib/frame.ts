@@ -40,19 +40,22 @@ export const presetById = (id: string) =>
 
 // Plain colors, then a few gradients, all as CSS backgrounds.
 export const FRAME_SWATCHES = [
-  "#ffffff",
-  "#e9edf0",
-  "#0f1419",
-  "#bf3b0f",
-  "#f4c542",
-  "#2f9e6e",
-  "#1d9bf0",
-  "#7c4dff",
-  "linear-gradient(135deg, #ff9a5a, #ff4f81)",
-  "linear-gradient(135deg, #42c3f7, #2b5fd9)",
-  "linear-gradient(135deg, #b9f0c8, #3aa17e)",
-  "linear-gradient(135deg, #2b2e4a, #0f1419)",
+  { name: "White", value: "#ffffff" },
+  { name: "Mist", value: "#e9edf0" },
+  { name: "Ink", value: "#0f1419" },
+  { name: "Rust", value: "#bf3b0f" },
+  { name: "Marigold", value: "#f4c542" },
+  { name: "Jade", value: "#2f9e6e" },
+  { name: "Sky", value: "#1d9bf0" },
+  { name: "Violet", value: "#7c4dff" },
+  { name: "Sunset", value: "linear-gradient(135deg, #ff9a5a, #ff4f81)" },
+  { name: "Ocean", value: "linear-gradient(135deg, #42c3f7, #2b5fd9)" },
+  { name: "Mint", value: "linear-gradient(135deg, #b9f0c8, #3aa17e)" },
+  { name: "Midnight", value: "linear-gradient(135deg, #2b2e4a, #0f1419)" },
 ] as const;
+
+export const isFrameSwatch = (color: string) =>
+  FRAME_SWATCHES.some((swatch) => swatch.value === color);
 
 // The smallest frame of the preset's shape that fits the card with at least
 // the padding on every side. Sizes are in CSS pixels and whole.

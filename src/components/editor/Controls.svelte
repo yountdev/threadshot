@@ -17,6 +17,7 @@
   import {
     FRAME_SWATCHES,
     RATIO_PRESETS,
+    isFrameSwatch,
     SOCIAL_PRESETS,
     presetById,
   } from "../../lib/frame";
@@ -684,24 +685,25 @@
           />
         {:else}
           <div class="flex flex-wrap gap-2 py-2" aria-label="Frame color" role="radiogroup">
-            {#each FRAME_SWATCHES as swatch (swatch)}
+            {#each FRAME_SWATCHES as swatch (swatch.value)}
               <button
                 class={[
                   "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
-                  editor.frameColor === swatch ? "border-accent" : "border-line hover:border-ink-2",
+                  editor.frameColor === swatch.value ? "border-accent" : "border-line hover:border-ink-2",
                 ]}
-                style:background={swatch}
-                aria-checked={editor.frameColor === swatch}
-                aria-label={swatch}
-                onclick={() => (editor.frameColor = swatch)}
+                style:background={swatch.value}
+                aria-checked={editor.frameColor === swatch.value}
+                aria-label={swatch.name}
+                onclick={() => (editor.frameColor = swatch.value)}
                 role="radio"
+                title={swatch.name}
                 type="button"
               ></button>
             {/each}
             <label
               class={[
                 "relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 pointer-coarse:size-9 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
-                FRAME_SWATCHES.includes(editor.frameColor as never)
+                isFrameSwatch(editor.frameColor)
                   ? "border-line hover:border-ink-2"
                   : "border-accent",
               ]}

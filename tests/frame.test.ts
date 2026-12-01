@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { exportScale, frameSize } from "../src/lib/frame.ts";
+import { FRAME_SWATCHES, exportScale, frameSize, isFrameSwatch } from "../src/lib/frame.ts";
 
 const card = { width: 390, height: 600 };
 
@@ -36,4 +36,14 @@ test("export scale matches the network's width when sharp enough", () => {
   assert.equal(exportScale(454, 1080), 1080 / 454);
   assert.equal(exportScale(800, 1080), 3);
   assert.equal(exportScale(454), 3);
+});
+
+test("every frame swatch has a unique name and value", () => {
+  const names = FRAME_SWATCHES.map((swatch) => swatch.name);
+  const values = FRAME_SWATCHES.map((swatch) => swatch.value);
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(new Set(values).size, values.length);
+  assert.ok(names.every((name) => /^[A-Z][a-z]+$/.test(name)));
+  assert.ok(isFrameSwatch("#1d9bf0"));
+  assert.ok(!isFrameSwatch("#123456"));
 });
