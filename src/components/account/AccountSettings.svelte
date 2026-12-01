@@ -204,7 +204,7 @@
         {#if user.thumbnailsAvailable && historyEnabled}
           <div class="setting-row">
             <Switch
-              label="Keep a thumbnail of each image"
+              label="Keep a thumbnail of each image or video"
               description="A small, low-quality copy of the top of each image, only visible to you. Turning this off deletes the ones kept."
               bind:checked={() => thumbnailsEnabled, toggleThumbnails}
             />

@@ -13,6 +13,8 @@ interface Props {
   imageAlt?: string;
   // Keeps a page out of search results, for tool pages with no content of their own.
   noindex?: boolean;
+  // Error pages have no address of their own to point search engines at.
+  hasCanonical?: boolean;
   jsonLd?: Record<string, unknown>;
 }
 
@@ -24,6 +26,7 @@ const {
   image = "/og.png",
   imageAlt = "A Reddit thread and a post on X as clean images made with threadshot.app",
   noindex = false,
+  hasCanonical = true,
   jsonLd,
 } = Astro.props;
 
@@ -53,7 +56,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
     <meta name="application-name" content={SITE_NAME} />
     <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
     {noindex && <meta name="robots" content="noindex" />}
-    <link rel="canonical" href={canonical} />
+    {hasCanonical && <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -65,7 +68,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
     <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
+    {hasCanonical && <meta property="og:url" content={canonical} />}
     <meta property="og:image" content={imageUrl} />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />

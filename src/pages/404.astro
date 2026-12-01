@@ -2,12 +2,12 @@
 import Base from "../layouts/Base.astro";
 ---
 
-<Base title="Page not found | Threadshot" noindex>
+<Base title="Page not found | Threadshot" noindex hasCanonical={false}>
   <div class="mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-4 py-16 md:py-24 lg:px-8">
     <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">That page isn't here</h1>
     <p class="max-w-2xl text-lg leading-relaxed text-ink-2">
-      The link may be mistyped or out of date. To make an image, paste a post
-      link on the home page.
+      The link may be mistyped or out of date. To make an image, paste a link
+      from X on the home page, or send a post from Reddit.
     </p>
     <a class="btn btn-primary" href="/">Go to the home page</a>
   </div>

@@ -113,7 +113,7 @@
     @apply inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink-2 underline underline-offset-2 transition-colors duration-150 hover:text-ink active:text-ink;
   }
 
-  /* The one box style for grouped content: home steps, sign-in, account. */
+  /* Primary containers: home steps, sign-in, settings, history. */
   .panel {
     @apply border-2 border-ink bg-white;
   }
