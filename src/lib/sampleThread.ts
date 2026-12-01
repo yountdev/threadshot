@@ -14,7 +14,8 @@ import type {
 //  - comments with up to 8 direct replies (default shows 1 per comment)
 //  - scores, ages and controversy that make each sort order different
 // Fixture order is the "best" order; other sorts are applied in redditData.ts.
-const NOW = Math.floor(Date.now() / 1000);
+// Read per call: on Workers the clock is 0 while modules load.
+const now = () => Math.floor(Date.now() / 1000);
 
 interface Spec {
   author: string;
@@ -290,8 +291,8 @@ const base = (id: string, author: string, score: number, age: number) => ({
   author_flair_background_color: "",
   author_flair_text_color: "dark",
   all_awardings: [],
-  created_utc: NOW - age,
-  created: NOW - age,
+  created_utc: now() - age,
+  created: now() - age,
   id,
   name: id,
   subreddit: "woodworking",
