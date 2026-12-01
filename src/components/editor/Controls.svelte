@@ -4,6 +4,8 @@
   import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
+  import Gif from "phosphor-svelte/lib/Gif";
+  import VideoCamera from "phosphor-svelte/lib/VideoCamera";
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
   import { account } from "../../lib/account.svelte";
@@ -97,6 +99,10 @@
         : moving.some((item) => item.isGif)
           ? "GIF or MP4"
           : "MP4"
+  );
+  // GIF and MP4 each get their own icon; a mix of both keeps the film strip.
+  const AnimatedIcon = $derived(
+    animatedLabel === "GIF" ? Gif : animatedLabel === "MP4" ? VideoCamera : FilmStrip
   );
   let isPickingAnimated = $state(false);
   const hasMoving = $derived(moving.length > 0);
@@ -305,16 +311,16 @@
       type="button"
     >
       {#if editor.animatedStatus === "unavailable"}
-        <FilmStrip size={20} weight="bold" />
+        <AnimatedIcon size={20} weight="bold" />
         {animatedLabel} export isn't available right now
       {:else if editor.animatedStatus === "signin"}
-        <FilmStrip size={20} weight="bold" />
+        <AnimatedIcon size={20} weight="bold" />
         Sign in to {isTouch ? "share" : "download"} {animatedLabel}
       {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
         <Spinner />
         {progressText}
       {:else}
-        <FilmStrip size={20} weight="bold" />
+        <AnimatedIcon size={20} weight="bold" />
         {isTouch ? "Share" : "Download"} {animatedLabel}
       {/if}
     </button>
@@ -329,7 +335,7 @@
           <Spinner />
           {progressText}
         {:else}
-          <FilmStrip size={20} weight="bold" />
+          <Gif size={20} weight="bold" />
           {isTouch ? "Share" : "Download"} GIF
         {/if}
       </button>
