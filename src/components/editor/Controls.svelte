@@ -295,43 +295,46 @@
 </button>
 
 {#if moving.length}
-  <button
-    class="btn btn-secondary mt-2 w-full"
-    aria-expanded={animatedItem ? undefined : isPickingAnimated}
-    disabled={!canDownload || editor.isDownloading || editor.animatedStatus === "unavailable"}
-    onclick={exportAnimated}
-    type="button"
-  >
-    {#if editor.animatedStatus === "unavailable"}
-      <FilmStrip size={20} weight="bold" />
-      {animatedLabel} export isn't available right now
-    {:else if editor.animatedStatus === "signin"}
-      <FilmStrip size={20} weight="bold" />
-      Sign in to {isTouch ? "share" : "download"} {animatedLabel}
-    {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
-      <Spinner />
-      {progressText}
-    {:else}
-      <FilmStrip size={20} weight="bold" />
-      {isTouch ? "Share" : "Download"} {animatedLabel}
-    {/if}
-  </button>
-  {#if canSaveAsGif}
+  <!-- A short video can go out as an MP4 or a GIF, side by side. -->
+  <div class="mt-2 flex gap-2">
     <button
-      class="btn btn-secondary mt-2 w-full"
-      disabled={!canDownload || editor.isDownloading}
-      onclick={saveVideoAsGif}
+      class="btn btn-secondary min-w-0 flex-1"
+      aria-expanded={animatedItem ? undefined : isPickingAnimated}
+      disabled={!canDownload || editor.isDownloading || editor.animatedStatus === "unavailable"}
+      onclick={exportAnimated}
       type="button"
     >
-      {#if isRenderingVideoGif && editor.animatedProgress !== null}
+      {#if editor.animatedStatus === "unavailable"}
+        <FilmStrip size={20} weight="bold" />
+        {animatedLabel} export isn't available right now
+      {:else if editor.animatedStatus === "signin"}
+        <FilmStrip size={20} weight="bold" />
+        Sign in to {isTouch ? "share" : "download"} {animatedLabel}
+      {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
         <Spinner />
         {progressText}
       {:else}
         <FilmStrip size={20} weight="bold" />
-        {isTouch ? "Share" : "Download"} as GIF
+        {isTouch ? "Share" : "Download"} {animatedLabel}
       {/if}
     </button>
-  {/if}
+    {#if canSaveAsGif}
+      <button
+        class="btn btn-secondary min-w-0 flex-1"
+        disabled={!canDownload || editor.isDownloading}
+        onclick={saveVideoAsGif}
+        type="button"
+      >
+        {#if isRenderingVideoGif && editor.animatedProgress !== null}
+          <Spinner />
+          {progressText}
+        {:else}
+          <FilmStrip size={20} weight="bold" />
+          {isTouch ? "Share" : "Download"} GIF
+        {/if}
+      </button>
+    {/if}
+  </div>
   {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
     <div class="mt-2 border border-line bg-white p-3">
       <p class="text-sm text-ink-2">
