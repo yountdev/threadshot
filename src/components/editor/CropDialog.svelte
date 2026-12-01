@@ -3,6 +3,7 @@
   import CaretRight from "phosphor-svelte/lib/CaretRight";
   import { untrack } from "svelte";
 
+  import { cropKeyRect, describeCrop } from "../../lib/cropKeys";
   import { editor, type CropTarget } from "../../lib/editor.svelte";
   import {
     capture,
@@ -23,6 +24,7 @@
 
   let { target }: { target: CropTarget } = $props();
   const titleId = $props.id();
+  const keysId = `${titleId}-keys`;
 
   // Changes stay in a draft until Done, so Cancel leaves the preview alone.
   // The dialog is rebuilt for each picture, so reading the target once is enough.
@@ -171,6 +173,27 @@
     drag = null;
   };
 
+  // Filled only by key presses, so dragging doesn't flood a screen reader.
+  let announcement = $state("");
+
+  const onCropKeydown = (event: KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey) {
+      return;
+    }
+    const next = cropKeyRect(
+      rect,
+      event.key,
+      { shift: event.shiftKey, alt: event.altKey },
+      MIN_SIZE
+    );
+    if (!next) {
+      return;
+    }
+    event.preventDefault();
+    rect = next;
+    announcement = describeCrop(next, natural);
+  };
+
   const handles: { edges: Edge[]; class: string; cursor: string }[] = [
     { edges: ["top", "left"], class: "top-0 left-0", cursor: "nwse-resize" },
     { edges: ["top", "right"], class: "top-0 left-full", cursor: "nesw-resize" },
@@ -279,8 +302,16 @@
             style:height="{rect.height * 100}%"
           ></div>
         </div>
+        <!-- An application takes the arrow keys from screen readers, which is what moving the crop needs. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <div
-          class="absolute cursor-move outline-2 outline-white"
+          class="absolute cursor-move outline-2 outline-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-accent"
+          aria-describedby={keysId}
+          aria-label="Crop box, {describeCrop(rect, natural)}"
+          aria-roledescription="crop box"
+          onkeydown={onCropKeydown}
+          role="application"
+          tabindex="0"
           style:left="{rect.x * 100}%"
           style:top="{rect.y * 100}%"
           style:width="{rect.width * 100}%"
@@ -295,7 +326,6 @@
               });
             }
           }}
-          role="presentation"
         >
           <!-- Thirds, to help line the crop up. -->
           <div
@@ -381,11 +411,15 @@
       </div>
     {/if}
     <p class="flex justify-between gap-2 text-sm text-ink-2">
-      <span>Drag the corners or edges, or draw a new crop.</span>
+      <span id={keysId}>
+        Drag the corners or edges, or draw a new crop. With a keyboard, arrows move it,
+        Shift+arrows resize it, and Alt takes bigger steps.
+      </span>
       {#if natural.width}
         <span class="shrink-0 tabular-nums">{pixels.width} × {pixels.height}</span>
       {/if}
     </p>
+    <span class="sr-only" aria-live="polite">{announcement}</span>
     <div class="grid grid-cols-3 gap-2">
       <button
         class="btn btn-secondary px-2"
