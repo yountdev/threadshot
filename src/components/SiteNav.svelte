@@ -1,5 +1,9 @@
 <script lang="ts">
+  import ChatCircleText from "phosphor-svelte/lib/ChatCircleText";
+  import ClockCounterClockwise from "phosphor-svelte/lib/ClockCounterClockwise";
   import List from "phosphor-svelte/lib/List";
+  import SignIn from "phosphor-svelte/lib/SignIn";
+  import UserCircle from "phosphor-svelte/lib/UserCircle";
   import Close from "phosphor-svelte/lib/X";
   import { onMount } from "svelte";
 
@@ -49,15 +53,23 @@
 <nav class="-mr-2.5 flex items-center gap-1" aria-label="Site">
   {#if account.isAvailable}
     {#if account.user}
-      <a class="nav-link max-sm:hidden" aria-current={current("/history")} href="/history">History</a>
-      <a class="nav-link" aria-current={current("/account")} href="/account">Account</a>
+      <a class="nav-link max-sm:hidden" aria-current={current("/history")} href="/history">
+        <ClockCounterClockwise class="nav-icon" size={18} weight="bold" aria-hidden="true" />
+        History
+      </a>
+      <a class="nav-link" aria-current={current("/account")} href="/account">
+        <UserCircle class="nav-icon" size={18} weight="bold" aria-hidden="true" />
+        Account
+      </a>
     {:else}
       <button class="nav-link cursor-pointer" onclick={() => account.openSheet()} type="button">
+        <SignIn class="nav-icon" size={18} weight="bold" aria-hidden="true" />
         Sign in
       </button>
     {/if}
   {/if}
   <a class="nav-link max-sm:hidden" href={issueUrl} rel="noopener" title="Suggestions or issues">
+    <ChatCircleText class="nav-icon" size={18} weight="bold" aria-hidden="true" />
     Feedback
   </a>
   <a class="nav-link max-sm:hidden" aria-label={`threadshot.app on ${repoName}`} href={repoUrl} rel="noopener">
@@ -84,10 +96,27 @@
     {#if isMenuOpen}
       <ul id="site-menu" class="panel absolute top-full right-0 z-20 mt-1.5 flex w-56 flex-col py-1.5">
         {#if account.user}
-          <li><a class="menu-link" aria-current={current("/history")} href="/history">History</a></li>
+          <li>
+            <a class="menu-link" aria-current={current("/history")} href="/history">
+              <ClockCounterClockwise size={20} weight="bold" aria-hidden="true" />
+              History
+            </a>
+          </li>
         {/if}
-        <li><a class="menu-link" href={issueUrl} rel="noopener">Feedback</a></li>
-        <li><a class="menu-link" href={repoUrl} rel="noopener">Source on {repoName}</a></li>
+        <li>
+          <a class="menu-link" href={issueUrl} rel="noopener">
+            <ChatCircleText size={20} weight="bold" aria-hidden="true" />
+            Feedback
+          </a>
+        </li>
+        <li>
+          <a class="menu-link" href={repoUrl} rel="noopener">
+            <svg class="size-5" viewBox="0 0 256 256" aria-hidden="true">
+              <path fill="currentColor" d={repoIcon} />
+            </svg>
+            Source on {repoName}
+          </a>
+        </li>
       </ul>
     {/if}
   </div>

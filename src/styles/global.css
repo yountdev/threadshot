@@ -137,15 +137,20 @@
   }
 
   .nav-link {
-    @apply flex h-11 items-center px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 hover:text-accent active:text-accent-press;
+    @apply flex h-11 items-center gap-1.5 px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 hover:text-accent active:text-accent-press;
   }
 
   .nav-link[aria-current="page"] {
     @apply underline decoration-2 underline-offset-[6px];
   }
 
+  /* Header icons sit beside their labels on wider screens only. */
+  .nav-icon {
+    @apply shrink-0 max-sm:hidden;
+  }
+
   .menu-link {
-    @apply flex h-12 items-center px-4 font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line;
+    @apply flex h-12 items-center gap-3 px-4 font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line;
   }
 
   .menu-link[aria-current="page"] {
