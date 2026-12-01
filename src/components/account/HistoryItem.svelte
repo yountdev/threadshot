@@ -16,7 +16,7 @@
 
   let { entry, isBusy, showDay = false, onremove }: Props = $props();
 
-  const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News" };
+  const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky" };
   const site = $derived(SITE_NAMES[entry.platform] ?? "Reddit");
 
   const when = $derived.by(() => {

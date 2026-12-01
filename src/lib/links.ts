@@ -1,4 +1,4 @@
-// Turns a link to a post on X, Reddit or Hacker News into the editor address
+// Turns a link to a post on X, Reddit, Hacker News or Bluesky into the editor address
 // that loads it.
 // Shared by the home page's link fields and /open (the share target).
 
@@ -10,6 +10,10 @@ const X_STATUS_PATH = /^\/(?:\w+|i(?:\/web)?)\/status(?:es)?\/(\d{1,25})(?:\/|$)
 
 const HN_HOSTS = /^(?:news\.)?ycombinator\.com$/i;
 const HN_ITEM_ID = /^\d{1,10}$/;
+
+const BSKY_HOSTS = /^(?:www\.)?bsky\.app$/i;
+const BSKY_POST_PATH =
+  /^\/profile\/((?:did:(?:plc|web):[\w.:%-]+)|[\w-]+(?:\.[\w-]+)+)\/post\/([\w.~-]{1,64})\/?$/;
 
 const REDDIT_POST_PATH = /^\/r\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
 const REDDIT_SHARE_PATH = /^\/r\/([\w-]+)\/s\/([\w-]+)/;
@@ -34,7 +38,18 @@ export const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
   return isHnHost && url.pathname === "/item" && HN_ITEM_ID.test(id) ? id : null;
 };
 
-export type Platform = "x" | "reddit" | "hn";
+// "alice.bsky.social/3kxyz" for a bsky.app/profile/{actor}/post/{rkey} link,
+// or null. The actor may be a handle or a DID.
+export const bskyRefFrom = (url: URL, ownHost?: string): string | null => {
+  const isBskyHost =
+    BSKY_HOSTS.test(url.hostname) ||
+    OWN_HOSTS.test(url.hostname) ||
+    (ownHost !== undefined && url.host === ownHost);
+  const match = isBskyHost ? BSKY_POST_PATH.exec(url.pathname) : null;
+  return match ? `${match[1].toLowerCase()}/${match[2]}` : null;
+};
+
+export type Platform = "x" | "reddit" | "hn" | "bsky";
 
 export interface LinkTarget {
   platform: Platform;
@@ -57,6 +72,13 @@ export const editorTargetFor = (
     return {
       platform: "hn",
       path: `/generate?${new URLSearchParams({ hn: hnId })}`,
+    };
+  }
+  const bskyRef = bskyRefFrom(url, ownHost);
+  if (bskyRef) {
+    return {
+      platform: "bsky",
+      path: `/generate?${new URLSearchParams({ bsky: bskyRef })}`,
     };
   }
   // Any host, so reddit links with the host swapped for this site work too.

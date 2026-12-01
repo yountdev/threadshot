@@ -67,7 +67,7 @@
     } else if (action.kind === "same") {
       say("That post is already open.");
     } else {
-      say("That isn't a link to a post on X, Reddit or Hacker News.");
+      say("That isn't a link to a post on X, Reddit, Hacker News or Bluesky.");
     }
     return true;
   };
@@ -137,7 +137,7 @@
     if (action?.kind === "not-a-link" && (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
       insertInto(field, data?.getData("text/plain") || text);
     } else if (!handle(text)) {
-      say("That isn't a link to a post on X, Reddit or Hacker News.");
+      say("That isn't a link to a post on X, Reddit, Hacker News or Bluesky.");
     }
   };
 
@@ -197,7 +197,7 @@
     <div class="panel pointer-events-none flex max-w-sm flex-col items-center gap-2 p-6 text-center">
       <LinkSimple size={32} weight="bold" aria-hidden="true" />
       <p class="heading text-2xl">Drop to open the post</p>
-      <p class="text-sm text-ink-2">Any link to a post on X, Reddit or Hacker News.</p>
+      <p class="text-sm text-ink-2">Any link to a post on X, Reddit, Hacker News or Bluesky.</p>
     </div>
   </div>
 {/if}

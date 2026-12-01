@@ -19,7 +19,8 @@
     id,
     post,
     replies,
-  }: { id?: string; post: XPost; replies?: XPost[] } = $props();
+    site = "x",
+  }: { id?: string; post: XPost; replies?: XPost[]; site?: "x" | "bsky" } = $props();
 
   const shownReplies = $derived(
     shownXReplies(replies, editor.xReplySort, editor.xReplyCount)
@@ -57,7 +58,7 @@
   data-theme={editor.theme}
 >
   {#if editor.showLogo}
-    <SiteLogo site="x" size={20} class="absolute top-4 right-4" />
+    <SiteLogo {site} size={20} class="absolute top-4 right-4" />
   {/if}
   {#each ancestors as above, index (above.id)}
     {@const aboveTimestamp = editor.commentTimestamp(above.createdUtc, post.createdUtc)}

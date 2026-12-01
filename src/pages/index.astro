@@ -9,6 +9,7 @@ import { parseSubmission } from "../functions/util/parseSubmission";
 import { sampleRedditResponse } from "../lib/sampleThread";
 import { sampleXPost } from "../lib/sampleXPost";
 import { sampleHnThread } from "../lib/sampleHnThread";
+import { sampleBskyThread } from "../lib/sampleBskyThread";
 import Base from "../layouts/Base.astro";
 import { currentUserId, database } from "../server/accounts";
 import { SESSION_COOKIE } from "../server/authCore";
@@ -32,6 +33,7 @@ if (isSignedIn) {
 
 // The hero shows the real renderer on a sample thread, not a mockup.
 const [submissionListing, commentListing] = sampleRedditResponse();
+const bsky = sampleBskyThread();
 const sample = {
   submission: parseSubmission(submissionListing.data.children[0].data, ""),
   comments: parseComments(commentListing.data.children, ""),
@@ -50,7 +52,7 @@ const sample = {
     name: "threadshot.app",
     url: new URL("/", Astro.site).href,
     description:
-      "Turn posts from X, Reddit and Hacker News into clean, phone-sized images.",
+      "Turn posts from X, Reddit, Hacker News and Bluesky into clean, phone-sized images.",
     applicationCategory: "MultimediaApplication",
     operatingSystem: "Any",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -66,13 +68,14 @@ const sample = {
         Turn any post into a clean image
       </h1>
       <p class="mt-5 text-lg leading-relaxed text-ink-2">
-        Clean, phone-sized screenshots of X posts, Reddit threads and Hacker
-        News discussions, without
+        Clean, phone-sized screenshots of X posts, Reddit threads, Hacker
+        News discussions and Bluesky posts, without
         the clutter around them. Choose what stays in, then save the image. Try
         it on a sample{" "}
         <a class="link" href="/generate?sample=x">X post</a>,{" "}
-        <a class="link" href="/generate?sample=1">Reddit thread</a> or{" "}
-        <a class="link" href="/generate?sample=hn">Hacker News story</a>.
+        <a class="link" href="/generate?sample=1">Reddit thread</a>,{" "}
+        <a class="link" href="/generate?sample=hn">Hacker News story</a> or{" "}
+        <a class="link" href="/generate?sample=bsky">Bluesky post</a>.
       </p>
 
       <Start client:only="svelte" />
@@ -96,6 +99,9 @@ const sample = {
         </div>
         <div data-preview="hn">
           <HnShareImage thread={sampleHnThread()} />
+        </div>
+        <div data-preview="bsky">
+          <XShareImage post={bsky.post} replies={bsky.replies} site="bsky" />
         </div>
       </div>
     </div>

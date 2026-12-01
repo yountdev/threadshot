@@ -49,8 +49,14 @@
     { value: "x", name: "X", detail: "Posts and the replies they answer" },
     { value: "reddit", name: "Reddit", detail: "Posts and comment threads" },
     { value: "hn", name: "Hacker News", detail: "Stories and comment threads" },
+    { value: "bsky", name: "Bluesky", detail: "Posts and their replies" },
   ];
-  const SITE_NAMES: Record<Platform, string> = { x: "X", reddit: "Reddit", hn: "Hacker News" };
+  const SITE_NAMES: Record<Platform, string> = {
+    x: "X",
+    reddit: "Reddit",
+    hn: "Hacker News",
+    bsky: "Bluesky",
+  };
   // X comes first, unless a saved Reddit key says this visitor uses Reddit.
   let platform = $state<Platform>(credentials.value ? "reddit" : "x");
   const site = $derived(SITE_NAMES[platform]);
@@ -66,7 +72,7 @@
 
   const readHash = () => {
     const hash = window.location.hash.slice(1);
-    if (hash === "x" || hash === "hn") {
+    if (hash === "x" || hash === "hn" || hash === "bsky") {
       platform = hash;
       return;
     }
@@ -129,7 +135,7 @@
     copyTimer = setTimeout(() => (copyState = null), 2000);
   };
 
-  const NOT_A_LINK = "That does not look like a link to a post on X, Reddit or Hacker News.";
+  const NOT_A_LINK = "That does not look like a link to a post on X, Reddit, Hacker News or Bluesky.";
 
   // Where a pasted link opens in the editor, or an error to show.
   const editorUrlFor = (value: string): { url: string } | { error: string } => {
@@ -153,7 +159,7 @@
     window.location.href = result.url;
   };
 
-  // X and Hacker News posts need no key, so their link field is always there.
+  // X, Hacker News and Bluesky posts need no key, so their link field is always there.
   // Any post link works in it, whichever site is picked.
   let xLink = $state("");
   let xError = $state("");
@@ -452,7 +458,9 @@
           inputmode="url"
           placeholder={platform === "hn"
             ? "https://news.ycombinator.com/item?id=…"
-            : "https://x.com/username/status/…"}
+            : platform === "bsky"
+              ? "https://bsky.app/profile/…/post/…"
+              : "https://x.com/username/status/…"}
           spellcheck="false"
           type="text"
         />
@@ -523,7 +531,7 @@
 
 <div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
   <div
-    class="grid grid-cols-3 gap-3 sm:grid-rows-[auto_auto] sm:gap-y-1.5"
+    class="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:grid-rows-[auto_auto] sm:gap-y-1.5"
     aria-label="Send from"
     role="group"
   >
@@ -541,7 +549,17 @@
     {/each}
   </div>
 
-  {#if platform === "hn"}
+  {#if platform === "bsky"}
+    {#if !isSetupOnly}
+      {@render xLinkSection()}
+      <p class="mt-2 font-semibold">Or send posts from Bluesky in one tap</p>
+    {/if}
+    <!-- Only the bookmark runs on bsky.app; the extension and Shortcut don't. -->
+    <section class="panel flex flex-col gap-4 p-4 sm:p-5">
+      <h2 class="heading text-2xl">{METHODS.bookmark.title}</h2>
+      {@render bookmarkSteps()}
+    </section>
+  {:else if platform === "hn"}
     {#if !isSetupOnly}
       {@render xLinkSection()}
       <p class="mt-2 font-semibold">Or send stories from Hacker News in one tap</p>

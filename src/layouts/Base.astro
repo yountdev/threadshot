@@ -23,7 +23,7 @@ const SITE_NAME = "threadshot.app";
 
 const {
   title = "threadshot.app",
-  description = "Turn posts from X, Reddit and Hacker News into clean, phone-sized images. Choose what to show, hide usernames, then download or share them. Free, no account needed.",
+  description = "Turn posts from X, Reddit, Hacker News and Bluesky into clean, phone-sized images. Choose what to show, hide usernames, then download or share them. Free, no account needed.",
   image = "/og.png",
   imageAlt = "A Reddit thread and a post on X as clean images made with threadshot.app",
   noindex = false,
@@ -100,7 +100,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
           <LogoMark class="size-7 shrink-0" isSmall />
           <span class="heading text-xl max-[359px]:text-lg">threadshot.app</span>
           <span class="hidden text-sm font-medium text-ink-2 sm:inline">
-            for X, Reddit and HN
+            for X, Reddit, HN and Bluesky
           </span>
         </a>
         <SiteNav client:load issueUrl={repo.newIssueUrl} />
@@ -114,7 +114,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
         <div class="flex flex-col gap-2 lg:flex-row lg:items-baseline lg:justify-between lg:gap-8">
           <p class="min-w-0">
             <strong class="font-semibold text-ink">threadshot.app</strong> is not
-            affiliated with Reddit, X or Hacker News. Posts and comments belong
+            affiliated with Reddit, X, Hacker News or Bluesky. Posts and comments belong
             to their authors.
           </p>
           <p class="flex flex-wrap items-center gap-x-4 gap-y-1 lg:shrink-0">

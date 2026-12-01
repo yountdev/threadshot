@@ -34,7 +34,7 @@ export interface SavedStyle {
 export interface HistoryEntry {
   id: string;
   createdAt: number;
-  platform: "x" | "reddit" | "hn";
+  platform: "x" | "reddit" | "hn" | "bsky";
   sourceUrl: string;
   title: string;
   kind: "png" | "gif" | "mp4";

@@ -53,7 +53,7 @@
     hasBody: boolean;
     isAlbum: boolean;
     botCount: number;
-    platform?: "reddit" | "x" | "hn";
+    platform?: "reddit" | "x" | "hn" | "bsky";
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
@@ -195,9 +195,10 @@
     }
   };
 
-  const isX = $derived(platform === "x");
+  // Bluesky posts use the X card and its options.
+  const isX = $derived(platform === "x" || platform === "bsky");
   const isReddit = $derived(platform === "reddit");
-  const LOGO_NAMES = { reddit: "Reddit logo", x: "X logo", hn: "Hacker News logo" };
+  const LOGO_NAMES = { reddit: "Reddit logo", x: "X logo", hn: "Hacker News logo", bsky: "Bluesky logo" };
 
   const isTouch = isTouchDevice();
 

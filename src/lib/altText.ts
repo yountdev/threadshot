@@ -173,6 +173,7 @@ export const xAltText = (
   post: XPost,
   replies: XPost[],
   options: AltOptions,
+  site: "X" | "Bluesky" = "X",
 ): AltResult => {
   const sentences: string[] = [];
 
@@ -188,11 +189,18 @@ export const xAltText = (
 
   const text = xText(xBodyHtml(post, options, true), options);
   sentences.push(
-    `Screenshot of a post on X by ${xWho(post, options)}${text ? `: ${quote(text, MAIN_TEXT_MAX)}` : ""}.`,
+    `Screenshot of a post on ${site} by ${xWho(post, options)}${text ? `: ${quote(text, MAIN_TEXT_MAX)}` : ""}.`,
   );
   const media = mediaPhrase(countXMedia(post.media, options.hiddenMedia));
   if (media) {
     sentences.push(media);
+    // Bluesky posts carry their authors' own descriptions of pictures.
+    const described = post.media.filter(
+      (item) => item.alt && !options.hiddenMedia.includes(item.url),
+    );
+    for (const item of described) {
+      sentences.push(`Image description: ${quote(item.alt ?? "", SIDE_TEXT_MAX)}.`);
+    }
   } else if (!post.media.length && post.card) {
     sentences.push(
       `Link preview: ${quote(post.card.title, SIDE_TEXT_MAX)} from ${post.card.domain}.`,
@@ -244,7 +252,7 @@ export const xAltText = (
     ? xText(xBodyHtml(post.quoted, options, false), options)
     : "";
   // Leading mentions on a reply say nothing about the post.
-  const words = (text || quotedText).replace(/@\w+/g, " ");
+  const words = (text || quotedText).replace(/@[\w.-]+/g, " ");
   const author = options.isCensorUsernames ? "" : post.author.handle;
   return { text: fit(sentences), slug: slugify(`${author} ${words}`) };
 };

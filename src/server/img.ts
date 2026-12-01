@@ -2,7 +2,7 @@
 // are safe to forward, and how large a response may be.
 
 export const ALLOWED_IMAGE_HOST =
-  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^pbs\.twimg\.com$/;
+  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app)$/;
 
 // SVG (and anything else) is rejected so a navigated proxy URL cannot run
 // script on this origin. Parameters after `;` are ignored.

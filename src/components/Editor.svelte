@@ -9,6 +9,8 @@
   import { countBotComments } from "../functions/util/isBot";
   import { credentials } from "../lib/credentials.svelte";
   import { hnAltText, redditAltText, xAltText } from "../lib/altText";
+  import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
+  import { sampleBskyThread } from "../lib/sampleBskyThread";
   import { editor } from "../lib/editor.svelte";
   import { shownComments, shownXReplies } from "../lib/shownThread";
   import {
@@ -59,7 +61,12 @@
   const hnId = params.get("hn");
   const isHnSample = params.get("sample") === "hn";
   const isHn = hnId !== null || isHnSample;
-  const platform = isX ? "x" : isHn ? "hn" : "reddit";
+  // Bluesky posts load without a key and show on the X card, replies and all.
+  const bskyRef = params.get("bsky");
+  const isBskySample = params.get("sample") === "bsky";
+  const isBsky = bskyRef !== null || isBskySample;
+  const isXCard = isX || isBsky;
+  const platform = isX ? "x" : isBsky ? "bsky" : isHn ? "hn" : "reddit";
 
   const hasTarget = Boolean(subreddit && (postId || shareCode));
   // A post to load from Reddit needs the visitor's own credentials.
@@ -229,6 +236,31 @@
   });
 
   $effect(() => {
+    if (isBskySample) {
+      ({ post: xPost, replies: xReplies } = sampleBskyThread());
+      isLoading = false;
+      return;
+    }
+    if (!bskyRef) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchBskyThread(bskyRef, controller.signal)
+      .then((thread) => {
+        xPost = thread.post;
+        xReplies = thread.replies;
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
+  });
+
+  $effect(() => {
     if (isHnSample) {
       hnThread = sampleHnThread();
       isLoading = false;
@@ -257,10 +289,12 @@
     new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
   $effect(() => {
-    if (xPost && !isXSample) {
+    if (xPost && !isXSample && !isBskySample) {
       const text = textOf(xPost.html).trim();
       editor.post = {
-        sourceUrl: `https://x.com/${xPost.author.handle}/status/${xPost.id}`,
+        sourceUrl: isBsky
+          ? bskyPostUrl(xPost.author.handle, xPost.id)
+          : `https://x.com/${xPost.author.handle}/status/${xPost.id}`,
         title: text ? `${xPost.author.name}: ${text}` : `Post by @${xPost.author.handle}`,
       };
     } else if (hnThread && !isHnSample) {
@@ -285,7 +319,7 @@
       const replies = editor.showXReplies
         ? shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount)
         : [];
-      editor.alt = xAltText(xPost, replies, editor);
+      editor.alt = xAltText(xPost, replies, editor, isBsky ? "Bluesky" : "X");
     } else if (data) {
       editor.alt = redditAltText(data[0], shownComments(data[1], editor), media, editor);
     } else if (hnThread) {
@@ -297,7 +331,7 @@
 
   // Replies are loaded only once they are asked for.
   $effect(() => {
-    if (!editor.showXReplies || !xPost || xReplies) {
+    if (!editor.showXReplies || !xPost || xReplies || isBsky) {
       return;
     }
     if (isXSample) {
@@ -317,7 +351,7 @@
   });
 
   $effect(() => {
-    if (isFromBookmark || isX || isHn) {
+    if (isFromBookmark || isXCard || isHn) {
       return;
     }
     if (isSample) {
@@ -365,6 +399,7 @@
       {id}
       post={xPost}
       replies={editor.showXReplies ? xReplies : undefined}
+      site={isBsky ? "bsky" : "x"}
     />
   {/if}
 {/snippet}
@@ -392,7 +427,7 @@
   {/if}
 {/snippet}
 
-{#if !isSample && !isFromBookmark && !hasTarget && !isX && !isHn}
+{#if !isSample && !isFromBookmark && !hasTarget && !isXCard && !isHn}
   <div class="mx-auto w-full max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
     <div class="max-w-xl">
       <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">
@@ -400,7 +435,7 @@
       </h1>
       <p class="mt-3 text-ink-2">
         Send a post here from Reddit with the iOS Shortcut, Safari extension or
-        bookmark, or paste a link to a post on X or Hacker News.
+        bookmark, or paste a link to a post on X, Hacker News or Bluesky.
       </p>
       <PasteHint class="mt-2" />
       <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -472,7 +507,7 @@
           <Spinner />
           {isFromBookmark
             ? "Waiting for the thread from Reddit. If nothing arrives, send it again."
-            : isX
+            : isXCard
               ? "Loading post…"
               : "Loading thread…"}
         </div>
@@ -481,14 +516,14 @@
       {#if errorMessage}
         <div class="mx-auto max-w-lg py-10" role="alert">
           <h1 class="heading text-2xl">
-            Could not load this {isX ? "post" : "thread"}
+            Could not load this {isXCard ? "post" : "thread"}
           </h1>
           <p class="mt-3 text-ink-2">{errorMessage}</p>
           {#if isCredentialError}
             <div class="mt-6"><Connect editing /></div>
           {/if}
           <p class="mt-4">
-            {#if isX || isHn}
+            {#if isXCard || isHn}
               <a class="link" href="/">Try another link</a>
             {:else}
               <a class="link" href="/#no-key">Send the post from Reddit instead</a>
