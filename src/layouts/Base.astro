@@ -1,7 +1,7 @@
 ---
 
-import AccountMenu from "../components/account/AccountMenu.svelte";
 import LogoMark from "../components/LogoMark.svelte";
+import SiteNav from "../components/SiteNav.svelte";
 
 import "../styles/global.css";
 
@@ -93,70 +93,55 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
             for Reddit and X
           </span>
         </a>
-        <nav class="-mr-2.5 flex items-center gap-1">
-          <AccountMenu client:load />
-          <a
-            class="nav-link"
-            href={repo.newIssueUrl}
-            rel="noopener"
-            title="Suggestions or issues"
-          >
-            Feedback
-          </a>
-          <a
-            class="nav-link"
-            aria-label={`threadshot.app on ${repo.name}`}
-            href={repo.url}
-            rel="noopener"
-          >
-            <svg class="size-6" viewBox="0 0 256 256" aria-hidden="true">
-              <path fill="currentColor" d={REPO_ICONS[repo.host]} />
-            </svg>
-          </a>
-        </nav>
+        <SiteNav
+          client:load
+          issueUrl={repo.newIssueUrl}
+          repoIcon={REPO_ICONS[repo.host]}
+          repoName={repo.name}
+          repoUrl={repo.url}
+        />
       </div>
     </header>
     <main class="flex-1">
       <slot />
     </main>
-    <footer class="border-t border-line">
-      <div
-        class="mx-auto flex max-w-[1280px] flex-col gap-3 px-4 py-5 text-sm text-ink-2 sm:flex-row sm:justify-between sm:gap-8 lg:px-8"
-      >
-        <p>
-          <strong class="font-semibold text-ink">threadshot.app</strong> is not
-          affiliated with Reddit or X. Posts and comments belong
-          to their authors.{" "}
-          <a class="underline hover:text-ink" href="/privacy">Privacy</a>
-        </p>
-        <p
-          class="flex flex-col gap-y-1 tabular-nums sm:shrink-0 sm:items-end lg:flex-row lg:gap-x-4"
-        >
-          {
-            __BUILD_FEATURES__ && (
-              <span class="text-ink lg:border-r lg:border-line lg:pr-4">
-                Preview: {__BUILD_FEATURES__}
-              </span>
-            )
-          }
-          {
-            __BUILD_COMMIT__ && (
-              <span>
-                {__BUILD_VERSION__ && (
-                  <strong class="font-semibold text-ink">
-                    v{__BUILD_VERSION__}
-                  </strong>
-                )}{" "}
-                <span class="font-mono text-xs">
-                  ({__BUILD_COMMIT__.slice(0, 7)})
+    <footer class="border-t border-line text-sm text-ink-2">
+      <div class="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-5 lg:px-8">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-8">
+          <p class="min-w-0">
+            <strong class="font-semibold text-ink">threadshot.app</strong> is not
+            affiliated with Reddit or X. Posts and comments belong
+            to their authors.{" "}
+            <a class="underline underline-offset-2 hover:text-ink" href="/privacy">Privacy</a>
+          </p>
+          <p class="flex flex-wrap gap-x-3 gap-y-1 tabular-nums sm:shrink-0">
+            {
+              __BUILD_COMMIT__ && (
+                <span>
+                  {__BUILD_VERSION__ && (
+                    <strong class="font-semibold text-ink">
+                      v{__BUILD_VERSION__}
+                    </strong>
+                  )}{" "}
+                  <span class="font-mono text-xs">
+                    ({__BUILD_COMMIT__.slice(0, 7)})
+                  </span>
                 </span>
-              </span>
-            )
-          }
-          <span class="lg:border-l lg:border-line lg:pl-4">
-            Released <time datetime={__BUILD_TIME__}>{releasedAt} UTC</time>
-          </span>
-        </p>
+              )
+            }
+            <span>
+              Released <time datetime={__BUILD_TIME__}>{releasedAt} UTC</time>
+            </span>
+          </p>
+        </div>
+        {
+          __BUILD_FEATURES__ && (
+            <p class="border-t border-line pt-3 text-xs leading-relaxed break-words">
+              <strong class="font-semibold text-ink">Preview:</strong>{" "}
+              {__BUILD_FEATURES__}
+            </p>
+          )
+        }
       </div>
     </footer>
   </body>

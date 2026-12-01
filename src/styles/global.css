@@ -103,6 +103,30 @@
     @apply border border-ink bg-white text-ink hover:bg-canvas active:bg-line;
   }
 
+  /* Compact buttons for rows and toolbars, full height on touch screens. */
+  .btn-sm {
+    @apply h-9 px-3.5 text-sm pointer-coarse:h-11;
+  }
+
+  /* Text-only actions: Back, Lost your passkeys, and the like. */
+  .btn-text {
+    @apply inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink-2 underline underline-offset-2 transition-colors duration-150 hover:text-ink active:text-ink;
+  }
+
+  /* The one box style for grouped content: home steps, sign-in, account. */
+  .panel {
+    @apply border-2 border-ink bg-white;
+  }
+
+  /* A setting: label and explanation on the left, control on the right. */
+  .setting-row {
+    @apply flex items-start justify-between gap-4 p-4 sm:p-5;
+  }
+
+  .setting-row + .setting-row {
+    @apply border-t border-line;
+  }
+
   .btn-icon {
     @apply flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ui transition-colors duration-150 hover:bg-line active:bg-line;
   }
@@ -113,14 +137,27 @@
   }
 
   .nav-link {
-    @apply flex h-11 items-center px-2.5 text-sm font-semibold transition-colors duration-150 hover:text-accent active:text-accent-press;
+    @apply flex h-11 items-center px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 hover:text-accent active:text-accent-press;
+  }
+
+  .nav-link[aria-current="page"] {
+    @apply underline decoration-2 underline-offset-[6px];
+  }
+
+  .menu-link {
+    @apply flex h-12 items-center px-4 font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line;
+  }
+
+  .menu-link[aria-current="page"] {
+    @apply text-accent;
   }
 
   .options-tab {
     @apply -mb-px h-10 cursor-pointer border-b-2 border-transparent text-sm font-medium text-ink-2 tabular-nums transition-colors duration-150 hover:text-ink;
   }
 
-  .options-tab[aria-pressed="true"] {
+  .options-tab[aria-pressed="true"],
+  .options-tab[aria-current="page"] {
     @apply border-ink font-semibold text-ink;
   }
 
@@ -191,6 +228,15 @@
   }
 
   /* Shared look for Markdown guide pages (install extension, get a key). */
+  /* Account and history pages share one frame, aligned with the header. */
+  .account-page {
+    @apply mx-auto flex max-w-[1280px] flex-col gap-10 px-4 py-10 md:py-16 lg:px-8;
+  }
+
+  .account-page > * {
+    @apply w-full max-w-3xl;
+  }
+
   .guide {
     @apply mx-auto max-w-2xl px-4 py-10 md:py-16 lg:px-8;
   }

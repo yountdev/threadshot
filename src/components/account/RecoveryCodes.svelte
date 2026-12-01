@@ -34,10 +34,10 @@
     {/each}
   </ol>
   <div class="flex gap-2">
-    <button class="btn btn-secondary h-9 flex-1 text-sm" onclick={copy} type="button">
+    <button class="btn btn-secondary btn-sm flex-1" onclick={copy} type="button">
       <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
     </button>
-    <button class="btn btn-secondary h-9 flex-1 text-sm" onclick={download} type="button">
+    <button class="btn btn-secondary btn-sm flex-1" onclick={download} type="button">
       Download
     </button>
   </div>

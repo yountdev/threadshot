@@ -1,9 +1,19 @@
 <script lang="ts">
+  import Close from "phosphor-svelte/lib/X";
+
   import { account, errorMessage } from "../../lib/account.svelte";
   import { readStoredDefaults } from "../../lib/savedOptions";
+  import Switch from "../ui/Switch.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
 
   type View = "start" | "create" | "codes" | "recover";
+
+  const TITLES: Record<View, string> = {
+    start: "Sign in",
+    create: "Create an account",
+    codes: "Save your recovery codes",
+    recover: "Use a recovery code",
+  };
 
   let view = $state<View>("start");
   let error = $state("");
@@ -89,51 +99,53 @@
 
 <dialog
   {@attach (dialog) => dialog.showModal()}
-  class="m-auto w-[calc(100%-2rem)] max-w-md border border-ink bg-white p-0 backdrop:bg-ink/40"
-  aria-label="Sign in to threadshot.app"
+  class="panel m-auto w-[calc(100%-2rem)] max-w-md p-0 backdrop:bg-ink/40"
+  aria-labelledby="sign-in-title"
   onclose={account.closeSheet}
 >
-  <div class="flex flex-col gap-4 p-5">
+  <div class="flex flex-col gap-5 p-5 sm:p-6">
+    <div class="flex items-start justify-between gap-3">
+      <h2 id="sign-in-title" class="heading pt-1.5 text-2xl">{TITLES[view]}</h2>
+      {#if view !== "codes"}
+        <button class="btn-icon -mt-1 -mr-2" aria-label="Close" onclick={account.closeSheet} type="button">
+          <Close size={22} aria-hidden="true" />
+        </button>
+      {/if}
+    </div>
     {#if view === "start"}
-      <div class="flex flex-col gap-1.5">
-        <h2 class="heading text-2xl">Sign in</h2>
-        <p class="text-sm text-ink-2">
-          Keep your default settings on every device. Accounts use passkeys:
-          Face ID, Touch ID, Windows Hello, your phone, or a security key such as
-          a YubiKey. No email or password.
+      <div class="-mt-2 flex flex-col gap-2 text-ink-2">
+        {#if account.sheetReason}
+          <p class="font-semibold text-ink">{account.sheetReason}</p>
+        {/if}
+        <p>
+          Accounts use passkeys: Face ID, Touch ID, Windows Hello, your phone, or a
+          security key. No email or password. Your default settings follow you to
+          every device.
         </p>
       </div>
-      <button class="btn btn-primary" disabled={isBusy} onclick={signIn} type="button">
-        Sign in with a passkey
-      </button>
-      <button class="btn btn-secondary" disabled={isBusy} onclick={() => show("create")} type="button">
-        Create an account
-      </button>
-      <button
-        class="self-start text-sm font-semibold text-ink-2 underline hover:text-ink"
-        onclick={() => show("recover")}
-        type="button"
-      >
+      <div class="flex flex-col gap-3">
+        <button class="btn btn-primary" disabled={isBusy} onclick={signIn} type="button">
+          Sign in with a passkey
+        </button>
+        <button class="btn btn-secondary" disabled={isBusy} onclick={() => show("create")} type="button">
+          Create an account
+        </button>
+      </div>
+      <button class="btn-text -my-2 self-start" onclick={() => show("recover")} type="button">
         Lost your passkeys? Use a recovery code
       </button>
     {:else if view === "create"}
-      <div class="flex flex-col gap-1.5">
-        <h2 class="heading text-2xl">Create an account</h2>
-        <p class="text-sm text-ink-2">
-          Your browser will ask to save a passkey for threadshot.app. You can add
-          more later, such as a security key or another device.
-        </p>
+      <p class="-mt-2 text-ink-2">
+        Your browser will ask to save a passkey for threadshot.app. You can add
+        more later, such as a security key or another device.
+      </p>
+      <div class="border-y border-line py-4">
+        <Switch
+          label="Keep a history of my exports"
+          description="Only the post's link, title and time, never the image. You can change this later."
+          bind:checked={historyEnabled}
+        />
       </div>
-      <label class="flex cursor-pointer items-start gap-3 text-sm">
-        <input class="mt-0.5 size-4 accent-accent" type="checkbox" bind:checked={historyEnabled} />
-        <span>
-          <span class="font-semibold">Keep a history of my exports.</span>
-          <span class="text-ink-2">
-            Only the post's link, title and time. Never the image itself. You can
-            change this later.
-          </span>
-        </span>
-      </label>
       {#if account.turnstileSiteKey}
         <div {@attach turnstile}></div>
       {/if}
@@ -145,27 +157,21 @@
       >
         Create passkey
       </button>
-      <button class="btn btn-secondary" onclick={() => show("start")} type="button">Back</button>
+      <button class="btn-text -my-2 self-start" onclick={() => show("start")} type="button">Back</button>
     {:else if view === "codes"}
-      <div class="flex flex-col gap-1.5">
-        <h2 class="heading text-2xl">Save your recovery codes</h2>
-        <p class="text-sm text-ink-2">
-          If you lose every passkey, one of these signs you in once so you can add
-          a new one. Each works once. They won't be shown again.
-        </p>
-      </div>
+      <p class="-mt-2 text-ink-2">
+        If you lose every passkey, one of these signs you in once so you can add
+        a new one. Each works once. They won't be shown again.
+      </p>
       <RecoveryCodes {codes} />
       <button class="btn btn-primary" onclick={account.closeSheet} type="button">
         I've saved them
       </button>
     {:else}
-      <form class="flex flex-col gap-4" onsubmit={recover}>
-        <div class="flex flex-col gap-1.5">
-          <h2 class="heading text-2xl">Use a recovery code</h2>
-          <p class="text-sm text-ink-2">
-            The code signs you in once. Then add a new passkey from your account page.
-          </p>
-        </div>
+      <form class="flex flex-col gap-5" onsubmit={recover}>
+        <p class="-mt-2 text-ink-2">
+          The code signs you in once. Then add a new passkey from your account page.
+        </p>
         <input
           class="field font-mono uppercase"
           autocomplete="one-time-code"
@@ -175,20 +181,11 @@
           bind:value={recoveryCode}
         />
         <button class="btn btn-primary" disabled={isBusy} type="submit">Sign in</button>
-        <button class="btn btn-secondary" onclick={() => show("start")} type="button">Back</button>
+        <button class="btn-text -my-2 self-start" onclick={() => show("start")} type="button">Back</button>
       </form>
     {/if}
     {#if error}
-      <p class="text-sm font-semibold text-accent" role="alert">{error}</p>
-    {/if}
-    {#if view !== "codes"}
-      <button
-        class="self-center text-sm text-ink-2 hover:text-ink"
-        onclick={account.closeSheet}
-        type="button"
-      >
-        Close
-      </button>
+      <p class="border-t border-line pt-4 font-semibold text-accent" role="alert">{error}</p>
     {/if}
   </div>
 </dialog>

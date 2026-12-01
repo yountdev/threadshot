@@ -96,6 +96,8 @@ class AccountStore {
   // Set after signing in with a recovery code, until a new passkey is added.
   needsPasskey = $state(typeof sessionStorage === "undefined" ? false : readNeedsPasskey());
   isSheetOpen = $state(false);
+  // Why the sheet opened, shown under its title, such as a GIF export.
+  sheetReason = $state<string | null>(null);
 
   private loading: Promise<void> | null = null;
   private listeners = new Set<(user: AccountUser | null) => void>();
@@ -139,7 +141,8 @@ class AccountStore {
     rememberNeedsPasskey(value);
   }
 
-  openSheet = () => {
+  openSheet = (reason?: string) => {
+    this.sheetReason = typeof reason === "string" ? reason : null;
     this.isSheetOpen = true;
   };
 

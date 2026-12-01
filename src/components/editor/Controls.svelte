@@ -111,7 +111,7 @@
 
   const exportAnimated = () => {
     if (editor.animatedStatus === "signin") {
-      account.openSheet();
+      account.openSheet("GIF and MP4 exports need an account. It's free.");
     } else if (animatedItem) {
       editor.downloadAnimated(animatedKind(animatedItem));
     } else {
@@ -406,7 +406,7 @@
             <div class="flex flex-col gap-3 pt-2 pb-2">
               {#if editor.bodySnippet}
                 <button
-                  class="btn btn-secondary h-9 text-sm pointer-coarse:h-11"
+                  class="btn btn-secondary btn-sm"
                   onclick={() => (editor.bodySnippet = null)}
                   type="button"
                 >
@@ -417,7 +417,7 @@
                   Highlight text in the post, then use it as the snippet.
                 </p>
                 <button
-                  class="btn btn-secondary h-9 text-sm pointer-coarse:h-11"
+                  class="btn btn-secondary btn-sm"
                   disabled={!editor.bodySelection}
                   onclick={useSelection}
                   type="button"
@@ -731,7 +731,7 @@
 
   <div class="border-t border-line py-3">
     <button
-      class="btn btn-secondary h-9 w-full text-sm pointer-coarse:h-11"
+      class="btn btn-secondary btn-sm w-full"
       onclick={saveDefaults}
       type="button"
     >

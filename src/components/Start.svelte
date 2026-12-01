@@ -392,7 +392,7 @@
       <h2 class="heading text-2xl">{METHODS[id].title}</h2>
       {#if index === 0}
         <span
-          class="rounded-ui bg-accent px-2.5 py-1 text-xs font-semibold tracking-wide text-white uppercase"
+          class="rounded-ui border border-ink px-2 py-0.5 text-sm font-semibold"
         >
           Best for this device
         </span>
@@ -409,7 +409,7 @@
 {/snippet}
 
 {#snippet xLinkSection()}
-  <section class="border-2 border-ink p-5">
+  <section class="panel p-5">
     <form class="flex flex-col gap-3" onsubmit={goToX} novalidate>
       <label class="heading text-2xl" for="x-url-input">Paste a link from X</label>
       <p class="-mt-1 text-sm text-ink-2">
@@ -454,7 +454,7 @@
 {/snippet}
 
 {#snippet methodsSection()}
-  <section class="border-2 border-ink">
+  <section class="panel">
     <div class="grid grid-cols-3 divide-x-2 divide-ink border-b-2 border-ink">
       {#each methods as id (id)}
         <button
