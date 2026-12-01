@@ -17,7 +17,7 @@ export interface XMedia {
   video?: string;
   // Length of a video or GIF in seconds, when X gives it.
   duration?: number;
-  // The author's description of a picture (Bluesky).
+  // The author's own description, where the site has one.
   alt?: string;
 }
 

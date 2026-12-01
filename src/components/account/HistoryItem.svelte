@@ -3,7 +3,7 @@
 
   import type { HistoryEntry } from "../../lib/account.svelte";
   import { credentials } from "../../lib/credentials.svelte";
-  import { editorTargetFor } from "../../lib/links";
+  import { editorTargetFor, mastodonTargetFor } from "../../lib/links";
   import { storeReopenSettings } from "../../lib/savedOptions";
 
   interface Props {
@@ -16,7 +16,7 @@
 
   let { entry, isBusy, showDay = false, onremove }: Props = $props();
 
-  const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky" };
+  const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky", mastodon: "Mastodon" };
   const site = $derived(SITE_NAMES[entry.platform] ?? "Reddit");
 
   const when = $derived.by(() => {
@@ -37,7 +37,10 @@
       isKeyHintShown = true;
       return;
     }
-    const target = editorTargetFor(new URL(entry.sourceUrl));
+    // The visitor already chose to load a Mastodon post off the known list.
+    const url = new URL(entry.sourceUrl);
+    const target =
+      editorTargetFor(url) ?? (entry.platform === "mastodon" ? mastodonTargetFor(url) : null);
     if (!target) {
       return;
     }

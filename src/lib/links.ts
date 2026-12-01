@@ -1,6 +1,8 @@
-// Turns a link to a post on X, Reddit, Hacker News or Bluesky into the editor address
-// that loads it.
+// Turns a link to a post on X, Reddit, Hacker News, Bluesky or a well-known
+// Mastodon server into the editor address that loads it.
 // Shared by the home page's link fields and /open (the share target).
+
+import { isKnownMastodonHost, mastodonEditorPath, mastodonStatusFrom } from "./mastodon.ts";
 
 const X_HOSTS =
   /^(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com$/i;
@@ -49,7 +51,7 @@ export const bskyRefFrom = (url: URL, ownHost?: string): string | null => {
   return match ? `${match[1].toLowerCase()}/${match[2]}` : null;
 };
 
-export type Platform = "x" | "reddit" | "hn" | "bsky";
+export type Platform = "x" | "reddit" | "hn" | "bsky" | "mastodon";
 
 export interface LinkTarget {
   platform: Platform;
@@ -93,14 +95,45 @@ export const editorTargetFor = (
     params.set("sub", share[1]);
     params.set("share", share[2]);
   } else {
-    return null;
+    return mastodonTargetFor(url, true);
   }
   return { platform: "reddit", path: `/generate?${params}` };
+};
+
+// A post on any server that speaks Mastodon's API. Other hosts are only
+// tried when the visitor asks (`isKnownOnly` false), since most links aren't.
+export const mastodonTargetFor = (url: URL, isKnownOnly = false): LinkTarget | null => {
+  const ref = mastodonStatusFrom(url);
+  if (!ref || (isKnownOnly && !isKnownMastodonHost(ref.host))) {
+    return null;
+  }
+  return { platform: "mastodon", path: mastodonEditorPath(ref) };
 };
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/gi;
 // Punctuation that ends a sentence rather than the link: "see x.com/a/status/1."
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/;
+
+const linksIn = (text: string): URL[] =>
+  [...text.matchAll(URL_IN_TEXT)].flatMap(([match]) => {
+    try {
+      return [new URL(match.replace(TRAILING_PUNCTUATION, ""))];
+    } catch {
+      return [];
+    }
+  });
+
+// The first link in the text shaped like a post on a server off the known
+// list, for "Try as Mastodon".
+export const mastodonTargetInText = (text: string): LinkTarget | null => {
+  for (const url of linksIn(text)) {
+    const target = mastodonTargetFor(url);
+    if (target) {
+      return target;
+    }
+  }
+  return null;
+};
 
 // The first link in some shared or pasted text that points at a post.
 export const editorTargetInText = (

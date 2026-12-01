@@ -21,7 +21,7 @@ export const proxiedImageSrc = (src: string | undefined): string | undefined => 
 };
 
 // X serves its pictures at a named size unless the URL already picks one.
-// Bluesky's posts use the same card, and its pictures come at one size.
+// Bluesky's and Mastodon's pictures, drawn on the same card, come at one size.
 export const xImageSrc = (url: string, size: "small" | "large" = "large") =>
   proxiedImageSrc(
     url.startsWith("https://pbs.twimg.com/") && !url.includes("?") ? `${url}?name=${size}` : url

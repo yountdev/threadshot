@@ -29,6 +29,9 @@
   import { fetchHnThread, hnItemUrl, shownHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
+  import { parseMastodonParam } from "../lib/mastodon";
+  import { fetchMastodonThread } from "../lib/mastodonData";
+  import { sampleMastodonThread } from "../lib/sampleMastodonThread";
   import { fetchXPost, fetchXReplies } from "../lib/xData";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
@@ -65,8 +68,16 @@
   const bskyRef = params.get("bsky");
   const isBskySample = params.get("sample") === "bsky";
   const isBsky = bskyRef !== null || isBskySample;
-  const isXCard = isX || isBsky;
-  const platform = isX ? "x" : isBsky ? "bsky" : isHn ? "hn" : "reddit";
+  // Mastodon posts come with their replies in one request.
+  const mastodonParamValue = params.get("mastodon");
+  const mastodonRef = parseMastodonParam(mastodonParamValue);
+  const isMastodonSample = params.get("sample") === "mastodon";
+  const isMastodon = mastodonParamValue !== null || isMastodonSample;
+  // Bluesky and Mastodon posts are drawn on the X card.
+  const isXCard = isX || isBsky || isMastodon;
+  const platform = isX ? "x" : isBsky ? "bsky" : isHn ? "hn" : isMastodon ? "mastodon" : "reddit";
+  const xSite = isBsky ? "bsky" : isMastodon ? "mastodon" : "x";
+  let mastodonSourceUrl = $state("");
 
   const hasTarget = Boolean(subreddit && (postId || shareCode));
   // A post to load from Reddit needs the visitor's own credentials.
@@ -261,6 +272,39 @@
   });
 
   $effect(() => {
+    if (isMastodonSample) {
+      const sample = sampleMastodonThread();
+      xPost = sample.post;
+      xReplies = sample.replies;
+      isLoading = false;
+      return;
+    }
+    if (!isMastodon) {
+      return;
+    }
+    if (!mastodonRef) {
+      errorMessage = "That isn't a link to a Mastodon post.";
+      isLoading = false;
+      return;
+    }
+    const controller = new AbortController();
+    fetchMastodonThread(mastodonRef, controller.signal)
+      .then((thread) => {
+        xPost = thread.post;
+        xReplies = thread.replies;
+        mastodonSourceUrl = thread.sourceUrl;
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
+  });
+
+  $effect(() => {
     if (isHnSample) {
       hnThread = sampleHnThread();
       isLoading = false;
@@ -289,11 +333,13 @@
     new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
   $effect(() => {
-    if (xPost && !isXSample && !isBskySample) {
+    if (xPost && !isXSample && !isBskySample && !isMastodonSample) {
       const text = textOf(xPost.html).trim();
       editor.post = {
         sourceUrl: isBsky
           ? bskyPostUrl(xPost.author.handle, xPost.id)
+          : isMastodon
+          ? mastodonSourceUrl
           : `https://x.com/${xPost.author.handle}/status/${xPost.id}`,
         title: text ? `${xPost.author.name}: ${text}` : `Post by @${xPost.author.handle}`,
       };
@@ -319,7 +365,7 @@
       const replies = editor.showXReplies
         ? shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount)
         : [];
-      editor.alt = xAltText(xPost, replies, editor, isBsky ? "Bluesky" : "X");
+      editor.alt = xAltText(xPost, replies, editor, xSite);
     } else if (data) {
       editor.alt = redditAltText(data[0], shownComments(data[1], editor), media, editor);
     } else if (hnThread) {
@@ -331,7 +377,7 @@
 
   // Replies are loaded only once they are asked for.
   $effect(() => {
-    if (!editor.showXReplies || !xPost || xReplies || isBsky) {
+    if (!editor.showXReplies || !xPost || xReplies || isBsky || isMastodon) {
       return;
     }
     if (isXSample) {
@@ -397,9 +443,9 @@
   {#if xPost}
     <XShareImage
       {id}
+      site={xSite}
       post={xPost}
       replies={editor.showXReplies ? xReplies : undefined}
-      site={isBsky ? "bsky" : "x"}
     />
   {/if}
 {/snippet}
@@ -435,7 +481,7 @@
       </h1>
       <p class="mt-3 text-ink-2">
         Send a post here from Reddit with the iOS Shortcut, Safari extension or
-        bookmark, or paste a link to a post on X, Hacker News or Bluesky.
+        bookmark, or paste a link to a post on X, Hacker News, Bluesky or Mastodon.
       </p>
       <PasteHint class="mt-2" />
       <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">

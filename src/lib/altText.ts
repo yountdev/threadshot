@@ -169,11 +169,20 @@ const xWho = (post: XPost, options: AltOptions) =>
 const xShort = (post: XPost, options: AltOptions) =>
   options.isCensorUsernames ? "a redacted account" : `@${post.author.handle}`;
 
+const SITE_NAMES = { x: "X", bsky: "Bluesky", mastodon: "Mastodon" };
+
+// The authors' own descriptions of the pictures still shown.
+const mediaDescriptions = (media: XMedia[], hidden: string[]) =>
+  media
+    .filter((item) => !hidden.includes(item.url) && item.alt?.trim())
+    .map((item) => quote(item.alt?.trim() ?? "", SIDE_TEXT_MAX));
+
+// Bluesky and Mastodon posts are drawn on the same card, so they read the same way.
 export const xAltText = (
   post: XPost,
   replies: XPost[],
   options: AltOptions,
-  site: "X" | "Bluesky" = "X",
+  site: "x" | "bsky" | "mastodon" = "x",
 ): AltResult => {
   const sentences: string[] = [];
 
@@ -189,17 +198,14 @@ export const xAltText = (
 
   const text = xText(xBodyHtml(post, options, true), options);
   sentences.push(
-    `Screenshot of a post on ${site} by ${xWho(post, options)}${text ? `: ${quote(text, MAIN_TEXT_MAX)}` : ""}.`,
+    `Screenshot of a post on ${SITE_NAMES[site]} by ${xWho(post, options)}${text ? `: ${quote(text, MAIN_TEXT_MAX)}` : ""}.`,
   );
   const media = mediaPhrase(countXMedia(post.media, options.hiddenMedia));
   if (media) {
     sentences.push(media);
-    // Bluesky posts carry their authors' own descriptions of pictures.
-    const described = post.media.filter(
-      (item) => item.alt && !options.hiddenMedia.includes(item.url),
-    );
-    for (const item of described) {
-      sentences.push(`Image description: ${quote(item.alt ?? "", SIDE_TEXT_MAX)}.`);
+    const descriptions = mediaDescriptions(post.media, options.hiddenMedia);
+    if (descriptions.length) {
+      sentences.push(`Described by the author: ${descriptions.join("; ")}.`);
     }
   } else if (!post.media.length && post.card) {
     sentences.push(
@@ -253,7 +259,8 @@ export const xAltText = (
     : "";
   // Leading mentions on a reply say nothing about the post.
   const words = (text || quotedText).replace(/@[\w.-]+/g, " ");
-  const author = options.isCensorUsernames ? "" : post.author.handle;
+  // A Mastodon handle's server would fill the file name.
+  const author = options.isCensorUsernames ? "" : post.author.handle.split("@")[0];
   return { text: fit(sentences), slug: slugify(`${author} ${words}`) };
 };
 

@@ -53,7 +53,7 @@
     hasBody: boolean;
     isAlbum: boolean;
     botCount: number;
-    platform?: "reddit" | "x" | "hn" | "bsky";
+    platform?: "reddit" | "x" | "hn" | "bsky" | "mastodon";
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
@@ -195,10 +195,16 @@
     }
   };
 
-  // Bluesky posts use the X card and its options.
-  const isX = $derived(platform === "x" || platform === "bsky");
+  // Bluesky and Mastodon posts use the X card and its options.
+  const isX = $derived(platform === "x" || platform === "bsky" || platform === "mastodon");
   const isReddit = $derived(platform === "reddit");
-  const LOGO_NAMES = { reddit: "Reddit logo", x: "X logo", hn: "Hacker News logo", bsky: "Bluesky logo" };
+  const LOGO_NAMES = {
+    reddit: "Reddit logo",
+    x: "X logo",
+    hn: "Hacker News logo",
+    bsky: "Bluesky logo",
+    mastodon: "Mastodon logo",
+  };
 
   const isTouch = isTouchDevice();
 
@@ -220,11 +226,20 @@
     { value: "dark", text: "Dark" },
   ] as const;
 
-  const xReplySorts = [
-    { value: "top", text: "Top" },
-    { value: "likes", text: "Most liked" },
-    { value: "new", text: "Newest" },
-  ] as const;
+  // Mastodon lists replies oldest first and calls likes favourites.
+  const xReplySorts = $derived(
+    platform === "mastodon"
+      ? ([
+          { value: "top", text: "Oldest" },
+          { value: "likes", text: "Most favourited" },
+          { value: "new", text: "Newest" },
+        ] as const)
+      : ([
+          { value: "top", text: "Top" },
+          { value: "likes", text: "Most liked" },
+          { value: "new", text: "Newest" },
+        ] as const)
+  );
 
   const sortOptions = SORT_TYPES.map((value) => ({
     value,

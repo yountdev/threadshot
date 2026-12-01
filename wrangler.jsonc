@@ -14,7 +14,8 @@
   // Per visitor. Cloudflare only allows a 10 or 60 second period.
   // X routes each have a binding. REDDIT_API_LIMIT is shared by /api/reddit,
   // /api/users and /api/resolve. HN_API_LIMIT is /api/hn, BSKY_API_LIMIT
-  // is /api/bsky.
+  // is /api/bsky. /api/mastodon uses MASTODON_API_LIMIT for known servers and
+  // the tighter MASTODON_LOOKUP_LIMIT for any other host.
   "ratelimits": [
     {
       "name": "X_POST_LIMIT",
@@ -56,6 +57,16 @@
       "name": "BSKY_API_LIMIT",
       "namespace_id": "1008",
       "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "MASTODON_API_LIMIT",
+      "namespace_id": "1009",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "MASTODON_LOOKUP_LIMIT",
+      "namespace_id": "1010",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
   // Daily GIF/MP4 export counts (src/server/exportQuota.ts).
@@ -88,7 +99,9 @@
       { "name": "AUTH_LIMIT", "namespace_id": "2005", "simple": { "limit": 10, "period": 60 } },
       { "name": "HISTORY_LIMIT", "namespace_id": "2006", "simple": { "limit": 30, "period": 60 } },
       { "name": "HN_API_LIMIT", "namespace_id": "2007", "simple": { "limit": 30, "period": 60 } },
-      { "name": "BSKY_API_LIMIT", "namespace_id": "2008", "simple": { "limit": 30, "period": 60 } }
+      { "name": "BSKY_API_LIMIT", "namespace_id": "2008", "simple": { "limit": 30, "period": 60 } },
+      { "name": "MASTODON_API_LIMIT", "namespace_id": "2009", "simple": { "limit": 30, "period": 60 } },
+      { "name": "MASTODON_LOOKUP_LIMIT", "namespace_id": "2010", "simple": { "limit": 10, "period": 60 } }
     ],
     "kv_namespaces": [
       { "binding": "LIMITS", "id": "bbb15ec1a47f4025b3f6ea603ac73b96" }

@@ -191,7 +191,8 @@
   body:not([data-platform="reddit"]) [data-preview="reddit"],
   body:not([data-platform="hn"]) [data-preview="hn"],
   body:not([data-platform="bsky"]) [data-preview="bsky"],
-  body:is([data-platform="reddit"], [data-platform="hn"], [data-platform="bsky"]) [data-preview="x"] {
+  body:not([data-platform="mastodon"]) [data-preview="mastodon"],
+  body:is([data-platform="reddit"], [data-platform="hn"], [data-platform="bsky"], [data-platform="mastodon"]) [data-preview="x"] {
     display: none;
   }
 
