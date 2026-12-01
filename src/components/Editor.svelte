@@ -197,6 +197,28 @@
     return () => controller.abort();
   });
 
+  // What export history records. Samples aren't real posts, so they have none.
+  const textOf = (html: string) =>
+    new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+
+  $effect(() => {
+    if (xPost && !isXSample) {
+      const text = textOf(xPost.html).trim();
+      editor.post = {
+        sourceUrl: `https://x.com/${xPost.author.handle}/status/${xPost.id}`,
+        title: text ? `${xPost.author.name}: ${text}` : `Post by @${xPost.author.handle}`,
+      };
+    } else if (data && !isSample) {
+      const comment = commentId && !isFromBookmark ? `${commentId}/` : "";
+      editor.post = {
+        sourceUrl: `https://www.reddit.com${data[0].permalink}${comment}`,
+        title: data[0].title,
+      };
+    } else {
+      editor.post = null;
+    }
+  });
+
   // Replies are loaded only once they are asked for.
   $effect(() => {
     if (!editor.showXReplies || !xPost || xReplies) {

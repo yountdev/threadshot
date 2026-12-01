@@ -19,6 +19,7 @@ import {
   readStoredDefaults,
   SAVED_OPTIONS,
   type SavedOption,
+  takeReopenSettings,
 } from "./savedOptions";
 
 export type ScreenshotTheme = "light" | "dark";
@@ -46,6 +47,12 @@ export interface CropTarget {
   key: string;
   src: string;
   video?: string;
+}
+
+// The post on screen, for export history. Samples have none.
+export interface OpenPost {
+  sourceUrl: string;
+  title: string;
 }
 
 const FILE_NAME = "threadshot";
@@ -123,12 +130,18 @@ class EditorState {
   isAnimatedAvailable = $state(true);
   // The finished image, shown in full when the share sheet could not open.
   exported = $state<{ file: File; url: string } | null>(null);
+  post = $state<OpenPost | null>(null);
 
   constructor() {
     this.loadDefaults();
-    // An account's defaults win over this browser's once they arrive.
+    // A post reopened from history keeps the settings it was exported with.
+    const reopened = takeReopenSettings();
+    if (reopened) {
+      this.applyDefaults(reopened);
+    }
+    // Otherwise an account's defaults win over this browser's once they arrive.
     account.onChange((user) => {
-      if (user?.settings) {
+      if (user?.settings && !reopened) {
         this.applyDefaults(user.settings);
       }
     });
@@ -231,18 +244,20 @@ class EditorState {
 
   // iOS often refuses to share once rendering has used up the tap, so if this
   // fails the image is shown with its own Share button, which is a new tap.
+  // False when the person closed the share sheet without sharing.
   private sendToTouchDevice = async (file: File) => {
     if (canShareFile(file)) {
       try {
         await navigator.share({ files: [file] });
-        return;
+        return true;
       } catch (error) {
         if (isCancelled(error)) {
-          return;
+          return false;
         }
       }
     }
     this.exported = { file, url: URL.createObjectURL(file) };
+    return true;
   };
 
   shareExported = async () => {
@@ -274,18 +289,24 @@ class EditorState {
     return node;
   };
 
-  private deliver = async (blob: Blob, extension: string) => {
+  private deliver = async (blob: Blob, extension: "png" | AnimatedKind) => {
     const name = `${FILE_NAME}.${extension}`;
-    if (isTouchDevice()) {
-      await this.sendToTouchDevice(new File([blob], name, { type: blob.type }));
-      return;
+    const isDelivered = isTouchDevice()
+      ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
+      : this.saveFile(blob, name);
+    if (isDelivered && this.post) {
+      account.recordExport({ ...this.post, kind: extension, settings: this.defaultsSnapshot() });
     }
+  };
+
+  private saveFile = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.download = name;
     link.href = url;
     link.click();
     URL.revokeObjectURL(url);
+    return true;
   };
 
   download = async () => {

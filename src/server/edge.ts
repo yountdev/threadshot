@@ -6,7 +6,8 @@ export type LimitName =
   | "X_REPLIES_LIMIT"
   | "REDDIT_API_LIMIT"
   | "ANIMATED_EXPORT_LIMIT"
-  | "AUTH_LIMIT";
+  | "AUTH_LIMIT"
+  | "HISTORY_LIMIT";
 
 // Cloudflare's rate limits only count in whole periods, set in wrangler.jsonc.
 const LIMIT_PERIOD_SECONDS = 60;
@@ -22,13 +23,13 @@ const visitorOf = (context: APIContext) => {
 
 // Seconds until the visitor may try again, or 0 when this request is allowed.
 // A Worker version without the binding (an older preview) lets the request
-// through unlimited.
-export const limitVisitor = async (name: LimitName, context: APIContext) => {
+// through unlimited. `key` replaces the IP, such as a signed-in user's id.
+export const limitVisitor = async (name: LimitName, context: APIContext, key?: string) => {
   const limiter = env[name] as RateLimit | undefined;
   if (!limiter) {
     return 0;
   }
-  const { success } = await limiter.limit({ key: visitorOf(context) });
+  const { success } = await limiter.limit({ key: key ?? visitorOf(context) });
   return success ? 0 : LIMIT_PERIOD_SECONDS;
 };
 

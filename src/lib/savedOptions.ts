@@ -55,3 +55,26 @@ export const readStoredDefaults = (): Record<string, unknown> => {
     return {};
   }
 };
+
+// Settings from a history entry, handed to the editor page it opens.
+const REOPEN_KEY = "threadshot:reopen";
+
+export const storeReopenSettings = (settings: Record<string, unknown>) => {
+  try {
+    sessionStorage.setItem(REOPEN_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage blocked: the post opens with the usual defaults.
+  }
+};
+
+// Read once: a reload after that uses the defaults again.
+export const takeReopenSettings = (): Record<string, unknown> | null => {
+  try {
+    const raw = sessionStorage.getItem(REOPEN_KEY);
+    sessionStorage.removeItem(REOPEN_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    return saved && typeof saved === "object" ? saved : null;
+  } catch {
+    return null;
+  }
+};

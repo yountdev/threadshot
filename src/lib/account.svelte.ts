@@ -20,6 +20,23 @@ export interface AccountUser {
   recoveryCodesLeft: number;
 }
 
+export interface HistoryEntry {
+  id: string;
+  createdAt: number;
+  platform: "x" | "reddit";
+  sourceUrl: string;
+  title: string;
+  kind: "png" | "gif" | "mp4";
+  settings: Record<string, unknown> | null;
+}
+
+export interface ExportRecord {
+  sourceUrl: string;
+  title: string;
+  kind: "png" | "gif" | "mp4";
+  settings: Record<string, unknown>;
+}
+
 class AccountError extends Error {}
 
 // Survives the page load that follows signing in with a recovery code.
@@ -231,6 +248,48 @@ class AccountStore {
     if (this.user) {
       this.user.historyEnabled = historyEnabled;
     }
+  };
+
+  // Fire and forget: a failure never gets in the way of the download.
+  recordExport = (record: ExportRecord) => {
+    if (!this.user?.historyEnabled) {
+      return;
+    }
+    fetch("/api/me/exports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(record),
+      keepalive: true,
+    }).catch(() => undefined);
+  };
+
+  listExports = (before: string | null = null) =>
+    send<{ exports: HistoryEntry[]; next: string | null }>(
+      before ? `/api/me/exports?${new URLSearchParams({ before })}` : "/api/me/exports",
+      "GET"
+    );
+
+  deleteExport = (id: string) => send(`/api/me/exports/${encodeURIComponent(id)}`, "DELETE");
+
+  clearExports = () => send("/api/me/exports", "DELETE");
+
+  downloadData = async () => {
+    let res: Response;
+    try {
+      res = await fetch("/api/me/data");
+    } catch {
+      throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new AccountError(data.error ?? "Something went wrong. Please try again.");
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement("a");
+    link.download = "threadshot-account.json";
+    link.href = url;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   saveSettings = async (settings: Record<string, unknown>) => {

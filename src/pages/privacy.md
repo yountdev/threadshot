@@ -25,14 +25,20 @@ password. An account holds:
 - **Default settings:** the editor options you saved, so they follow you to
   other devices.
 - **Export history,** if you turn it on: each export's post link, title, type
-  and time. Never the image or video itself. History is coming soon.
+  (PNG, GIF or MP4), time and the editor settings used. Never the image or
+  video itself, and never the thread's comments. The latest 500 are kept, and
+  you can delete one entry or all of them on your history page. For posts sent
+  with the Shortcut, the bookmark or the Safari extension, this means the
+  post's link and title reach the server when you export while signed in with
+  history on.
 
 Your Reddit API key, if you use one, stays in your browser and is never saved
 to your account.
 
 ## Deleting your account
 
-**Delete account** on your account page removes everything above at once.
+**Download my data** on your account page gives you everything above as a
+JSON file. **Delete account** removes all of it at once.
 Cloudflare keeps database backups for up to 30 days, so deleted data leaves
 those backups within 30 days. Remove the passkey from your device or password
 manager afterwards too.

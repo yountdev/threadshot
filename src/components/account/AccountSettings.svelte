@@ -172,9 +172,20 @@
       <h2 class="heading text-2xl">Export history</h2>
       <Switch label="Keep a history of my exports" bind:checked={() => historyEnabled, toggleHistory} />
       <p class="text-sm text-ink-2">
-        Only each post's link, title and time, never the image. Export history is
-        coming soon; this choice applies once it arrives.
+        Only each post's link, title, type, time and the settings used, never the
+        image. The latest 500 are kept.
       </p>
+      <a class="link self-start text-sm" href="/history">See your export history</a>
+    </section>
+
+    <section class="flex flex-col items-start gap-3">
+      <h2 class="heading text-2xl">Your data</h2>
+      <p class="text-sm text-ink-2">
+        Everything your account holds, including your export history, as a JSON file.
+      </p>
+      <button class="btn btn-secondary" disabled={isBusy} onclick={() => run(account.downloadData)} type="button">
+        Download my data
+      </button>
     </section>
 
     <section class="flex flex-col items-start gap-3">
@@ -196,7 +207,7 @@
       </div>
       {#if isConfirmingDelete}
         <p class="text-sm text-ink-2">
-          This removes your passkeys, saved settings and recovery codes right away.
+          This removes your passkeys, saved settings, recovery codes and export history right away.
           Remove the passkey from your device or password manager afterwards too.
         </p>
       {/if}
