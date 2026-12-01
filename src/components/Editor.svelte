@@ -409,7 +409,7 @@
 
       {#if errorMessage}
         <div class="mx-auto max-w-lg py-10" role="alert">
-          <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">
+          <h1 class="heading text-2xl">
             Could not load this {isX ? "post" : "thread"}
           </h1>
           <p class="mt-3 text-ink-2">{errorMessage}</p>
