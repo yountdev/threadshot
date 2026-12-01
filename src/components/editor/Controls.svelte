@@ -9,6 +9,7 @@
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
+  import { videoDuration } from "../../lib/videoDuration";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
   import {
     FRAME_SWATCHES,
@@ -48,7 +49,14 @@
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
     replyStatus?: "loading" | "error" | "empty" | "ready";
-    media?: { key: string; src: string; isVideo?: boolean; isGif?: boolean; duration?: number }[];
+    media?: {
+      key: string;
+      src: string;
+      isVideo?: boolean;
+      isGif?: boolean;
+      video?: string;
+      duration?: number;
+    }[];
     hasBlurImage?: boolean;
   } = $props();
 
@@ -111,9 +119,26 @@
     }
   };
 
-  // A short video can also go out as a GIF, once it's the one showing.
+  // A short video can also go out as a GIF, once it's the one showing. When
+  // the post's data has no length, it's read from the video file.
+  let probedDurations = $state<Record<string, number | null>>({});
+  $effect(() => {
+    const item = animatedItem;
+    if (!item || item.isGif || item.duration !== undefined || !item.video || item.key in probedDurations) {
+      return;
+    }
+    probedDurations[item.key] = null;
+    videoDuration(item.video).then((seconds) => {
+      probedDurations[item.key] = seconds;
+    });
+  });
   const canSaveAsGif = $derived(
-    animatedItem !== undefined && canSaveVideoAsGif(animatedItem) && editor.animatedStatus === "available"
+    animatedItem !== undefined &&
+      canSaveVideoAsGif({
+        ...animatedItem,
+        duration: animatedItem.duration ?? probedDurations[animatedItem.key] ?? undefined,
+      }) &&
+      editor.animatedStatus === "available"
   );
 
   let isRenderingVideoGif = $state(false);

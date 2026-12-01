@@ -91,6 +91,7 @@
                   src,
                   isVideo: Boolean(item.video),
                   isGif: item.type === "gif",
+                  video: item.video,
                   duration: item.duration,
                 },
               ]
@@ -109,7 +110,7 @@
       const src = proxiedImageSrc(previewUrl);
       const isGif = Boolean(submission.media?.reddit_video?.is_gif);
       const duration = submission.media?.reddit_video?.duration;
-      return src ? [{ key: videoUrl, src, isVideo: true, isGif, duration }] : [];
+      return src ? [{ key: videoUrl, src, isVideo: true, isGif, video: videoUrl, duration }] : [];
     }
     if (submission?.linkType === "album") {
       return albumItems(submission).flatMap((item) => {
