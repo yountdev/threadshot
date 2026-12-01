@@ -84,7 +84,13 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
     <title>{title}</title>
   </head>
-  <body class="flex min-h-screen flex-col">
+  <body class="flex min-h-dvh flex-col">
+    <a
+      class="btn btn-primary sr-only focus:not-sr-only focus:absolute focus:h-11 focus:px-5 focus:top-2.5 focus:left-4 focus:z-50"
+      href="#main"
+    >
+      Skip to content
+    </a>
     <header class="relative border-b border-line">
       <div
         class="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-2 px-4 lg:px-8"
@@ -99,7 +105,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
         <SiteNav client:load issueUrl={repo.newIssueUrl} />
       </div>
     </header>
-    <main class="flex-1">
+    <main id="main" class="flex-1">
       <slot />
     </main>
     <footer class="border-t border-line text-sm text-ink-2">
@@ -111,8 +117,8 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
             to their authors.
           </p>
           <p class="flex flex-wrap items-center gap-x-4 gap-y-1 lg:shrink-0">
-            <a class="underline underline-offset-2 hover:text-ink" href="/privacy">Privacy</a>
-            <a class="inline-flex items-center gap-1.5 underline underline-offset-2 hover:text-ink" href={repo.url} rel="noopener">
+            <a class="underline underline-offset-2 transition-colors duration-150 hover:text-ink active:text-ink" href="/privacy">Privacy</a>
+            <a class="inline-flex items-center gap-1.5 underline underline-offset-2 transition-colors duration-150 hover:text-ink active:text-ink" href={repo.url} rel="noopener">
               <svg class="size-4 shrink-0" viewBox="0 0 256 256" aria-hidden="true">
                 <path fill="currentColor" d={REPO_ICONS[repo.host]} />
               </svg>
@@ -124,12 +130,14 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
               __BUILD_COMMIT__ && (
                 <span>
                   {__BUILD_VERSION__ && (
-                    <strong class="font-semibold text-ink">
-                      v{__BUILD_VERSION__}
-                    </strong>
-                  )}{" "}
+                    <>
+                      <strong class="font-semibold text-ink">
+                        v{__BUILD_VERSION__}
+                      </strong>{" "}
+                    </>
+                  )}
                   <span class="font-mono text-xs">
-                    ({__BUILD_COMMIT__.slice(0, 7)})
+                    {__BUILD_VERSION__ ? `(${__BUILD_COMMIT__.slice(0, 7)})` : __BUILD_COMMIT__.slice(0, 7)}
                   </span>
                 </span>
               )

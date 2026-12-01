@@ -42,6 +42,7 @@
 
   import { account, errorMessage } from "../../lib/account.svelte";
   import { readStoredDefaults } from "../../lib/savedOptions";
+  import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
 
@@ -185,16 +186,16 @@
 
 <dialog
   {@attach (dialog) => dialog.showModal()}
-  class="panel m-auto w-[calc(100%-2rem)] max-w-md p-0 backdrop:bg-ink/40"
+  class="panel m-auto w-[calc(100%-2rem)] max-w-md overscroll-contain p-0 backdrop:bg-black/60"
   aria-labelledby="sign-in-title"
   oncancel={onCancel}
   onclose={onClose}
 >
   <div class="flex flex-col gap-5 p-5 sm:p-6">
-    <div class="flex items-start justify-between gap-3">
-      <h2 id="sign-in-title" class="heading pt-1.5 text-2xl">{TITLES[view]}</h2>
+    <div class="flex items-center justify-between gap-3">
+      <h2 id="sign-in-title" class="heading text-xl">{TITLES[view]}</h2>
       {#if view !== "codes"}
-        <button class="btn-icon -mt-1 -mr-2" aria-label="Close" onclick={account.closeSheet} type="button">
+        <button class="btn-icon -my-2 -mr-2" aria-label="Close" onclick={account.closeSheet} type="button">
           <Close size={22} aria-hidden="true" />
         </button>
       {/if}
@@ -212,7 +213,12 @@
       </div>
       <div class="flex flex-col gap-3">
         <button class="btn btn-primary" disabled={isBusy} onclick={signIn} type="button">
-          Sign in with a passkey
+          {#if isBusy}
+            <Spinner />
+            Waiting for your passkey…
+          {:else}
+            Sign in with a passkey
+          {/if}
         </button>
         <button class="btn btn-secondary" disabled={isBusy} onclick={() => show("create")} type="button">
           Create an account
@@ -253,7 +259,12 @@
         onclick={create}
         type="button"
       >
-        Create passkey
+        {#if isBusy}
+          <Spinner />
+          Creating passkey…
+        {:else}
+          Create passkey
+        {/if}
       </button>
       <button class="btn-text -my-2 self-start" onclick={() => show("start")} type="button">Back</button>
     {:else if view === "codes"}
@@ -272,13 +283,23 @@
         </p>
         <input
           class="field font-mono uppercase"
+          name="recovery-code"
           autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
           aria-label="Recovery code"
           placeholder="ABCDE-23456"
           required
           bind:value={recoveryCode}
         />
-        <button class="btn btn-primary" disabled={isBusy} type="submit">Sign in</button>
+        <button class="btn btn-primary" disabled={isBusy} type="submit">
+          {#if isBusy}
+            <Spinner />
+            Signing in…
+          {:else}
+            Sign in
+          {/if}
+        </button>
         <button class="btn-text -my-2 self-start" onclick={() => show("start")} type="button">Back</button>
       </form>
     {/if}

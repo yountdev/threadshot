@@ -13,6 +13,7 @@
   let { issueUrl }: { issueUrl: string } = $props();
 
   let isMenuOpen = $state(false);
+  let menuButton = $state<HTMLButtonElement>();
   let path = $state("");
 
   onMount(() => {
@@ -31,8 +32,9 @@
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && isMenuOpen) {
         isMenuOpen = false;
+        menuButton?.focus();
       }
     };
     document.addEventListener("pointerdown", onPointer);
@@ -77,6 +79,7 @@
     </button>
   {/if}
   <button
+    bind:this={menuButton}
     class="btn-icon -mr-2.5 sm:hidden"
     aria-controls="site-menu"
     aria-expanded={isMenuOpen}
