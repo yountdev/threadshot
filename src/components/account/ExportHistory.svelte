@@ -1,11 +1,9 @@
 <script lang="ts">
-  import Trash from "phosphor-svelte/lib/Trash";
   import { onMount } from "svelte";
 
   import { account, errorMessage, type HistoryEntry } from "../../lib/account.svelte";
-  import { editorTargetFor } from "../../lib/links";
-  import { storeReopenSettings } from "../../lib/savedOptions";
   import AccountHeader from "./AccountHeader.svelte";
+  import HistoryItem from "./HistoryItem.svelte";
 
   let entries = $state<HistoryEntry[]>([]);
   let next = $state<string | null>(null);
@@ -64,17 +62,6 @@
       isConfirmingClear = false;
     });
 
-  const open = (entry: HistoryEntry) => {
-    const target = editorTargetFor(new URL(entry.sourceUrl));
-    if (!target) {
-      return;
-    }
-    if (entry.settings) {
-      storeReopenSettings(entry.settings);
-    }
-    location.assign(target.path);
-  };
-
   const dayLabel = (ms: number) => {
     const date = new Date(ms);
     const today = new Date();
@@ -88,9 +75,6 @@
       year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
     });
   };
-
-  const time = (ms: number) =>
-    new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
   const groups = $derived.by(() => {
     const out: { label: string; entries: HistoryEntry[] }[] = [];
@@ -141,40 +125,7 @@
           <h2 class="heading text-xl">{group.label}</h2>
           <ul class="panel">
             {#each group.entries as entry (entry.id)}
-              <li class="setting-row flex-wrap items-center">
-                {#if entry.hasThumbnail}
-                  <img
-                    class="h-20 w-14 shrink-0 border border-line bg-canvas object-cover object-top"
-                    alt=""
-                    loading="lazy"
-                    src="/api/me/exports/{encodeURIComponent(entry.id)}/thumbnail"
-                  />
-                {/if}
-                <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-                  <span class="line-clamp-2 font-semibold break-words">{entry.title}</span>
-                  <span class="text-sm text-ink-2 tabular-nums">
-                    {entry.kind.toUpperCase()} · {time(entry.createdAt)} ·
-                    <a class="link" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank">
-                      View on {entry.platform === "x" ? "X" : "Reddit"}
-                    </a>
-                  </span>
-                </div>
-                <div class="-mr-2 flex shrink-0 items-center gap-1">
-                  <button class="btn btn-secondary btn-sm" onclick={() => open(entry)} type="button">
-                    Open
-                  </button>
-                  <button
-                    class="btn-icon disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label="Delete {entry.title}"
-                    disabled={isBusy}
-                    onclick={() => remove(entry.id)}
-                    title="Delete"
-                    type="button"
-                  >
-                    <Trash size={20} aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
+              <HistoryItem {entry} {isBusy} onremove={remove} />
             {/each}
           </ul>
         </section>

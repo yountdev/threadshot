@@ -40,10 +40,18 @@
     }
   };
 
+  // The home page has a signed-in version, so it reloads into that.
+  const finish = () => {
+    account.closeSheet();
+    if (location.pathname === "/") {
+      location.reload();
+    }
+  };
+
   const signIn = () =>
     run(async () => {
       if (await account.signIn()) {
-        account.closeSheet();
+        finish();
       }
     });
 
@@ -164,7 +172,7 @@
         a new one. Each works once. They won't be shown again.
       </p>
       <RecoveryCodes {codes} />
-      <button class="btn btn-primary" onclick={account.closeSheet} type="button">
+      <button class="btn btn-primary" onclick={finish} type="button">
         I've saved them
       </button>
     {:else}

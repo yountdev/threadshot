@@ -84,7 +84,7 @@
     {#if isMenuOpen}
       <ul id="site-menu" class="panel absolute top-full right-0 z-20 mt-1.5 flex w-56 flex-col py-1.5">
         {#if account.user}
-          <li><a class="menu-link" aria-current={current("/history")} href="/history">Export history</a></li>
+          <li><a class="menu-link" aria-current={current("/history")} href="/history">History</a></li>
         {/if}
         <li><a class="menu-link" href={issueUrl} rel="noopener">Feedback</a></li>
         <li><a class="menu-link" href={repoUrl} rel="noopener">Source on {repoName}</a></li>

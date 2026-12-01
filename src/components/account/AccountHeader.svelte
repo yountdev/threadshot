@@ -13,7 +13,7 @@
   {#if account.user}
     <nav class="flex gap-6 border-b border-line" aria-label="Account">
       <a class="options-tab flex items-center" aria-current={page === "history" ? "page" : undefined} href="/history">
-        Export history
+        History
       </a>
       <a class="options-tab flex items-center" aria-current={page === "account" ? "page" : undefined} href="/account">
         Settings

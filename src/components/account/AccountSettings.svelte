@@ -193,7 +193,7 @@
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="heading text-2xl">Export history</h2>
+      <h2 class="heading text-2xl">History</h2>
       <div class="panel">
         <div class="setting-row">
           <Switch
@@ -221,7 +221,7 @@
           <div class="flex flex-col gap-1">
             <span class="font-semibold">Download a copy</span>
             <span class="text-sm text-ink-2">
-              Everything your account holds, including your export history, as a JSON file.
+              Everything your account holds, including your history, as a JSON file.
             </span>
           </div>
           <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={() => run(account.downloadData)} type="button">
@@ -240,7 +240,7 @@
             <span class="font-semibold">Delete account</span>
             <span class="text-sm text-ink-2">
               {isConfirmingDelete
-                ? "This removes your passkeys, saved settings, recovery codes and export history right away. Remove the passkey from your device or password manager afterwards too."
+                ? "This removes your passkeys, saved settings, recovery codes and history right away. Remove the passkey from your device or password manager afterwards too."
                 : "Removes everything right away. This can't be undone."}
             </span>
           </div>

@@ -1,0 +1,205 @@
+<script lang="ts">
+  import CaretDown from "phosphor-svelte/lib/CaretDown";
+  import ClipboardText from "phosphor-svelte/lib/ClipboardText";
+  import { onMount } from "svelte";
+
+  import { account, errorMessage, type HistoryEntry } from "../lib/account.svelte";
+  import { credentials } from "../lib/credentials.svelte";
+  import { editorTargetInText } from "../lib/links";
+  import HistoryItem from "./account/HistoryItem.svelte";
+  import Start from "./Start.svelte";
+
+  const RECENT = 8;
+  const SETUP_HASHES = new Set(["x", "key", "no-key", "shortcut", "extension", "bookmark"]);
+
+  let link = $state("");
+  let linkError = $state("");
+  let entries = $state<HistoryEntry[]>([]);
+  let hasMore = $state(false);
+  let isLoaded = $state(false);
+  let isBusy = $state(false);
+  let error = $state("");
+  let historyEnabled = $state(true);
+  // Links to "/#no-key" and the like open the one-tap setup.
+  let isSetupOpen = $state(SETUP_HASHES.has(location.hash.slice(1)));
+
+  onMount(() => {
+    const stop = account.onChange((user) => {
+      if (user) {
+        historyEnabled = user.historyEnabled;
+        if (!isLoaded) {
+          load();
+        }
+      }
+    });
+    account.load();
+    return stop;
+  });
+
+  const run = async (task: () => Promise<unknown>) => {
+    isBusy = true;
+    error = "";
+    try {
+      await task();
+    } catch (problem) {
+      error = errorMessage(problem);
+    } finally {
+      isBusy = false;
+    }
+  };
+
+  const load = () =>
+    run(async () => {
+      const page = await account.listExports(null);
+      entries = page.exports;
+      hasMore = page.exports.length > RECENT || page.next !== null;
+      isLoaded = true;
+    });
+
+  const remove = (id: string) =>
+    run(async () => {
+      await account.deleteExport(id);
+      entries = entries.filter((entry) => entry.id !== id);
+    });
+
+  // Reddit links open in the editor only with a Reddit key.
+  const openLink = (text: string) => {
+    linkError = "";
+    const target = editorTargetInText(text, location.host);
+    if (!target) {
+      linkError = text.trim()
+        ? "That does not look like a Reddit or X post link."
+        : "Paste a Reddit or X post link first.";
+      return false;
+    }
+    if (target.platform === "reddit" && credentials.value === null) {
+      linkError = "Reddit links need a Reddit key. Or send the post from Reddit in one tap, set up below.";
+      isSetupOpen = true;
+      return false;
+    }
+    location.href = target.path;
+    return true;
+  };
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    openLink(link);
+  };
+
+  const onPaste = (event: ClipboardEvent) => {
+    const text = event.clipboardData?.getData("text") ?? "";
+    if (editorTargetInText(text, location.host)) {
+      event.preventDefault();
+      link = text;
+      openLink(text);
+    }
+  };
+
+  const canReadClipboard = Boolean(navigator.clipboard?.readText);
+  const pasteFromClipboard = async () => {
+    try {
+      link = await navigator.clipboard.readText();
+    } catch {
+      linkError = "Your browser did not allow reading the clipboard. Paste the link into the field instead.";
+      return;
+    }
+    openLink(link);
+  };
+</script>
+
+<div class="mx-auto grid max-w-[1280px] gap-12 px-4 py-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:py-16 lg:gap-16 lg:px-8">
+  <section class="flex min-w-0 flex-col gap-6" aria-labelledby="new-image">
+    <h1 id="new-image" class="heading text-4xl leading-[1.02] sm:text-5xl">New image</h1>
+    <form class="panel flex flex-col gap-3 p-5" onsubmit={submit} novalidate>
+      <label class="font-semibold" for="home-link">Paste a link from X or Reddit</label>
+      <input
+        id="home-link"
+        class="field"
+        aria-describedby="home-link-error"
+        autocapitalize="off"
+        autocomplete="off"
+        bind:value={link}
+        inputmode="url"
+        onpaste={onPaste}
+        placeholder="https://x.com/username/status/..."
+        spellcheck="false"
+        type="text"
+      />
+      {#if linkError}
+        <p id="home-link-error" class="font-medium text-accent" role="alert">{linkError}</p>
+      {/if}
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <button class="btn btn-primary sm:flex-1" type="submit">Generate</button>
+        {#if canReadClipboard}
+          <button class="btn btn-secondary sm:flex-1" onclick={pasteFromClipboard} type="button">
+            <ClipboardText size={20} weight="bold" />
+            Paste
+          </button>
+        {/if}
+      </div>
+    </form>
+
+    <section class="border border-line">
+      <button
+        class="block-control block-header flex min-h-12 w-full items-center justify-between gap-3 px-5 text-left"
+        aria-controls="setup-panel"
+        aria-expanded={isSetupOpen}
+        onclick={() => (isSetupOpen = !isSetupOpen)}
+        type="button"
+      >
+        Send posts in one tap
+        <span class={["accordion-caret", isSetupOpen && "rotate-180"]}>
+          <CaretDown size={18} weight="bold" />
+        </span>
+      </button>
+      <div id="setup-panel" class="accordion-panel" data-open={isSetupOpen || undefined} inert={!isSetupOpen}>
+        <div class="accordion-clip">
+          <div class="px-5 pb-5">
+            <p class="text-sm text-ink-2">
+              A bookmark, Shortcut or Safari extension sends the post you're
+              reading straight here, with no copying.
+            </p>
+            <Start isSetupOnly />
+          </div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section class="flex min-w-0 flex-col gap-4" aria-labelledby="home-history">
+    <div class="flex items-baseline justify-between gap-4">
+      <h2 id="home-history" class="heading text-4xl leading-[1.02] sm:text-5xl">History</h2>
+      {#if hasMore}
+        <a class="link shrink-0" href="/history">See all</a>
+      {/if}
+    </div>
+
+    {#if !historyEnabled}
+      <p class="panel p-5" role="status">
+        History is off, so new images aren't kept.
+        <a class="link" href="/account">Turn it on in settings</a>
+      </p>
+    {/if}
+
+    {#if !isLoaded}
+      <p class="text-ink-2">Loading…</p>
+    {:else if entries.length === 0}
+      {#if historyEnabled}
+        <p class="panel p-5 text-ink-2">
+          Images you make show up here, so you can open them again with the same
+          settings.
+        </p>
+      {/if}
+    {:else}
+      <ul class="panel">
+        {#each entries.slice(0, RECENT) as entry (entry.id)}
+          <HistoryItem {entry} {isBusy} onremove={remove} showDay />
+        {/each}
+      </ul>
+    {/if}
+
+    {#if error}
+      <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>
+    {/if}
+  </section>
+</div>

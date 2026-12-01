@@ -73,7 +73,7 @@ export const endSession = async (db: D1Database, context: APIContext) => {
 };
 
 // The signed-in user's id, or null.
-export const currentUserId = async (db: D1Database, context: APIContext) => {
+export const currentUserId = async (db: D1Database, context: Pick<APIContext, "cookies">) => {
   const token = context.cookies.get(SESSION_COOKIE)?.value;
   if (!token) {
     return null;

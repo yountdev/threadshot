@@ -1,12 +1,32 @@
 ---
 import ShareImage from "../components/thread/ShareImage.svelte";
 import XShareImage from "../components/thread/x/XShareImage.svelte";
+import Home from "../components/Home.svelte";
 import Start from "../components/Start.svelte";
 import { parseComments } from "../functions/util/parseComments";
 import { parseSubmission } from "../functions/util/parseSubmission";
 import { sampleRedditResponse } from "../lib/sampleThread";
 import { sampleXPost } from "../lib/sampleXPost";
 import Base from "../layouts/Base.astro";
+import { currentUserId, database } from "../server/accounts";
+import { SESSION_COOKIE } from "../server/authCore";
+
+// Signed-in visitors get their own home, with their history on it. Only a
+// session cookie costs a database read.
+const isSignedIn = await (async () => {
+  const db = database();
+  if (!db || !Astro.cookies.has(SESSION_COOKIE)) {
+    return false;
+  }
+  try {
+    return (await currentUserId(db, Astro)) !== null;
+  } catch {
+    return false;
+  }
+})();
+if (isSignedIn) {
+  Astro.response.headers.set("Cache-Control", "private, no-store");
+}
 
 // The hero shows the real renderer on a sample thread, not a mockup.
 const [submissionListing, commentListing] = sampleRedditResponse();
@@ -16,6 +36,11 @@ const sample = {
 };
 ---
 
+{isSignedIn ? (
+  <Base title="threadshot.app" noindex>
+    <Home client:only="svelte" />
+  </Base>
+) : (
 <Base
   jsonLd={{
     "@context": "https://schema.org",
@@ -69,4 +94,4 @@ const sample = {
     </div>
   </div>
 </Base>
-
+)}

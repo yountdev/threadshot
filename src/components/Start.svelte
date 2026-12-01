@@ -32,6 +32,9 @@
     bookmark: { tab: "Bookmark", title: "Browser bookmark" },
   };
 
+  // On the signed-in home, only the one-tap setup shows; it has its own link box.
+  let { isSetupOnly = false }: { isSetupOnly?: boolean } = $props();
+
   const device = detectDevice();
   const methods = methodsFor(device);
 
@@ -488,7 +491,7 @@
   </section>
 {/snippet}
 
-<div class="mt-8 flex flex-col gap-3">
+<div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
   <div class="grid grid-cols-2 gap-3" aria-label="Send from" role="group">
     {#each PLATFORMS as option (option.value)}
       <button
@@ -504,8 +507,10 @@
   </div>
 
   {#if platform === "x"}
-    {@render xLinkSection()}
-    <p class="mt-2 font-semibold">Or send posts from X in one tap</p>
+    {#if !isSetupOnly}
+      {@render xLinkSection()}
+      <p class="mt-2 font-semibold">Or send posts from X in one tap</p>
+    {/if}
     {@render methodsSection()}
   {:else}
     {@render methodsSection()}
