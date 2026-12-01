@@ -8,7 +8,7 @@
   } from "../lib/bookmarklet";
   import { countBotComments } from "../functions/util/isBot";
   import { credentials } from "../lib/credentials.svelte";
-  import { redditAltText, xAltText } from "../lib/altText";
+  import { hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { editor } from "../lib/editor.svelte";
   import { shownComments, shownXReplies } from "../lib/shownThread";
   import {
@@ -24,7 +24,7 @@
   } from "../lib/redditData";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
-  import { fetchHnThread, hnItemUrl } from "../lib/hnData";
+  import { fetchHnThread, hnItemUrl, shownHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
   import { fetchXPost, fetchXReplies } from "../lib/xData";
@@ -288,6 +288,8 @@
       editor.alt = xAltText(xPost, replies, editor);
     } else if (data) {
       editor.alt = redditAltText(data[0], shownComments(data[1], editor), media, editor);
+    } else if (hnThread) {
+      editor.alt = hnAltText(hnThread.story, shownHnComments(hnThread, editor), editor);
     } else {
       editor.alt = null;
     }

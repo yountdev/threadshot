@@ -29,7 +29,8 @@ const isStory = (value: unknown): value is HnStory => {
     typeof story.time === "number" &&
     typeof story.score === "number" &&
     typeof story.comments === "number" &&
-    (story.url === undefined || (typeof story.url === "string" && /^https?:\/\//.test(story.url))) &&
+    (story.url === undefined ||
+      (typeof story.url === "string" && /^https?:\/\//.test(story.url))) &&
     (story.html === undefined || typeof story.html === "string")
   );
 };
@@ -54,19 +55,24 @@ const cleanedComment = (comment: HnComment): HnComment => ({
 
 export const cleanedThread = (thread: HnThread): HnThread => ({
   ...thread,
-  story: { ...thread.story, html: thread.story.html && sanitizeHtml(thread.story.html) },
+  story: {
+    ...thread.story,
+    html: thread.story.html && sanitizeHtml(thread.story.html),
+  },
   comments: thread.comments.map(cleanedComment),
 });
 
 export const fetchHnThread = async (
   id: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<HnThread> => {
   const res = await fetch(`/api/hn?${new URLSearchParams({ id })}`, { signal });
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const message = (body as { error?: unknown } | null)?.error;
-    throw new Error(typeof message === "string" ? message : `Request failed (${res.status})`);
+    throw new Error(
+      typeof message === "string" ? message : `Request failed (${res.status})`,
+    );
   }
   if (!isHnThread(body)) {
     throw new Error("Hacker News sent a post this app can't read.");
@@ -86,12 +92,36 @@ export const hnSite = (url: string | undefined): string => {
   }
 };
 
-export const hnItemUrl = (id: number) => `https://news.ycombinator.com/item?id=${id}`;
+export const hnItemUrl = (id: number) =>
+  `https://news.ycombinator.com/item?id=${id}`;
 
 // HN's own order, or every level oldest first. HN has no other sorts.
-export const sortedHnComments = (comments: HnComment[], isOldFirst: boolean): HnComment[] =>
+export const sortedHnComments = (
+  comments: HnComment[],
+  isOldFirst: boolean,
+): HnComment[] =>
   isOldFirst
     ? comments
-        .map((comment) => ({ ...comment, replies: sortedHnComments(comment.replies, true) }))
+        .map((comment) => ({
+          ...comment,
+          replies: sortedHnComments(comment.replies, true),
+        }))
         .sort((a, b) => a.time - b.time)
     : comments;
+
+// The top-level comments the card shows. A link to one comment shows that
+// comment whatever the count is set to.
+export const shownHnComments = (
+  thread: HnThread,
+  options: {
+    showComments: boolean;
+    commentSort: string;
+    topLevelComments: number;
+  },
+): HnComment[] =>
+  options.showComments
+    ? sortedHnComments(thread.comments, options.commentSort === "old").slice(
+        0,
+        thread.focus ? 1 : options.topLevelComments,
+      )
+    : [];

@@ -6,7 +6,7 @@
   import { applyCensoring } from "../../../functions/util/censorText";
   import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
-  import { hnSite, sortedHnComments } from "../../../lib/hnData";
+  import { hnSite, shownHnComments } from "../../../lib/hnData";
   import type { HnThread } from "../../../types/hn";
   import SiteLogo from "../SiteLogo.svelte";
   import Username from "../Username.svelte";
@@ -18,15 +18,7 @@
   const story = $derived(thread.story);
   const site = $derived(hnSite(story.url));
   const timestamp = $derived(editor.timestamp(story.time));
-  // A link to one comment shows that comment whatever the count is set to.
-  const shownComments = $derived(
-    editor.showComments
-      ? sortedHnComments(thread.comments, editor.commentSort === "old").slice(
-          0,
-          thread.focus ? 1 : editor.topLevelComments
-        )
-      : []
-  );
+  const shownComments = $derived(shownHnComments(thread, editor));
   const isPostLast = $derived(shownComments.length === 0);
 
   // Anything but "full" leaves the whole body showing until a snippet is chosen.
