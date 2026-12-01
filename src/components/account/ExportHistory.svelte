@@ -5,7 +5,6 @@
   import { editorTargetFor } from "../../lib/links";
   import { storeReopenSettings } from "../../lib/savedOptions";
   import Switch from "../ui/Switch.svelte";
-  import SignInSheet from "./SignInSheet.svelte";
 
   let entries = $state<HistoryEntry[]>([]);
   let next = $state<string | null>(null);
@@ -243,6 +242,3 @@
   {/if}
 </div>
 
-{#if account.isSheetOpen}
-  <SignInSheet />
-{/if}

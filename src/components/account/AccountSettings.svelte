@@ -4,7 +4,6 @@
   import { account, errorMessage, type Passkey } from "../../lib/account.svelte";
   import Switch from "../ui/Switch.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
-  import SignInSheet from "./SignInSheet.svelte";
 
   let error = $state("");
   let isBusy = $state(false);
@@ -233,6 +232,3 @@
   {/if}
 </div>
 
-{#if account.isSheetOpen}
-  <SignInSheet />
-{/if}
