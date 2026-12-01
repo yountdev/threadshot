@@ -32,6 +32,7 @@
   import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
   import ExportPreview from "./ExportPreview.svelte";
+  import SavedStyles from "./SavedStyles.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import StylePicker from "./StylePicker.svelte";
 
@@ -434,6 +435,7 @@
 <div class="mt-6 lg:mt-4">
   <StylePicker />
 </div>
+<SavedStyles class="box mt-4 px-4" />
 
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">

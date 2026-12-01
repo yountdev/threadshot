@@ -24,6 +24,8 @@ password. An account holds:
   60 days.
 - **Default settings:** the editor options you saved, so they follow you to
   other devices.
+- **Saved styles:** up to 20 named sets of editor options, with the time each
+  was saved. Delete one from the editor at any time.
 - **Export history,** on by default (you can turn it off when you sign up or
   in your settings): each export's post link, title, type
   (PNG, GIF or MP4), time and the editor settings used. Never the full image or

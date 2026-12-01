@@ -172,6 +172,14 @@ class EditorState {
     }
   }
 
+  // A saved style sets only the options it holds; the rest stay as they are.
+  applySavedStyle = (settings: Record<string, unknown>) => this.applyDefaults(settings);
+
+  matchesSavedStyle = (settings: Record<string, unknown>) => {
+    const options = this as unknown as Record<SavedOption, unknown>;
+    return SAVED_OPTIONS.every((key) => !(key in settings) || settings[key] === options[key]);
+  };
+
   defaultsSnapshot = () =>
     Object.fromEntries(SAVED_OPTIONS.map((key) => [key, this[key]]));
 

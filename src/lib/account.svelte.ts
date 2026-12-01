@@ -23,6 +23,14 @@ export interface AccountUser {
   recoveryCodesLeft: number;
 }
 
+export interface SavedStyle {
+  id: string;
+  name: string;
+  settings: Record<string, unknown>;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface HistoryEntry {
   id: string;
   createdAt: number;
@@ -101,6 +109,10 @@ class AccountStore {
   isAvailable = $state<boolean | null>(null);
   user = $state<AccountUser | null>(null);
   turnstileSiteKey = $state<string | null>(null);
+  // The account's saved styles, oldest first. Null until loaded.
+  styles = $state<SavedStyle[] | null>(null);
+  stylesMax = $state(20);
+  private stylesLoading: Promise<void> | null = null;
   // Set after signing in with a recovery code, until a new passkey is added.
   needsPasskey = $state(typeof sessionStorage === "undefined" ? false : readNeedsPasskey());
   isSheetOpen = $state(false);
@@ -133,11 +145,15 @@ class AccountStore {
         turnstileSiteKey?: string | null;
       }>("/api/me", "GET");
       this.isAvailable = data.available;
+      if (data.user?.createdAt !== this.user?.createdAt) {
+        this.styles = null;
+      }
       this.user = data.user;
       this.turnstileSiteKey = data.turnstileSiteKey ?? null;
     } catch {
       this.isAvailable = false;
       this.user = null;
+      this.styles = null;
     }
     for (const listener of this.listeners) {
       listener(this.user);
@@ -362,6 +378,39 @@ class AccountStore {
     } catch {
       return false;
     }
+  };
+
+  // Loads once per account; later calls reuse the list.
+  loadStyles = () => {
+    if (!this.user || this.styles) {
+      return Promise.resolve();
+    }
+    this.stylesLoading ??= send<{ styles: SavedStyle[]; max: number }>("/api/me/styles", "GET")
+      .then(({ styles, max }) => {
+        this.styles = styles;
+        this.stylesMax = max;
+      })
+      .finally(() => (this.stylesLoading = null));
+    return this.stylesLoading;
+  };
+
+  // Saving under a name that's taken replaces that style.
+  saveStyle = async (name: string, settings: Record<string, unknown>) => {
+    const { style } = await send<{ style: SavedStyle }>("/api/me/styles", "POST", { name, settings });
+    const others = (this.styles ?? []).filter((item) => item.id !== style.id);
+    this.styles = [...others, style].sort((a, b) => a.createdAt - b.createdAt);
+    return style;
+  };
+
+  deleteStyle = async (id: string) => {
+    try {
+      await send(`/api/me/styles/${encodeURIComponent(id)}`, "DELETE");
+    } catch (problem) {
+      if (!(problem instanceof AccountError && problem.status === 404)) {
+        throw problem;
+      }
+    }
+    this.styles = (this.styles ?? []).filter((item) => item.id !== id);
   };
 
   signOut = async () => {
