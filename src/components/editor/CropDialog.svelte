@@ -22,6 +22,7 @@
   type Edge = "top" | "right" | "bottom" | "left";
 
   let { target }: { target: CropTarget } = $props();
+  const titleId = $props.id();
 
   // Changes stay in a draft until Done, so Cancel leaves the preview alone.
   // The dialog is rebuilt for each picture, so reading the target once is enough.
@@ -217,12 +218,12 @@
 
 <dialog
   {@attach (dialog) => dialog.showModal()}
-  class="m-auto w-[min(100%-2rem,560px)] max-w-none overscroll-contain bg-white p-4 backdrop:bg-black/60"
-  aria-label={video ? "Crop and pick a frame" : "Crop picture"}
+  class="panel m-auto w-[min(100%-2rem,560px)] max-w-none overscroll-contain p-4 backdrop:bg-black/60"
+  aria-labelledby={titleId}
   onclose={close}
 >
   <div class="flex flex-col gap-4">
-    <h2 class="heading text-xl">{video ? "Crop and pick a frame" : "Crop picture"}</h2>
+    <h2 id={titleId} class="heading text-xl">{video ? "Crop and pick a frame" : "Crop picture"}</h2>
     <div class="flex justify-center bg-canvas p-3">
       <!-- Sized by the picture, so fractions of this box are fractions of it. -->
       <div
@@ -271,7 +272,7 @@
         {/if}
         <div class="pointer-events-none absolute inset-0 overflow-hidden">
           <div
-            class="absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]"
+            class="absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.6)]"
             style:left="{rect.x * 100}%"
             style:top="{rect.y * 100}%"
             style:width="{rect.width * 100}%"
@@ -335,7 +336,7 @@
             onclick={() => showFrame(time - FRAME_STEP)}
             type="button"
           >
-            <CaretLeft size={18} weight="bold" />
+            <CaretLeft size={18} weight="bold" aria-hidden="true" />
           </button>
           <input
             class="min-w-0 flex-1 accent-accent"
@@ -355,7 +356,7 @@
             onclick={() => showFrame(time + FRAME_STEP)}
             type="button"
           >
-            <CaretRight size={18} weight="bold" />
+            <CaretRight size={18} weight="bold" aria-hidden="true" />
           </button>
           <span class="w-12 shrink-0 text-right text-sm text-ink-2 tabular-nums">
             {formatTime(time)}

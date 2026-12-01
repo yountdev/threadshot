@@ -172,6 +172,15 @@
       : `Rendering ${Math.round(editor.animatedProgress * 100)}%…`
   );
 
+  // One live region for all export buttons, stepped so screen readers aren't flooded.
+  const renderStatus = $derived(
+    !editor.isDownloading
+      ? ""
+      : editor.animatedProgress === null
+        ? "Rendering…"
+        : `Rendering ${Math.floor(editor.animatedProgress * 4) * 25}%…`
+  );
+
   const resetCrops = () => {
     for (const item of media) {
       editor.setCrop(item.key, null);
@@ -286,6 +295,7 @@
 {/snippet}
 
 <!-- On small screens this sits between the preview and the options. -->
+<span class="sr-only" role="status">{renderStatus}</span>
 <button
   class="btn btn-primary w-full"
   disabled={!canDownload || editor.isDownloading}
@@ -296,10 +306,10 @@
     <Spinner />
     Rendering…
   {:else if isTouch}
-    <Export size={20} weight="bold" />
+    <Export size={20} weight="bold" aria-hidden="true" />
     Share image
   {:else}
-    <DownloadSimple size={20} weight="bold" />
+    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
     Download PNG
   {/if}
 </button>
@@ -315,16 +325,16 @@
       type="button"
     >
       {#if editor.animatedStatus === "unavailable"}
-        <AnimatedIcon size={20} weight="bold" />
+        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
         {animatedLabel} export isn't available right now
       {:else if editor.animatedStatus === "signin"}
-        <AnimatedIcon size={20} weight="bold" />
+        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
         Sign in to {isTouch ? "share" : "download"} {animatedLabel}
       {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
         <Spinner />
         {progressText}
       {:else}
-        <AnimatedIcon size={20} weight="bold" />
+        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
         {isTouch ? "Share" : "Download"} {animatedLabel}
       {/if}
     </button>
@@ -339,7 +349,7 @@
           <Spinner />
           {progressText}
         {:else}
-          <Gif size={20} weight="bold" />
+          <Gif size={20} weight="bold" aria-hidden="true" />
           {isTouch ? "Share" : "Download"} GIF
         {/if}
       </button>
@@ -470,7 +480,7 @@
                   <span
                     class="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-accent text-white"
                   >
-                    <Check size={12} weight="bold" />
+                    <Check size={12} weight="bold" aria-hidden="true" />
                   </span>
                 {/if}
               </button>
@@ -647,7 +657,7 @@
             <span
               class="pointer-events-none absolute inset-y-0 right-1.5 flex items-center"
             >
-              <CaretDown size={14} weight="bold" />
+              <CaretDown size={14} weight="bold" aria-hidden="true" />
             </span>
           </span>
         </label>

@@ -36,7 +36,7 @@
       {/if}
       {#if canShareFile(editor.exported.file)}
         <button class="btn btn-primary" onclick={editor.shareExported} type="button">
-          <Export size={20} weight="bold" />
+          <Export size={20} weight="bold" aria-hidden="true" />
           {isVideo ? "Share video" : "Share image"}
         </button>
       {/if}

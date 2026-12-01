@@ -25,7 +25,7 @@
     <span
       class="pointer-events-none absolute inset-y-0 right-1.5 flex items-center"
     >
-      <CaretDown size={14} weight="bold" />
+      <CaretDown size={14} weight="bold" aria-hidden="true" />
     </span>
   </span>
 </label>

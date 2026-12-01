@@ -33,7 +33,7 @@
     onclick={() => set(value + amount)}
     type="button"
   >
-    <Icon size={14} weight="bold" />
+    <Icon size={14} weight="bold" aria-hidden="true" />
   </button>
 {/snippet}
 
