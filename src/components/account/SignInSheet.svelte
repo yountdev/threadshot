@@ -71,6 +71,7 @@
     const draw = () =>
       (window as unknown as { turnstile: Turnstile }).turnstile.render(el, {
         sitekey,
+        theme: "light",
         callback: (token: string) => (turnstileToken = token),
         "expired-callback": () => (turnstileToken = null),
       });
