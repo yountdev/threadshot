@@ -128,7 +128,7 @@
   }
 
   .btn-icon {
-    @apply flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ui transition-colors duration-150 hover:bg-line active:bg-line;
+    @apply flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ui transition-colors duration-150 active:bg-line pointer-fine:hover:bg-line;
   }
 
   /* Editor options sit close together, with more room to tap on touch screens. */
@@ -136,20 +136,22 @@
     @apply flex min-h-9 items-center justify-between gap-3 pointer-coarse:min-h-11;
   }
 
+  /* Header links run the full header height; the current page gets an ink
+     rule sitting on the header's bottom border, like the editor's tabs. */
   .nav-link {
-    @apply flex h-11 items-center gap-1.5 px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 hover:text-accent active:text-accent-press;
+    @apply relative flex items-center px-3 text-sm font-semibold whitespace-nowrap text-ink-2 transition-colors duration-150 hover:text-ink active:text-ink;
   }
 
   .nav-link[aria-current="page"] {
-    @apply underline decoration-2 underline-offset-[6px];
+    @apply text-ink after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-ink;
   }
 
   .menu-link {
-    @apply flex h-14 items-center gap-3 px-4 text-lg font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line;
+    @apply flex h-14 items-center gap-3 px-4 text-lg font-semibold transition-colors duration-150 active:bg-canvas pointer-fine:hover:bg-canvas;
   }
 
   .menu-link[aria-current="page"] {
-    @apply text-accent;
+    @apply bg-canvas;
   }
 
   .options-tab {

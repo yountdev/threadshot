@@ -49,35 +49,35 @@
   };
 </script>
 
-{#snippet links(className: string, iconSize: number)}
+{#snippet links(className: string, withIcons: boolean)}
   {#if account.isAvailable && account.user}
     <a class={className} aria-current={current("/history")} href="/history">
-      <ClockCounterClockwise class="shrink-0" size={iconSize} weight="bold" aria-hidden="true" />
+      {#if withIcons}<ClockCounterClockwise class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
       History
     </a>
     <a class={className} aria-current={current("/account")} href="/account">
-      <GearSix class="shrink-0" size={iconSize} weight="bold" aria-hidden="true" />
+      {#if withIcons}<GearSix class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
       Settings
     </a>
   {/if}
   <a class={className} href={issueUrl} rel="noopener" title="Suggestions or issues">
-    <ChatCircleText class="shrink-0" size={iconSize} weight="bold" aria-hidden="true" />
+    {#if withIcons}<ChatCircleText class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
     Feedback
   </a>
 {/snippet}
 
-<nav class="-mr-2.5 flex items-center gap-1" aria-label="Site" {@attach dismiss}>
-  <div class="flex items-center gap-1 max-sm:hidden">
-    {@render links("nav-link", 18)}
+<nav class="flex items-center gap-1 self-stretch sm:gap-2" aria-label="Site" {@attach dismiss}>
+  <div class="flex items-stretch gap-1 self-stretch max-sm:hidden">
+    {@render links("nav-link", false)}
   </div>
   {#if account.isAvailable && !account.user}
-    <button class="nav-link cursor-pointer" onclick={signIn} type="button">
+    <button class="btn btn-secondary btn-sm whitespace-nowrap sm:ml-2" onclick={signIn} type="button">
       <SignIn class="shrink-0 max-sm:hidden" size={18} weight="bold" aria-hidden="true" />
       Sign in
     </button>
   {/if}
   <button
-    class="btn-icon sm:hidden"
+    class="btn-icon -mr-2.5 sm:hidden"
     aria-controls="site-menu"
     aria-expanded={isMenuOpen}
     aria-label={isMenuOpen ? "Close menu" : "Menu"}
@@ -85,14 +85,14 @@
     type="button"
   >
     {#if isMenuOpen}
-      <Close size={24} aria-hidden="true" />
+      <Close size={26} aria-hidden="true" />
     {:else}
-      <List size={24} aria-hidden="true" />
+      <List size={26} aria-hidden="true" />
     {/if}
   </button>
   {#if isMenuOpen}
     <div id="site-menu" class="absolute inset-x-0 top-full z-30 flex flex-col border-b-2 border-ink bg-white py-2 sm:hidden">
-      {@render links("menu-link", 22)}
+      {@render links("menu-link", true)}
     </div>
   {/if}
 </nav>
