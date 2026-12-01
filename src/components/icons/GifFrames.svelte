@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A looping picture for GIF exports, drawn on Phosphor's 256 grid with its
-  // bold arrow so it sits with the other icons.
+  // Stacked frames, like a flipbook, for GIF exports. Drawn on Phosphor's 256
+  // grid with its stroke widths so it sits with the other icons.
   let {
     size = 20,
     weight = "bold",
@@ -21,7 +21,7 @@
   stroke-width={stroke}
   {...rest}
 >
-  <polyline points="184 104 232 104 232 56" />
-  <path d="M188.4,192a88,88,0,1,1,1.83-126.23L232,104" />
-  <path d="M80,152l30-40l22,26l14-16l30,30Z" fill="currentColor" stroke-width="12" />
+  <rect x="16" y="104" width="144" height="120" rx="12" />
+  <path d="M52,68H184a12,12,0,0,1,12,12V188" />
+  <path d="M88,32H220a12,12,0,0,1,12,12V152" />
 </svg>

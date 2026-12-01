@@ -4,7 +4,7 @@
   import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
-  import GifLoop from "../icons/GifLoop.svelte";
+  import GifFrames from "../icons/GifFrames.svelte";
   import { untrack } from "svelte";
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
@@ -102,7 +102,7 @@
           : "MP4"
   );
   // GIF gets its own icon; MP4 and a mix of both keep the film strip.
-  const AnimatedIcon = $derived(animatedLabel === "GIF" ? GifLoop : FilmStrip);
+  const AnimatedIcon = $derived(animatedLabel === "GIF" ? GifFrames : FilmStrip);
   let isPickingAnimated = $state(false);
   const hasMoving = $derived(moving.length > 0);
   // Checked again whenever someone signs in or out.
@@ -347,7 +347,7 @@
           <Spinner />
           {progressText}
         {:else}
-          <GifLoop size={20} weight="bold" aria-hidden="true" />
+          <GifFrames size={20} weight="bold" aria-hidden="true" />
           {isTouch ? "Share" : "Download"} GIF
         {/if}
       </button>
