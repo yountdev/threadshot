@@ -1,8 +1,14 @@
 ---
 import AccountSettings from "../components/account/AccountSettings.svelte";
+import Spinner from "../components/ui/Spinner.svelte";
 import Base from "../layouts/Base.astro";
 ---
 
 <Base title="Settings | Threadshot" noindex>
-  <AccountSettings client:only="svelte" />
+  <AccountSettings client:only="svelte">
+    <div class="account-page" slot="fallback">
+      <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Settings</h1>
+      <p class="flex items-center gap-2 text-ink-2"><Spinner />Loading…</p>
+    </div>
+  </AccountSettings>
 </Base>

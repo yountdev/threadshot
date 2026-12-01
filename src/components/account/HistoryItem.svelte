@@ -51,6 +51,8 @@
   {#if entry.hasThumbnail}
     <img
       class="h-20 w-14 shrink-0 border border-line bg-canvas object-cover object-top"
+      width="56"
+      height="80"
       alt=""
       loading="lazy"
       src="/api/me/exports/{encodeURIComponent(entry.id)}/thumbnail"
@@ -66,7 +68,9 @@
     </button>
     <span class="text-sm text-ink-2 tabular-nums">
       {entry.kind.toUpperCase()} · {when} ·
-      <a class="link" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank">View on {site}</a>
+      <a class="link" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank"
+        >View on {site}<span class="sr-only"> (opens in a new tab)</span></a
+      >
     </span>
     {#if isKeyHintShown}
       <p class="text-sm text-ink-2" role="status">

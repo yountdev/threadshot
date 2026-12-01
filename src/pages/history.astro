@@ -1,8 +1,14 @@
 ---
 import ExportHistory from "../components/account/ExportHistory.svelte";
+import Spinner from "../components/ui/Spinner.svelte";
 import Base from "../layouts/Base.astro";
 ---
 
 <Base title="History | Threadshot" noindex>
-  <ExportHistory client:only="svelte" />
+  <ExportHistory client:only="svelte">
+    <div class="account-page" slot="fallback">
+      <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">History</h1>
+      <p class="flex items-center gap-2 text-ink-2"><Spinner />Loading…</p>
+    </div>
+  </ExportHistory>
 </Base>

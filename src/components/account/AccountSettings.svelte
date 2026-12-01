@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
 
   import { account, errorMessage, type Passkey } from "../../lib/account.svelte";
+  import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
 
@@ -13,6 +14,17 @@
   let isConfirmingDelete = $state(false);
   let historyEnabled = $state(true);
   let thumbnailsEnabled = $state(false);
+  let deleteButton = $state<HTMLButtonElement>();
+
+  const focusOnMount = (node: HTMLElement) => {
+    node.focus();
+  };
+
+  // Puts focus back on the control that opened an inline form or confirmation.
+  const refocus = async (find: () => HTMLElement | null | undefined) => {
+    await tick();
+    find()?.focus();
+  };
 
   onMount(() => {
     account.load();
@@ -50,7 +62,18 @@
     return run(async () => {
       await account.renamePasskey(id, newName);
       renaming = null;
+      refocus(() => document.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`));
     });
+  };
+
+  const cancelRename = (id: string) => {
+    renaming = null;
+    refocus(() => document.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`));
+  };
+
+  const cancelDelete = () => {
+    isConfirmingDelete = false;
+    refocus(() => deleteButton);
   };
 
   // Optimistic, reverted if the save fails so the switch matches what's stored.
@@ -97,11 +120,11 @@
   <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Settings</h1>
 
   {#if account.isAvailable === null}
-    <p class="text-ink-2">Loading…</p>
+    <p class="flex items-center gap-2 text-ink-2"><Spinner />Loading…</p>
   {:else if !account.isAvailable}
     <p>Accounts are unavailable right now. Try again later.</p>
   {:else if !account.user}
-    <div class="panel flex flex-col items-start gap-4 p-5">
+    <div class="panel flex flex-col items-start gap-4 p-4 sm:p-5">
       <p>
         Sign in with a passkey to keep your default settings on every device and
         export GIFs and videos.
@@ -111,7 +134,7 @@
   {:else}
     {@const user = account.user}
     {#if account.needsPasskey}
-      <div class="panel flex flex-col items-start gap-4 border-accent p-5" role="status">
+      <div class="panel flex flex-col items-start gap-4 border-accent p-4 sm:p-5" role="status">
         <p class="font-semibold">
           You signed in with a recovery code. Add a new passkey now so you can sign
           in next time.
@@ -133,10 +156,20 @@
           <div class="setting-row flex-wrap items-center">
             {#if renaming === passkey.id}
               <form class="flex flex-1 flex-wrap gap-2" onsubmit={(event) => saveRename(event, passkey.id)}>
-                <input class="field min-w-0 flex-1 basis-48" aria-label="Passkey name" maxlength="60" required bind:value={newName} />
+                <input
+                  class="field min-w-0 flex-1 basis-48"
+                  name="passkey-name"
+                  aria-label="Passkey name"
+                  autocomplete="off"
+                  maxlength="60"
+                  required
+                  spellcheck="false"
+                  bind:value={newName}
+                  use:focusOnMount
+                />
                 <div class="flex gap-2">
                   <button class="btn btn-primary btn-sm h-11" disabled={isBusy} type="submit">Save</button>
-                  <button class="btn btn-secondary btn-sm h-11" onclick={() => (renaming = null)} type="button">
+                  <button class="btn btn-secondary btn-sm h-11" onclick={() => cancelRename(passkey.id)} type="button">
                     Cancel
                   </button>
                 </div>
@@ -151,12 +184,19 @@
                 </span>
               </div>
               <div class="flex gap-2">
-                <button class="btn btn-secondary btn-sm" onclick={() => startRename(passkey)} type="button">
+                <button
+                  class="btn btn-secondary btn-sm"
+                  aria-label="Rename {passkey.name}"
+                  data-rename={passkey.id}
+                  onclick={() => startRename(passkey)}
+                  type="button"
+                >
                   Rename
                 </button>
                 {#if user.passkeys.length > 1}
                   <button
                     class="btn btn-secondary btn-sm"
+                    aria-label="Remove {passkey.name}"
                     disabled={isBusy}
                     onclick={() => run(() => account.removePasskey(passkey.id))}
                     type="button"
@@ -199,7 +239,7 @@
         </div>
         {#if newCodes}
           <div class="setting-row flex-col items-stretch">
-            <p class="font-semibold">Save these now. They won't be shown again.</p>
+            <p class="font-semibold" tabindex="-1" use:focusOnMount>Save these now. They won't be shown again.</p>
             <RecoveryCodes codes={newCodes} />
           </div>
         {/if}
@@ -254,7 +294,7 @@
         <div class="setting-row flex-wrap items-center">
           <div class="flex flex-col gap-1">
             <span class="font-semibold">Delete account</span>
-            <span class="text-sm text-ink-2">
+            <span class="text-sm text-ink-2" id="delete-warning">
               {isConfirmingDelete
                 ? "This removes your passkeys, saved settings, recovery codes and history right away. Remove the passkey from your device or password manager afterwards too."
                 : "Removes everything right away. This can't be undone."}
@@ -262,14 +302,20 @@
           </div>
           <div class="flex flex-wrap gap-2">
             {#if isConfirmingDelete}
-              <button class="btn btn-primary btn-sm" disabled={isBusy} onclick={deleteAccount} type="button">
+              <button class="btn btn-primary btn-sm" aria-describedby="delete-warning" disabled={isBusy} onclick={deleteAccount} type="button">
                 Yes, delete everything
               </button>
-              <button class="btn btn-secondary btn-sm" onclick={() => (isConfirmingDelete = false)} type="button">
+              <button
+                class="btn btn-secondary btn-sm"
+                aria-describedby="delete-warning"
+                onclick={cancelDelete}
+                type="button"
+                use:focusOnMount
+              >
                 Keep my account
               </button>
             {:else}
-              <button class="btn btn-secondary btn-sm" onclick={() => (isConfirmingDelete = true)} type="button">
+              <button class="btn btn-secondary btn-sm" bind:this={deleteButton} onclick={() => (isConfirmingDelete = true)} type="button">
                 Delete account
               </button>
             {/if}
