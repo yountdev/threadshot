@@ -43,6 +43,7 @@ interface D1Database {
 
 interface R2Object {
   key: string;
+  uploaded: Date;
 }
 
 interface R2ObjectBody extends R2Object {
@@ -63,5 +64,10 @@ interface R2Bucket {
     options?: { httpMetadata?: { contentType?: string } }
   ): Promise<R2Object>;
   delete(keys: string | string[]): Promise<void>;
-  list(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<R2Objects>;
+  list(options?: {
+    prefix?: string;
+    cursor?: string;
+    startAfter?: string;
+    limit?: number;
+  }): Promise<R2Objects>;
 }

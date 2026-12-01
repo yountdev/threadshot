@@ -1,10 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "threadshot",
-  "main": "@astrojs/cloudflare/entrypoints/server",
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-11-17",
   "assets": { "binding": "ASSETS" },
   "observability": { "enabled": true },
+  // Nightly sweep of orphaned history thumbnails (src/server/thumbnailCleanup.ts).
+  // Previews don't run crons.
+  "triggers": { "crons": ["17 4 * * *"] },
   // Turnstile on passkey signup. TURNSTILE_SECRET_KEY is a Worker secret
   // (production and Previews base config).
   "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30" },
