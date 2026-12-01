@@ -11,6 +11,7 @@
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
+  import { stylePath } from "../../lib/styleCode";
   import { radioGroupKeys, radioTabIndex } from "../../lib/radioKeys";
   import { videoDuration } from "../../lib/videoDuration";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
@@ -206,6 +207,21 @@
     saveResult = await editor.saveDefaults();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => (saveResult = null), 2500);
+  };
+
+  // The link carries these settings in its path, so nothing is stored.
+  let copyResult = $state<"copied" | "failed" | null>(null);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  const copyStyleLink = async () => {
+    const url = new URL(stylePath(editor.defaultsSnapshot()), location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      copyResult = "copied";
+    } catch {
+      copyResult = "failed";
+    }
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (copyResult = null), 2500);
   };
 
   const themes = [
@@ -771,7 +787,7 @@
     </SettingsSection>
   </div>
 
-  <div class="border-t border-line p-4 py-3">
+  <div class="flex flex-col gap-2 border-t border-line p-4 py-3">
     <button
       class="btn btn-secondary btn-sm h-auto min-h-9 w-full py-1.5 text-center pointer-coarse:h-auto pointer-coarse:min-h-11"
       onclick={saveDefaults}
@@ -788,6 +804,21 @@
           Could not save: local storage is blocked
         {:else}
           Save as default
+        {/if}
+      </span>
+    </button>
+    <button
+      class="btn btn-secondary btn-sm h-auto min-h-9 w-full py-1.5 text-center pointer-coarse:h-auto pointer-coarse:min-h-11"
+      onclick={copyStyleLink}
+      type="button"
+    >
+      <span aria-live="polite">
+        {#if copyResult === "copied"}
+          Style link copied
+        {:else if copyResult === "failed"}
+          Could not copy the link
+        {:else}
+          Copy style link
         {/if}
       </span>
     </button>
