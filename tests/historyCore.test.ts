@@ -40,6 +40,9 @@ test("titles are collapsed to one line and cut at 140 characters", () => {
   const long = cleanTitle("a".repeat(300));
   assert.equal(long?.length, 140);
   assert.ok(long?.endsWith("…"));
+  const emoji = cleanTitle("a" + "😀".repeat(200));
+  assert.equal(Array.from(emoji ?? "").length, 140);
+  assert.ok(emoji?.endsWith("😀…"));
 });
 
 test("an export keeps only known settings and needs a known kind", () => {

@@ -65,7 +65,10 @@ export const cleanTitle = (input: unknown) => {
   if (!title) {
     return null;
   }
-  return title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…` : title;
+  const chars = Array.from(title);
+  return chars.length > MAX_TITLE_LENGTH
+    ? `${chars.slice(0, MAX_TITLE_LENGTH - 1).join("").trimEnd()}…`
+    : title;
 };
 
 // One export as the browser reported it, checked and trimmed, or null.

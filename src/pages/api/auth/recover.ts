@@ -33,20 +33,32 @@ export const POST: APIRoute = async (context) => {
     if (!code) {
       return fail(400, "That isn't a recovery code. They look like ABCDE-23456.");
     }
+    const codeHash = await sha256Hex(code);
+    const usedAt = nowMs();
     const row = await db
       .prepare(
         "UPDATE recovery_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL RETURNING user_id"
       )
-      .bind(nowMs(), await sha256Hex(code))
+      .bind(usedAt, codeHash)
       .first<{ user_id: string }>();
     if (!row) {
       return fail(400, "That code is wrong or has already been used.");
     }
     const { token, statements } = await sessionStatements(db, row.user_id);
-    await db.batch([
-      db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
-      ...statements,
-    ]);
+    try {
+      await db.batch([
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
+        ...statements,
+      ]);
+    } catch (error) {
+      // No session was made, so give the code back.
+      await db
+        .prepare("UPDATE recovery_codes SET used_at = NULL WHERE code_hash = ? AND used_at = ?")
+        .bind(codeHash, usedAt)
+        .run()
+        .catch(() => {});
+      throw error;
+    }
     setSessionCookie(context, token);
     return json({ signedIn: true, recovered: true });
   } catch {

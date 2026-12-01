@@ -24,7 +24,8 @@ password. An account holds:
   60 days.
 - **Default settings:** the editor options you saved, so they follow you to
   other devices.
-- **Export history,** if you turn it on: each export's post link, title, type
+- **Export history,** on by default (you can turn it off when you sign up or
+  in your settings): each export's post link, title, type
   (PNG, GIF or MP4), time and the editor settings used. Never the full image or
   video, and never the thread's comments. The latest 500 are kept, and
   you can delete one entry or all of them on your history page. For posts sent
