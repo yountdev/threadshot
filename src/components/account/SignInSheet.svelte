@@ -22,6 +22,7 @@
   let recoveryCode = $state("");
   let codes = $state<string[]>([]);
   let turnstileToken = $state<string | null>(null);
+  let turnstileWidget: string | null = null;
 
   const show = (next: View) => {
     view = next;
@@ -55,18 +56,39 @@
       }
     });
 
+  // A Turnstile token works once, so every attempt gets a fresh one.
+  const resetTurnstile = () => {
+    turnstileToken = null;
+    if (turnstileWidget !== null) {
+      (window as unknown as { turnstile: Turnstile }).turnstile.reset(turnstileWidget);
+    }
+  };
+
   const create = () =>
     run(async () => {
-      const result = await account.createAccount({
-        historyEnabled,
-        settings: readStoredDefaults(),
-        turnstileToken,
-      });
-      if (result) {
-        codes = result;
-        show("codes");
+      try {
+        const result = await account.createAccount({
+          historyEnabled,
+          settings: readStoredDefaults(),
+          turnstileToken,
+        });
+        if (result) {
+          codes = result;
+          show("codes");
+        }
+      } finally {
+        resetTurnstile();
       }
     });
+
+  // The recovery codes are shown once, so Escape can't dismiss them.
+  const onCancel = (event: Event) => {
+    if (view === "codes") {
+      event.preventDefault();
+    }
+  };
+
+  const onClose = () => (view === "codes" ? finish() : account.closeSheet());
 
   const recover = (event: SubmitEvent) => {
     event.preventDefault();
@@ -80,28 +102,34 @@
   // Cloudflare Turnstile, only when the server has a site key for it.
   interface Turnstile {
     render(el: HTMLElement, options: Record<string, unknown>): string;
+    reset(id: string): void;
   }
   const turnstile = (el: HTMLElement) => {
     const sitekey = account.turnstileSiteKey;
     if (!sitekey) {
       return;
     }
-    const draw = () =>
-      (window as unknown as { turnstile: Turnstile }).turnstile.render(el, {
+    const draw = () => {
+      turnstileWidget = (window as unknown as { turnstile: Turnstile }).turnstile.render(el, {
         sitekey,
         theme: "light",
         callback: (token: string) => (turnstileToken = token),
         "expired-callback": () => (turnstileToken = null),
       });
+    };
+    const forget = () => {
+      turnstileWidget = null;
+    };
     if ("turnstile" in window) {
       draw();
-      return;
+      return forget;
     }
     const script = document.createElement("script");
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.onload = draw;
     document.head.append(script);
+    return forget;
   };
 </script>
 
@@ -109,7 +137,8 @@
   {@attach (dialog) => dialog.showModal()}
   class="panel m-auto w-[calc(100%-2rem)] max-w-md p-0 backdrop:bg-ink/40"
   aria-labelledby="sign-in-title"
-  onclose={account.closeSheet}
+  oncancel={onCancel}
+  onclose={onClose}
 >
   <div class="flex flex-col gap-5 p-5 sm:p-6">
     <div class="flex items-start justify-between gap-3">

@@ -1,7 +1,8 @@
 import { domToBlob, domToCanvas } from "modern-screenshot";
 
 import { account } from "./account.svelte";
-import type { AnimatedKind } from "./animated";
+import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
+import { videoDuration } from "./videoDuration";
 import { captureOptions } from "./capture";
 import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
 
@@ -141,11 +142,14 @@ class EditorState {
     if (reopened) {
       this.applyDefaults(reopened);
     }
-    // Otherwise an account's defaults win over this browser's once they arrive.
+    // Otherwise an account's defaults win over this browser's once they arrive,
+    // on the first load only, so signing in later keeps what was just set.
+    let isFirstLoad = true;
     account.onChange((user) => {
-      if (user?.settings && !reopened) {
+      if (isFirstLoad && user?.settings && !reopened) {
         this.applyDefaults(user.settings);
       }
+      isFirstLoad = false;
     });
   }
 
@@ -362,12 +366,25 @@ class EditorState {
     this.animatedStatus = await this.askAnimated("GET");
   };
 
+  // Reddit gives video lengths in whole seconds, so the real length is read
+  // before an export is counted against the daily limit.
+  private checkVideoGifLength = async () => {
+    const url = this.findPreview().querySelector<HTMLElement>("[data-video]")?.dataset.video;
+    const seconds = url ? await videoDuration(url) : null;
+    if (seconds !== null && isTooLong("gif", seconds, true)) {
+      throw new Error(`Only videos up to ${VIDEO_GIF_MAX_SECONDS} seconds can be saved as a GIF.`);
+    }
+  };
+
   // The card with its GIFs and videos playing. The encoders are large, so
   // they load only when asked for.
   downloadAnimated = async (kind: AnimatedKind, fromVideo = false) => {
     this.isDownloading = true;
     this.animatedProgress = 0;
     try {
+      if (fromVideo) {
+        await this.checkVideoGifLength();
+      }
       const status = await this.askAnimated("POST");
       if (status !== "available") {
         this.animatedStatus = status;

@@ -53,17 +53,32 @@
     });
   };
 
-  const toggleThumbnails = (value: boolean) =>
-    run(() => account.setThumbnailsEnabled(value)).then(() => {
-      thumbnailsEnabled = account.user?.thumbnailsEnabled ?? thumbnailsEnabled;
-    });
-
-  const toggleHistory = (value: boolean) =>
-    run(() => account.setHistoryEnabled(value)).then(() => {
-      if (account.user) {
-        historyEnabled = account.user.historyEnabled;
+  // Optimistic, reverted if the save fails so the switch matches what's stored.
+  const toggleThumbnails = (value: boolean) => {
+    const previous = thumbnailsEnabled;
+    thumbnailsEnabled = value;
+    return run(async () => {
+      try {
+        await account.setThumbnailsEnabled(value);
+      } catch (problem) {
+        thumbnailsEnabled = previous;
+        throw problem;
       }
     });
+  };
+
+  const toggleHistory = (value: boolean) => {
+    const previous = historyEnabled;
+    historyEnabled = value;
+    return run(async () => {
+      try {
+        await account.setHistoryEnabled(value);
+      } catch (problem) {
+        historyEnabled = previous;
+        throw problem;
+      }
+    });
+  };
 
   const deleteAccount = () =>
     run(async () => {
