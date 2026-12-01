@@ -38,12 +38,12 @@ test("hashes are stable hex SHA-256", async () => {
   );
 });
 
-test("threadshot.app and its subdomains share one relying party", () => {
+test("threadshot.app and dev.threadshot.app are separate relying parties", () => {
   assert.deepEqual(relyingParty(new URL("https://threadshot.app/api/x")), {
     rpID: "threadshot.app",
     origin: "https://threadshot.app",
   });
-  assert.equal(relyingParty(new URL("https://dev.threadshot.app/")).rpID, "threadshot.app");
+  assert.equal(relyingParty(new URL("https://dev.threadshot.app/")).rpID, "dev.threadshot.app");
   assert.equal(relyingParty(new URL("http://localhost:4321/")).rpID, "localhost");
   assert.equal(relyingParty(new URL("https://threadshot.app.evil.example/")).rpID, "threadshot.app.evil.example");
 });

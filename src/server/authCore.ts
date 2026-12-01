@@ -64,13 +64,9 @@ export const normalizeRecoveryCode = (input: string) => {
   return `${chars.slice(0, 5)}-${chars.slice(5)}`;
 };
 
-// Passkeys made on dev.threadshot.app and threadshot.app share the parent
-// domain as their relying party; anything else (localhost) uses its own host.
-export const relyingParty = (url: URL) => {
-  const host = url.hostname;
-  const rpID = host === "threadshot.app" || host.endsWith(".threadshot.app") ? "threadshot.app" : host;
-  return { rpID, origin: url.origin };
-};
+// Each host is its own relying party, so passkeys made on dev.threadshot.app
+// (separate D1) never show up in the threadshot.app picker, or the reverse.
+export const relyingParty = (url: URL) => ({ rpID: url.hostname, origin: url.origin });
 
 // Only the saved option names, with plain values, under a size cap.
 export const sanitizeSettings = (input: unknown): Record<string, string | number | boolean> | null => {
