@@ -284,6 +284,7 @@ const mediaOf = (media: RawMedia[] = []): XMedia[] =>
     width: item.original_info?.width ?? 16,
     height: item.original_info?.height ?? 9,
     video: item.type === "photo" ? undefined : videoOf(item),
+    duration: item.video_info?.duration_millis ? item.video_info.duration_millis / 1000 : undefined,
   }));
 
 const CARD_IMAGES = [

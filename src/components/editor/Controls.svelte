@@ -7,7 +7,7 @@
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
   import { account } from "../../lib/account.svelte";
-  import { animatedKind } from "../../lib/animated";
+  import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
   import {
@@ -48,7 +48,7 @@
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
     replyStatus?: "loading" | "error" | "empty" | "ready";
-    media?: { key: string; src: string; isVideo?: boolean; isGif?: boolean }[];
+    media?: { key: string; src: string; isVideo?: boolean; isGif?: boolean; duration?: number }[];
     hasBlurImage?: boolean;
   } = $props();
 
@@ -108,6 +108,21 @@
       editor.downloadAnimated(animatedKind(animatedItem));
     } else {
       isPickingAnimated = !isPickingAnimated;
+    }
+  };
+
+  // A short video can also go out as a GIF, once it's the one showing.
+  const canSaveAsGif = $derived(
+    animatedItem !== undefined && canSaveVideoAsGif(animatedItem) && editor.animatedStatus === "available"
+  );
+
+  let isRenderingVideoGif = $state(false);
+  const saveVideoAsGif = async () => {
+    isRenderingVideoGif = true;
+    try {
+      await editor.downloadAnimated("gif", true);
+    } finally {
+      isRenderingVideoGif = false;
     }
   };
 
@@ -268,7 +283,7 @@
     {:else if editor.animatedStatus === "signin"}
       <FilmStrip size={20} weight="bold" />
       Sign in to {isTouch ? "share" : "download"} {animatedLabel}
-    {:else if editor.animatedProgress !== null}
+    {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
       <Spinner />
       {progressText}
     {:else}
@@ -276,6 +291,22 @@
       {isTouch ? "Share" : "Download"} {animatedLabel}
     {/if}
   </button>
+  {#if canSaveAsGif}
+    <button
+      class="btn btn-secondary mt-2 w-full"
+      disabled={!canDownload || editor.isDownloading}
+      onclick={saveVideoAsGif}
+      type="button"
+    >
+      {#if isRenderingVideoGif && editor.animatedProgress !== null}
+        <Spinner />
+        {progressText}
+      {:else}
+        <FilmStrip size={20} weight="bold" />
+        {isTouch ? "Share" : "Download"} as GIF
+      {/if}
+    </button>
+  {/if}
   {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
     <div class="mt-2 border border-line bg-white p-3">
       <p class="text-sm text-ink-2">

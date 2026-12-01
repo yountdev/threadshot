@@ -364,7 +364,7 @@ class EditorState {
 
   // The card with its GIFs and videos playing. The encoders are large, so
   // they load only when asked for.
-  downloadAnimated = async (kind: AnimatedKind) => {
+  downloadAnimated = async (kind: AnimatedKind, fromVideo = false) => {
     this.isDownloading = true;
     this.animatedProgress = 0;
     try {
@@ -379,9 +379,15 @@ class EditorState {
       }
       const node = this.findPreview();
       const { exportAnimated } = await import("./animatedExport");
-      const blob = await exportAnimated(node, kind, this.mediaCrops, (fraction) => {
-        this.animatedProgress = fraction;
-      });
+      const blob = await exportAnimated(
+        node,
+        kind,
+        this.mediaCrops,
+        (fraction) => {
+          this.animatedProgress = fraction;
+        },
+        fromVideo
+      );
       await this.deliver(blob, kind);
     } catch (error) {
       alert(error instanceof Error ? error.message : "Something went wrong");

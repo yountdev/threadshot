@@ -85,7 +85,15 @@
         (item) => {
           const src = xImageSrc(item.url, "small");
           return src
-            ? [{ key: item.url, src, isVideo: Boolean(item.video), isGif: item.type === "gif" }]
+            ? [
+                {
+                  key: item.url,
+                  src,
+                  isVideo: Boolean(item.video),
+                  isGif: item.type === "gif",
+                  duration: item.duration,
+                },
+              ]
             : [];
         }
       );
@@ -100,7 +108,8 @@
     if (submission?.linkType === "video" && isVideoUrl(videoUrl) && previewUrl) {
       const src = proxiedImageSrc(previewUrl);
       const isGif = Boolean(submission.media?.reddit_video?.is_gif);
-      return src ? [{ key: videoUrl, src, isVideo: true, isGif }] : [];
+      const duration = submission.media?.reddit_video?.duration;
+      return src ? [{ key: videoUrl, src, isVideo: true, isGif, duration }] : [];
     }
     if (submission?.linkType === "album") {
       return albumItems(submission).flatMap((item) => {

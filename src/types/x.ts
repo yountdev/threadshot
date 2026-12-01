@@ -15,6 +15,8 @@ export interface XMedia {
   height: number;
   // An MP4 of a video or GIF, to pick a frame from.
   video?: string;
+  // Length of a video or GIF in seconds, when X gives it.
+  duration?: number;
 }
 
 export interface XLinkCard {

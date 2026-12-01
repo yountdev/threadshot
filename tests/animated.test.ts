@@ -4,10 +4,15 @@ import { test } from "node:test";
 import {
   animatedKind,
   animatedSize,
+  canSaveVideoAsGif,
   frameRate,
+  GIF_FRAME_MS,
   isTooLong,
   maskBounds,
   placeVideo,
+  VIDEO_GIF_MAX_SECONDS,
+  VIDEO_GIF_PIXEL_BUDGET,
+  videoGifMaxWidth,
 } from "../src/lib/animated.ts";
 
 test("a GIF exports as a GIF and a video as an MP4", () => {
@@ -60,4 +65,25 @@ test("the mask's bounds cover every painted pixel", () => {
   const alpha = [0, 0, 0, 0, 255, 0, 0, 128, 255];
   assert.deepEqual(maskBounds((i) => alpha[i], 3, 3), { x: 1, y: 1, width: 2, height: 2 });
   assert.equal(maskBounds(() => 0, 3, 3), null);
+});
+
+test("only short videos with a known length can be saved as a GIF", () => {
+  assert.equal(canSaveVideoAsGif({ duration: 5 }), true);
+  assert.equal(canSaveVideoAsGif({ duration: VIDEO_GIF_MAX_SECONDS }), true);
+  assert.equal(canSaveVideoAsGif({ duration: VIDEO_GIF_MAX_SECONDS + 1 }), false);
+  assert.equal(canSaveVideoAsGif({}), false);
+  assert.equal(canSaveVideoAsGif({ isGif: true, duration: 3 }), false);
+  assert.equal(isTooLong("gif", 10, true), true);
+  assert.equal(isTooLong("gif", 10), false);
+});
+
+test("a GIF made from a video narrows to stay within the pixel budget", () => {
+  const card = { width: 390, height: 700 };
+  const frames = Math.round(VIDEO_GIF_MAX_SECONDS * (1000 / GIF_FRAME_MS));
+  const maxWidth = videoGifMaxWidth(card, frames);
+  const size = animatedSize("gif", card, undefined, undefined, maxWidth);
+  assert.ok(size.width <= maxWidth);
+  assert.ok(size.width * size.height * frames <= VIDEO_GIF_PIXEL_BUDGET);
+  assert.equal(videoGifMaxWidth({ width: 390, height: 5000 }, frames), 320);
+  assert.equal(videoGifMaxWidth(card, 1) >= 600, true);
 });

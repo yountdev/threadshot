@@ -4,6 +4,12 @@ export type AnimatedKind = "gif" | "mp4";
 
 // GIFs grow quickly with length and size, so they are kept shorter and smaller.
 export const MAX_SECONDS: Record<AnimatedKind, number> = { gif: 15, mp4: 60 };
+// A real video turned into a GIF changes every pixel on every frame, so only
+// short ones are offered, and they're made narrower to stay within a budget of
+// pixels encoded, which keeps them to a few MB.
+export const VIDEO_GIF_MAX_SECONDS = 6;
+export const VIDEO_GIF_PIXEL_BUDGET = 25_000_000;
+const VIDEO_GIF_MIN_WIDTH = 320;
 export const MAX_MP4_FPS = 30;
 // GIF delays are whole hundredths of a second, so 70ms plays evenly.
 export const GIF_FRAME_MS = 70;
@@ -21,17 +27,37 @@ export interface Rect {
 export const animatedKind = (item: { isGif?: boolean }): AnimatedKind =>
   item.isGif ? "gif" : "mp4";
 
+// A video can also be saved as a GIF when it's short enough. Videos without a
+// known length aren't offered.
+export const canSaveVideoAsGif = (item: { isGif?: boolean; duration?: number }) =>
+  !item.isGif &&
+  item.duration !== undefined &&
+  item.duration > 0 &&
+  item.duration <= VIDEO_GIF_MAX_SECONDS + 0.05;
+
+// The width a GIF made from a video is capped at, so every frame together
+// stays within the pixel budget.
+export const videoGifMaxWidth = (
+  card: { width: number; height: number },
+  frameCount: number
+) => {
+  const aspect = card.height / card.width;
+  const width = Math.sqrt(VIDEO_GIF_PIXEL_BUDGET / Math.max(1, frameCount) / aspect);
+  return Math.max(VIDEO_GIF_MIN_WIDTH, Math.floor(width));
+};
+
 // H.264 needs even sides. A network's frame is exported at its own width, as
 // long as it fits the encoder.
 export const animatedSize = (
   kind: AnimatedKind,
   node: { width: number; height: number },
   targetWidth?: number,
-  maxSide = MP4_MAX_SIDE
+  maxSide = MP4_MAX_SIDE,
+  gifMaxWidth = GIF_MAX_WIDTH
 ) => {
   let scale =
     kind === "gif"
-      ? Math.min(1.5, GIF_MAX_WIDTH / node.width)
+      ? Math.min(1.5, Math.min(GIF_MAX_WIDTH, gifMaxWidth) / node.width)
       : targetWidth
         ? targetWidth / node.width
         : MP4_SCALE;
@@ -74,8 +100,8 @@ export const placeVideo = (
 };
 
 // Longer items aren't exported at all rather than cut short.
-export const isTooLong = (kind: AnimatedKind, duration: number) =>
-  duration > MAX_SECONDS[kind] + 0.05;
+export const isTooLong = (kind: AnimatedKind, duration: number, fromVideo = false) =>
+  duration > (fromVideo ? VIDEO_GIF_MAX_SECONDS : MAX_SECONDS[kind]) + 0.05;
 
 export const frameRate = (kind: AnimatedKind, sourceRates: number[]) => {
   if (kind === "gif") {

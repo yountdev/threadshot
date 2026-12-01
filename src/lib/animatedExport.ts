@@ -27,6 +27,8 @@ import {
   GIF_FRAME_MS,
   maskBounds,
   placeVideo,
+  VIDEO_GIF_MAX_SECONDS,
+  videoGifMaxWidth,
   type AnimatedKind,
   type Rect,
 } from "./animated";
@@ -127,11 +129,16 @@ const drawItem = (
   context.drawImage(layer, bounds.x, bounds.y);
 };
 
-const fitSize = async (kind: AnimatedKind, node: HTMLElement, fps: number) => {
+const fitSize = async (
+  kind: AnimatedKind,
+  node: HTMLElement,
+  fps: number,
+  gifMaxWidth?: number
+) => {
   const card = { width: node.offsetWidth, height: node.offsetHeight };
   const target = Number(node.dataset.exportWidth) || undefined;
   if (kind === "gif") {
-    return animatedSize(kind, card, target);
+    return animatedSize(kind, card, target, undefined, gifMaxWidth);
   }
   // Some encoders take less than 4096px a side, so step down until one fits.
   for (const side of [4096, 3072, 2048, 1920, 1280]) {
@@ -144,11 +151,13 @@ const fitSize = async (kind: AnimatedKind, node: HTMLElement, fps: number) => {
 };
 
 // The card with its one GIF or video playing, as long as the item itself.
+// `fromVideo` makes a GIF from a short video, kept narrower.
 export const exportAnimated = async (
   node: HTMLElement,
   kind: AnimatedKind,
   crops: Record<string, MediaCrop>,
-  onProgress: (fraction: number) => void
+  onProgress: (fraction: number) => void,
+  fromVideo = false
 ): Promise<Blob> => {
   const elements = node.querySelectorAll<HTMLElement>(SELECTOR);
   if (elements.length !== 1) {
@@ -159,15 +168,22 @@ export const exportAnimated = async (
   try {
     const start = await track.getFirstTimestamp();
     const duration = (await track.computeDuration()) - start;
-    if (isTooLong(kind, duration)) {
+    if (isTooLong(kind, duration, fromVideo)) {
       throw new Error(
-        `${kind === "gif" ? "GIFs" : "Videos"} over ${MAX_SECONDS[kind]} seconds can't be exported.`
+        fromVideo
+          ? `Only videos up to ${VIDEO_GIF_MAX_SECONDS} seconds can be saved as a GIF.`
+          : `${kind === "gif" ? "GIFs" : "Videos"} over ${MAX_SECONDS[kind]} seconds can't be exported.`
       );
     }
     const { averagePacketRate } = await track.computePacketStats(60);
     const fps = frameRate(kind, [averagePacketRate]);
     const frameCount = Math.max(1, Math.round(duration * fps));
-    const size = await fitSize(kind, node, fps);
+    const size = await fitSize(
+      kind,
+      node,
+      fps,
+      fromVideo ? videoGifMaxWidth({ width: node.offsetWidth, height: node.offsetHeight }, frameCount) : undefined
+    );
 
     const base = await domToCanvas(node, captureOptions(node, size.scale));
     const cropKey = element.dataset.videoCrop;
