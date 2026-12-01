@@ -82,7 +82,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
     <title>{title}</title>
   </head>
   <body class="flex min-h-screen flex-col">
-    <header class="border-b border-line">
+    <header class="relative border-b border-line">
       <div
         class="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 lg:px-8"
       >
@@ -93,13 +93,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
             for Reddit and X
           </span>
         </a>
-        <SiteNav
-          client:load
-          issueUrl={repo.newIssueUrl}
-          repoIcon={REPO_ICONS[repo.host]}
-          repoName={repo.name}
-          repoUrl={repo.url}
-        />
+        <SiteNav client:load issueUrl={repo.newIssueUrl} />
       </div>
     </header>
     <main class="flex-1">
@@ -111,8 +105,16 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
           <p class="min-w-0">
             <strong class="font-semibold text-ink">threadshot.app</strong> is not
             affiliated with Reddit or X. Posts and comments belong
-            to their authors.{" "}
+            to their authors.
+          </p>
+          <p class="flex flex-wrap items-center gap-x-4 gap-y-1 sm:shrink-0">
             <a class="underline underline-offset-2 hover:text-ink" href="/privacy">Privacy</a>
+            <a class="inline-flex items-center gap-1.5 underline underline-offset-2 hover:text-ink" href={repo.url} rel="noopener">
+              <svg class="size-4 shrink-0" viewBox="0 0 256 256" aria-hidden="true">
+                <path fill="currentColor" d={REPO_ICONS[repo.host]} />
+              </svg>
+              Source on {repo.name}
+            </a>
           </p>
           <p class="flex flex-wrap gap-x-3 gap-y-1 tabular-nums sm:shrink-0">
             {

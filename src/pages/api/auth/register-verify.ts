@@ -84,8 +84,9 @@ export const POST: APIRoute = async (context) => {
 
     const statements = [
       db
-        .prepare("INSERT INTO users (id, created_at, history_enabled) VALUES (?, ?, ?)")
-        .bind(userId, now, body.historyEnabled === false ? 0 : 1),
+        // Thumbnails come on with history; either can be turned off later.
+        .prepare("INSERT INTO users (id, created_at, history_enabled, thumbnails_enabled) VALUES (?, ?, ?, ?)")
+        .bind(userId, now, body.historyEnabled === false ? 0 : 1, body.historyEnabled === false ? 0 : 1),
       insertPasskey,
     ];
     // This browser's saved defaults become the new account's.

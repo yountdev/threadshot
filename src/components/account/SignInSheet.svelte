@@ -150,7 +150,7 @@
       <div class="border-y border-line py-4">
         <Switch
           label="Keep a history of my exports"
-          description="Only the post's link, title and time, never the image. You can change this later."
+          description="Each post's link, title and time, with a small thumbnail of the image only you can see. You can turn either off later."
           bind:checked={historyEnabled}
         />
       </div>

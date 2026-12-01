@@ -31,10 +31,10 @@ password. An account holds:
   with the Shortcut, the bookmark or the Safari extension, this means the
   post's link and title reach the server when you export while signed in with
   history on.
-- **Thumbnails,** only if you turn them on as well: a small, low-quality JPEG
-  of the top of each export (at most 48 KB), visible only to you. Deleting an
-  entry, clearing your history, turning thumbnails off or deleting your
-  account deletes them.
+- **Thumbnails,** on with history for new accounts: a small, low-quality JPEG
+  of the top of each export (at most 48 KB), visible only to you. You can turn
+  them off in your settings at any time. Deleting an entry, clearing your
+  history, turning thumbnails off or deleting your account deletes them.
 - **GIF and MP4 export counts:** GIF and MP4 exports need an account, and the
   number each account makes per day is counted to keep within daily limits.
   The counts expire after two days.

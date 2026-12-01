@@ -3,7 +3,6 @@
 
   import { account, errorMessage, type Passkey } from "../../lib/account.svelte";
   import Switch from "../ui/Switch.svelte";
-  import AccountHeader from "./AccountHeader.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
 
   let error = $state("");
@@ -80,7 +79,7 @@
 </script>
 
 <div class="account-page">
-  <AccountHeader page="account" />
+  <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Settings</h1>
 
   {#if account.isAvailable === null}
     <p class="text-ink-2">Loading…</p>
@@ -206,7 +205,7 @@
           <div class="setting-row">
             <Switch
               label="Keep a small thumbnail of each export"
-              description="A small, low-quality copy of the top of the image, only visible to you. Turning this off deletes the ones kept."
+              description="A small, low-quality copy of the top of each image, only visible to you. Turning this off deletes the ones kept."
               bind:checked={() => thumbnailsEnabled, toggleThumbnails}
             />
           </div>

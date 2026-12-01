@@ -2,7 +2,6 @@
   import { onMount } from "svelte";
 
   import { account, errorMessage, type HistoryEntry } from "../../lib/account.svelte";
-  import AccountHeader from "./AccountHeader.svelte";
   import HistoryItem from "./HistoryItem.svelte";
 
   let entries = $state<HistoryEntry[]>([]);
@@ -91,7 +90,7 @@
 </script>
 
 <div class="account-page">
-  <AccountHeader page="history" />
+  <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">History</h1>
 
   {#if account.isAvailable === null}
     <p class="text-ink-2">Loading…</p>

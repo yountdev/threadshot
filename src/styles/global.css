@@ -144,13 +144,8 @@
     @apply underline decoration-2 underline-offset-[6px];
   }
 
-  /* Header icons sit beside their labels on wider screens only. */
-  .nav-icon {
-    @apply shrink-0 max-sm:hidden;
-  }
-
   .menu-link {
-    @apply flex h-12 items-center gap-3 px-4 font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line;
+    @apply flex h-14 items-center gap-3 px-4 text-lg font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line;
   }
 
   .menu-link[aria-current="page"] {
@@ -161,8 +156,7 @@
     @apply -mb-px h-10 cursor-pointer border-b-2 border-transparent text-sm font-medium text-ink-2 tabular-nums transition-colors duration-150 hover:text-ink;
   }
 
-  .options-tab[aria-pressed="true"],
-  .options-tab[aria-current="page"] {
+  .options-tab[aria-pressed="true"] {
     @apply border-ink font-semibold text-ink;
   }
 
@@ -233,7 +227,7 @@
   }
 
   /* Shared look for Markdown guide pages (install extension, get a key). */
-  /* Account and history pages share one frame, aligned with the header. */
+  /* Settings and history pages share one frame, aligned with the header. */
   .account-page {
     @apply mx-auto flex max-w-[1280px] flex-col gap-10 px-4 py-10 md:py-16 lg:px-8;
   }
