@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
 
   import { account, errorMessage, type Passkey } from "../../lib/account.svelte";
+  import { passkeyRemovalBlock, passkeyRemovalWarning } from "../../lib/passkeyRemoval";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
@@ -10,6 +11,7 @@
   let isBusy = $state(false);
   let renaming = $state<string | null>(null);
   let newName = $state("");
+  let removing = $state<string | null>(null);
   let newCodes = $state<string[] | null>(null);
   let isConfirmingDelete = $state(false);
   let historyEnabled = $state(true);
@@ -53,6 +55,7 @@
     new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
   const startRename = (passkey: Passkey) => {
+    removing = null;
     renaming = passkey.id;
     newName = passkey.name;
   };
@@ -69,6 +72,25 @@
   const cancelRename = (id: string) => {
     renaming = null;
     refocus(() => document.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`));
+  };
+
+  const startRemove = (id: string) => {
+    renaming = null;
+    removing = id;
+  };
+
+  const cancelRemove = (id: string) => {
+    removing = null;
+    refocus(() => document.querySelector<HTMLElement>(`[data-remove="${CSS.escape(id)}"]`));
+  };
+
+  // Focus goes to "Add a passkey" afterwards, since the removed row is gone.
+  const confirmRemove = async (id: string) => {
+    await run(() => account.removePasskey(id));
+    if (!account.user?.passkeys.some((passkey) => passkey.id === id)) {
+      removing = null;
+      refocus(() => document.querySelector<HTMLElement>("[data-add-passkey]"));
+    }
   };
 
   const cancelDelete = () => {
@@ -174,6 +196,33 @@
                   </button>
                 </div>
               </form>
+            {:else if removing === passkey.id}
+              <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+                <span class="font-semibold break-words">Remove {passkey.name}?</span>
+                <span class="text-sm text-ink-2" id="remove-warning-{passkey.id}">
+                  {passkeyRemovalWarning(user.recoveryCodesLeft)}
+                </span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  class="btn btn-primary btn-sm"
+                  aria-describedby="remove-warning-{passkey.id}"
+                  disabled={isBusy}
+                  onclick={() => confirmRemove(passkey.id)}
+                  type="button"
+                >
+                  Yes, remove it
+                </button>
+                <button
+                  class="btn btn-secondary btn-sm"
+                  aria-describedby="remove-warning-{passkey.id}"
+                  onclick={() => cancelRemove(passkey.id)}
+                  type="button"
+                  use:focusOnMount
+                >
+                  Keep it
+                </button>
+              </div>
             {:else}
               <div class="flex min-w-0 flex-col gap-1">
                 <span class="font-semibold break-words">{passkey.name}</span>
@@ -193,12 +242,13 @@
                 >
                   Rename
                 </button>
-                {#if user.passkeys.length > 1}
+                {#if !passkeyRemovalBlock(user.passkeys.length)}
                   <button
                     class="btn btn-secondary btn-sm"
                     aria-label="Remove {passkey.name}"
+                    data-remove={passkey.id}
                     disabled={isBusy}
-                    onclick={() => run(() => account.removePasskey(passkey.id))}
+                    onclick={() => startRemove(passkey.id)}
                     type="button"
                   >
                     Remove
@@ -210,8 +260,19 @@
         {:else}
           <p class="setting-row text-ink-2">No passkeys on this account yet.</p>
         {/each}
-        <div class="setting-row">
-          <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={() => run(account.addPasskey)} type="button">
+        <div class="setting-row flex-wrap items-center">
+          {#if user.passkeys.length === 1}
+            <span class="text-sm text-ink-2">
+              This is your only passkey, so it can't be removed. Add another one first.
+            </span>
+          {/if}
+          <button
+            class="btn btn-secondary btn-sm"
+            data-add-passkey
+            disabled={isBusy}
+            onclick={() => run(account.addPasskey)}
+            type="button"
+          >
             Add a passkey
           </button>
         </div>

@@ -8,6 +8,7 @@ import {
   requireUser,
   unavailable,
 } from "../../../../server/accounts";
+import { LAST_PASSKEY_MESSAGE, passkeyRemovalBlock } from "../../../../lib/passkeyRemoval";
 import { cleanPasskeyName } from "../../../../server/authCore";
 
 export const PATCH: APIRoute = async (context) => {
@@ -30,7 +31,6 @@ export const PATCH: APIRoute = async (context) => {
   }
 };
 
-// The last passkey stays, so an account can always be signed in to.
 export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
@@ -46,8 +46,9 @@ export const DELETE: APIRoute = async (context) => {
     if (!counts?.mine) {
       return fail(404, "That passkey isn't on your account.");
     }
-    if (counts.total <= 1) {
-      return fail(400, "Add another passkey before removing this one.");
+    const block = passkeyRemovalBlock(counts.total);
+    if (block) {
+      return fail(400, block);
     }
     const [result] = await auth.db.batch([
       auth.db
@@ -59,7 +60,7 @@ export const DELETE: APIRoute = async (context) => {
       await otherSessionsStatement(auth.db, context, auth.userId),
     ]);
     if (!result.meta.changes) {
-      return fail(400, "Add another passkey before removing this one.");
+      return fail(400, LAST_PASSKEY_MESSAGE);
     }
     return json({ removed: true });
   } catch {
