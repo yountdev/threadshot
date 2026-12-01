@@ -13,6 +13,7 @@
   import { detectDevice, methodsFor, type SendMethod } from "../lib/device";
   import { editorTargetInText } from "../lib/links";
   import Connect from "./Connect.svelte";
+  import PasteHint from "./PasteHint.svelte";
   import Segmented from "./ui/Segmented.svelte";
 
 
@@ -343,6 +344,7 @@
       <button class="btn btn-primary self-start" type="submit">
         Generate screenshot
       </button>
+      <PasteHint />
     </form>
   {/if}
 {/snippet}
@@ -467,6 +469,7 @@
           {xError}
         </p>
       {/if}
+      <PasteHint />
     </form>
     <p class="mt-4 text-sm text-ink-2">
       Or <a class="link" href="/generate?sample=x">try a sample post from X</a>.

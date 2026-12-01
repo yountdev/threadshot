@@ -30,6 +30,7 @@
   import { proxiedImageSrc, xImageSrc } from "./thread/media/proxy";
   import { isVideoUrl } from "./thread/media/videoFrame";
   import Frame from "./thread/Frame.svelte";
+  import PasteHint from "./PasteHint.svelte";
   import ShareImage from "./thread/ShareImage.svelte";
   import XShareImage from "./thread/x/XShareImage.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -338,6 +339,7 @@
         Send a post here from Reddit with the iOS Shortcut, Safari extension or
         bookmark, or paste a link to a post on X.
       </p>
+      <PasteHint class="mt-2" />
       <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
         <a class="btn btn-primary" href="/">Choose how to send a post</a>
         <a class="link" href="/generate?sample=1">Try a sample post</a>

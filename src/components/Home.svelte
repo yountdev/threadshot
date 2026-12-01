@@ -7,6 +7,7 @@
   import { credentials } from "../lib/credentials.svelte";
   import { editorTargetInText } from "../lib/links";
   import HistoryItem from "./account/HistoryItem.svelte";
+  import PasteHint from "./PasteHint.svelte";
   import Start from "./Start.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -169,6 +170,7 @@
           </button>
         {/if}
       </div>
+      <PasteHint />
     </form>
 
     <section class="box">

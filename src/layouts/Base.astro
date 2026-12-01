@@ -1,6 +1,7 @@
 ---
 
 import LogoMark from "../components/LogoMark.svelte";
+import PasteAnywhere from "../components/PasteAnywhere.svelte";
 import SiteNav from "../components/SiteNav.svelte";
 
 import "../styles/global.css";
@@ -157,5 +158,6 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
         }
       </div>
     </footer>
+    <PasteAnywhere client:only="svelte" />
   </body>
 </html>
