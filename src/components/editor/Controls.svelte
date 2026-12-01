@@ -5,7 +5,6 @@
   import Export from "phosphor-svelte/lib/Export";
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
   import GifLoop from "../icons/GifLoop.svelte";
-  import VideoCamera from "phosphor-svelte/lib/VideoCamera";
   import { untrack } from "svelte";
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
@@ -102,10 +101,8 @@
           ? "GIF or MP4"
           : "MP4"
   );
-  // GIF and MP4 each get their own icon; a mix of both keeps the film strip.
-  const AnimatedIcon = $derived(
-    animatedLabel === "GIF" ? GifLoop : animatedLabel === "MP4" ? VideoCamera : FilmStrip
-  );
+  // GIF gets its own icon; MP4 and a mix of both keep the film strip.
+  const AnimatedIcon = $derived(animatedLabel === "GIF" ? GifLoop : FilmStrip);
   let isPickingAnimated = $state(false);
   const hasMoving = $derived(moving.length > 0);
   // Checked again whenever someone signs in or out.
