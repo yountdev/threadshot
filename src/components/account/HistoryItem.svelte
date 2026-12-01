@@ -47,7 +47,7 @@
   };
 </script>
 
-<li class="setting-row items-center">
+<li class="setting-row items-center" data-history-id={entry.id}>
   {#if entry.hasThumbnail}
     <img
       class="h-20 w-14 shrink-0 border border-line bg-canvas object-cover object-top"
@@ -85,6 +85,7 @@
     <button
       class="btn-icon"
       aria-label="Delete {entry.title}"
+      data-history-delete
       disabled={isBusy}
       onclick={() => onremove(entry.id)}
       title="Delete"

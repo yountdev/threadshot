@@ -5,8 +5,10 @@
 
   import { account, errorMessage, type HistoryEntry } from "../lib/account.svelte";
   import { credentials } from "../lib/credentials.svelte";
+  import { HistoryRemoval } from "../lib/historyRemoval.svelte";
   import { editorTargetInText } from "../lib/links";
   import HistoryItem from "./account/HistoryItem.svelte";
+  import UndoToast from "./account/UndoToast.svelte";
   import PasteHint from "./PasteHint.svelte";
   import Start from "./Start.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -41,7 +43,11 @@
       }
     });
     account.load();
-    return stop;
+    const stopListening = removal.listen();
+    return () => {
+      stop();
+      stopListening();
+    };
   });
 
   // The session ended, so the server renders the guest home. Reload once only.
@@ -88,11 +94,11 @@
     loadFailed = !isLoaded;
   };
 
-  const remove = (id: string) =>
-    run(async () => {
-      await account.deleteExport(id);
-      entries = entries.filter((entry) => entry.id !== id);
-    });
+  const removal = new HistoryRemoval({
+    get: () => entries,
+    set: (next) => (entries = next),
+    onError: (message) => (error = message),
+  });
 
   // Reddit links open in the editor only with a Reddit key.
   const openLink = (text: string) => {
@@ -234,10 +240,12 @@
     {:else}
       <ul class="panel">
         {#each entries.slice(0, RECENT) as entry (entry.id)}
-          <HistoryItem {entry} {isBusy} onremove={remove} showDay />
+          <HistoryItem {entry} {isBusy} onremove={removal.remove} showDay />
         {/each}
       </ul>
     {/if}
+
+    <UndoToast {removal} />
 
     {#if error && !loadFailed}
       <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>

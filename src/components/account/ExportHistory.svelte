@@ -2,8 +2,10 @@
   import { onMount, tick } from "svelte";
 
   import { account, errorMessage, type HistoryEntry } from "../../lib/account.svelte";
+  import { HistoryRemoval } from "../../lib/historyRemoval.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import HistoryItem from "./HistoryItem.svelte";
+  import UndoToast from "./UndoToast.svelte";
 
   let entries = $state<HistoryEntry[]>([]);
   let next = $state<string | null>(null);
@@ -61,20 +63,23 @@
       }
     });
     account.load();
+    const stopListening = removal.listen();
     return () => {
       stop();
+      stopListening();
     };
   });
 
-  const remove = (id: string) =>
-    run(async () => {
-      await account.deleteExport(id);
-      entries = entries.filter((entry) => entry.id !== id);
-    });
+  const removal = new HistoryRemoval({
+    get: () => entries,
+    set: (next) => (entries = next),
+    onError: (message) => (error = message),
+  });
 
   const clearAll = () =>
     run(async () => {
       await account.clearExports();
+      removal.forget();
       entries = [];
       next = null;
       isConfirmingClear = false;
@@ -150,7 +155,7 @@
           <h2 class="heading text-xl">{group.label}</h2>
           <ul class="panel">
             {#each group.entries as entry (entry.id)}
-              <HistoryItem {entry} {isBusy} onremove={remove} />
+              <HistoryItem {entry} {isBusy} onremove={removal.remove} />
             {/each}
           </ul>
         </section>
@@ -186,6 +191,8 @@
       </div>
     {/if}
   {/if}
+
+  <UndoToast {removal} />
 
   {#if error && !loadFailed}
     <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>

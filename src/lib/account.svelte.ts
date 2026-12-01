@@ -41,7 +41,14 @@ export interface ExportRecord {
   settings: Record<string, unknown>;
 }
 
-class AccountError extends Error {}
+class AccountError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0
+  ) {
+    super(message);
+  }
+}
 
 // Survives the page load that follows signing in with a recovery code.
 const NEEDS_PASSKEY_KEY = "threadshot:needs-passkey";
@@ -69,20 +76,21 @@ const readNeedsPasskey = () => {
 const isCancelled = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
 
-const send = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
+const send = async <T>(path: string, method: string, body?: unknown, keepalive = false): Promise<T> => {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      keepalive,
     });
   } catch {
     throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new AccountError(data.error ?? "Something went wrong. Please try again.");
+    throw new AccountError(data.error ?? "Something went wrong. Please try again.", res.status);
   }
   return data as T;
 };
@@ -309,7 +317,16 @@ class AccountStore {
       "GET"
     );
 
-  deleteExport = (id: string) => send(`/api/me/exports/${encodeURIComponent(id)}`, "DELETE");
+  // An entry that's already gone counts as deleted.
+  deleteExport = async (id: string, keepalive = false) => {
+    try {
+      await send(`/api/me/exports/${encodeURIComponent(id)}`, "DELETE", undefined, keepalive);
+    } catch (problem) {
+      if (!(problem instanceof AccountError && problem.status === 404)) {
+        throw problem;
+      }
+    }
+  };
 
   clearExports = () => send("/api/me/exports", "DELETE");
 
