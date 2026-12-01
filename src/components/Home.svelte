@@ -141,7 +141,7 @@
 <div class="mx-auto grid max-w-[1280px] gap-12 px-4 py-10 md:py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:px-8">
   <section class="flex min-w-0 flex-col gap-6" aria-labelledby="new-image">
     <h1 id="new-image" class="heading text-4xl leading-[1.02] sm:text-5xl">New image</h1>
-    <form class="panel flex flex-col gap-3 p-5" onsubmit={submit} novalidate>
+    <form class="panel flex flex-col gap-3 p-4 sm:p-5" onsubmit={submit} novalidate>
       <label class="font-semibold" for="home-link">Paste a link from X or Reddit</label>
       <input
         id="home-link"
@@ -158,13 +158,13 @@
         type="text"
       />
       {#if linkError}
-        <p id="home-link-error" class="font-medium text-accent" role="alert">{linkError}</p>
+        <p id="home-link-error" class="text-sm font-medium text-accent" role="alert">{linkError}</p>
       {/if}
       <div class="flex flex-col gap-3 sm:flex-row">
         <button class="btn btn-primary sm:flex-1" type="submit">Generate</button>
         {#if canReadClipboard}
           <button class="btn btn-secondary sm:flex-1" onclick={pasteFromClipboard} type="button">
-            <ClipboardText size={20} weight="bold" />
+            <ClipboardText size={20} weight="bold" aria-hidden="true" />
             Paste
           </button>
         {/if}
@@ -181,7 +181,7 @@
       >
         Send posts in one tap
         <span class={["accordion-caret", isSetupOpen && "rotate-180"]}>
-          <CaretDown size={18} weight="bold" />
+          <CaretDown size={18} weight="bold" aria-hidden="true" />
         </span>
       </button>
       <div id="setup-panel" class="accordion-panel" data-open={isSetupOpen || undefined} inert={!isSetupOpen}>
@@ -207,24 +207,24 @@
     </div>
 
     {#if !historyEnabled}
-      <p class="panel p-5" role="status">
+      <p class="panel p-4 sm:p-5" role="status">
         History is off, so new images aren't kept.
         <a class="link" href="/account">Turn it on in settings</a>.
       </p>
     {/if}
 
     {#if isUnavailable && !isLoaded}
-      <p class="panel p-5 text-ink-2" role="status">Accounts are unavailable right now. Try again later.</p>
+      <p class="panel p-4 sm:p-5 text-ink-2" role="status">Accounts are unavailable right now. Try again later.</p>
     {:else if loadFailed}
-      <div class="panel flex flex-col items-start gap-3 p-5" role="alert">
+      <div class="panel flex flex-col items-start gap-4 p-4 sm:p-5" role="alert">
         <p>{error}</p>
         <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={load} type="button">Try again</button>
       </div>
     {:else if !isLoaded}
-      <div class="flex items-center gap-3 text-ink-2"><Spinner /> Loading history…</div>
+      <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading history…</p>
     {:else if entries.length === 0}
       {#if historyEnabled}
-        <p class="panel p-5 text-ink-2">
+        <p class="panel p-4 sm:p-5 text-ink-2">
           Images you make show up here, so you can open them again with the same
           settings.
         </p>

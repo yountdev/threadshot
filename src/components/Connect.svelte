@@ -106,7 +106,7 @@
           rel="noopener"
           target="_blank"
         >
-          How to get a key
+          How to get a key<span class="sr-only"> (opens in a new tab)</span>
         </a>
       </div>
     </div>

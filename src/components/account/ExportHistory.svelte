@@ -112,7 +112,7 @@
   <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">History</h1>
 
   {#if account.isAvailable === null}
-    <p class="flex items-center gap-2 text-ink-2"><Spinner />Loading…</p>
+    <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading…</p>
   {:else if !account.isAvailable}
     <p>Accounts are unavailable right now. Try again later.</p>
   {:else if !account.user}
@@ -124,7 +124,7 @@
     {#if !historyEnabled}
       <p class="panel p-4 sm:p-5" role="status">
         History is off, so new exports aren't kept.
-        <a class="link" href="/account">Turn it on in settings</a>
+        <a class="link" href="/account">Turn it on in settings</a>.
       </p>
     {/if}
 
@@ -136,7 +136,7 @@
         </button>
       </div>
     {:else if !isLoaded}
-      <p class="flex items-center gap-2 text-ink-2"><Spinner />Loading…</p>
+      <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading…</p>
     {:else if entries.length === 0}
       {#if historyEnabled}
         <div class="panel flex flex-col items-start gap-4 p-4 sm:p-5">

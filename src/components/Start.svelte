@@ -105,21 +105,26 @@
 
   let link = $state("");
   let error = $state("");
-  let copied = $state<"command" | "bookmark" | null>(null);
+  let copyState = $state<{ what: "command" | "bookmark"; result: "copied" | "failed" } | null>(null);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let installTool = $state<keyof typeof INSTALL_COMMANDS>("curl");
   const installCommand = $derived(INSTALL_COMMANDS[installTool]);
 
   const isConnected = $derived(credentials.value !== null);
   const bookmark = bookmarkletHref(window.location.origin);
+  const copyResult = (what: "command" | "bookmark") =>
+    copyState?.what === what ? copyState.result : null;
 
   const copy = async (what: "command" | "bookmark", text: string) => {
+    let result: "copied" | "failed" = "copied";
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      return;
+      result = "failed";
     }
-    copied = what;
-    setTimeout(() => (copied = null), 2000);
+    clearTimeout(copyTimer);
+    copyState = { what, result };
+    copyTimer = setTimeout(() => (copyState = null), 2000);
   };
 
   const NOT_A_LINK = "That does not look like a Reddit or X post link.";
@@ -222,7 +227,7 @@
 {#snippet shortcutSteps()}
   {#if device === "ios"}
     <a class="btn btn-primary self-start" href="/threadshot.shortcut">
-      <Export size={20} weight="bold" />
+      <Export size={20} weight="bold" aria-hidden="true" />
       Add the Shortcut
     </a>
   {:else}
@@ -270,19 +275,23 @@
     bind:value={installTool}
   />
   <div class="flex items-start gap-1 rounded-ui bg-canvas pl-3">
-    <code class="min-w-0 flex-1 py-3 font-mono text-sm [overflow-wrap:anywhere]">
+    <code class="min-w-0 flex-1 py-3 font-mono text-sm wrap-anywhere">
       {installCommand}
     </code>
     <button
       class="btn-icon"
-      aria-label={copied === "command" ? "Copied" : "Copy command"}
+      aria-label={copyResult("command") === "copied"
+        ? "Copied"
+        : copyResult("command") === "failed"
+          ? "Couldn't copy"
+          : "Copy command"}
       onclick={() => copy("command", installCommand)}
       type="button"
     >
-      {#if copied === "command"}
-        <Check size={18} weight="bold" />
+      {#if copyResult("command") === "copied"}
+        <Check size={18} weight="bold" aria-hidden="true" />
       {:else}
-        <Copy size={18} weight="bold" />
+        <Copy size={18} weight="bold" aria-hidden="true" />
       {/if}
     </button>
   </div>
@@ -327,7 +336,7 @@
         type="text"
       />
       {#if error}
-        <p id="url-error" class="font-medium text-accent" role="alert">
+        <p id="url-error" class="text-sm font-medium text-accent" role="alert">
           {error}
         </p>
       {/if}
@@ -345,11 +354,14 @@
       onclick={() => copy("bookmark", bookmark)}
       type="button"
     >
-      {#if copied === "bookmark"}
-        <Check size={20} weight="bold" />
+      {#if copyResult("bookmark") === "copied"}
+        <Check size={20} weight="bold" aria-hidden="true" />
         Copied
+      {:else if copyResult("bookmark") === "failed"}
+        <Copy size={20} weight="bold" aria-hidden="true" />
+        Couldn't copy
       {:else}
-        <Copy size={20} weight="bold" />
+        <Copy size={20} weight="bold" aria-hidden="true" />
         Copy bookmark code
       {/if}
     </button>
@@ -375,7 +387,7 @@
       draggable="true"
       href={bookmark}
     >
-      <BookmarkSimple size={20} weight="bold" />
+      <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
       Send to threadshot.app
     </a>
     <ol class="flex flex-col gap-3">
@@ -395,7 +407,7 @@
 {/snippet}
 
 {#snippet methodPanel(id: SendMethod, index: number)}
-  <div class="flex flex-col gap-4 p-5">
+  <div class="flex flex-col gap-4 p-4 sm:p-5">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <h2 class="heading text-2xl">{METHODS[id].title}</h2>
       {#if index === 0}
@@ -417,7 +429,7 @@
 {/snippet}
 
 {#snippet xLinkSection()}
-  <section class="panel p-5">
+  <section class="panel p-4 sm:p-5">
     <form class="flex flex-col gap-3" onsubmit={goToX} novalidate>
       <label class="heading text-2xl" for="x-url-input">Paste a link from X</label>
       <p class="-mt-1 text-sm text-ink-2">
@@ -445,13 +457,13 @@
             onclick={pasteFromClipboard}
             type="button"
           >
-            <ClipboardText size={20} weight="bold" />
+            <ClipboardText size={20} weight="bold" aria-hidden="true" />
             Paste
           </button>
         {/if}
       </div>
       {#if xError}
-        <p id="x-url-error" class="font-medium text-accent" role="alert">
+        <p id="x-url-error" class="text-sm font-medium text-accent" role="alert">
           {xError}
         </p>
       {/if}
@@ -536,7 +548,7 @@
       >
         I have a Reddit key
         <span class={["accordion-caret", isUsingKey && "rotate-180"]}>
-          <CaretDown size={18} weight="bold" />
+          <CaretDown size={18} weight="bold" aria-hidden="true" />
         </span>
       </button>
       {#snippet keyContent()}

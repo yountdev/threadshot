@@ -120,7 +120,7 @@
   <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Settings</h1>
 
   {#if account.isAvailable === null}
-    <p class="flex items-center gap-2 text-ink-2"><Spinner />Loading…</p>
+    <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading…</p>
   {:else if !account.isAvailable}
     <p>Accounts are unavailable right now. Try again later.</p>
   {:else if !account.user}
