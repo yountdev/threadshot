@@ -216,7 +216,7 @@
             bind:checked={() => historyEnabled, toggleHistory}
           />
         </div>
-        {#if user.thumbnailsAvailable && historyEnabled}
+        {#if user.thumbnailsAvailable && (historyEnabled || thumbnailsEnabled)}
           <div class="setting-row">
             <Switch
               label="Keep a thumbnail of each image or video"

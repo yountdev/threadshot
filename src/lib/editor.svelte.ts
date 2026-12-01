@@ -307,15 +307,23 @@ class EditorState {
       ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
       : this.saveFile(blob, name);
     if (isDelivered && this.post) {
+      // A still of the card is taken now, before the preview can change while
+      // the export is being recorded.
+      const wantsThumbnail = account.user?.historyEnabled && account.user.thumbnailsEnabled;
+      const thumbnail = wantsThumbnail ? this.makeThumbnail(blob, extension) : null;
+      thumbnail?.catch(() => {});
       account.recordExport(
         { ...this.post, kind: extension, settings: this.defaultsSnapshot() },
-        () => this.makeThumbnail(blob, extension)
+        thumbnail ? () => thumbnail : undefined
       );
     }
   };
 
   // A PNG shrinks itself; GIFs and videos use a small still of the card.
-  private makeThumbnail = async (blob: Blob, extension: "png" | AnimatedKind) => {
+  private makeThumbnail = async (
+    blob: Blob,
+    extension: "png" | AnimatedKind
+  ): Promise<Blob | null> => {
     if (extension === "png") {
       return thumbnailFromBlob(blob);
     }
@@ -377,7 +385,12 @@ class EditorState {
   private checkVideoGifLength = async () => {
     const url = this.findPreview().querySelector<HTMLElement>("[data-video]")?.dataset.video;
     const seconds = url ? await videoDuration(url) : null;
-    if (seconds !== null && isTooLong("gif", seconds, true)) {
+    if (seconds === null) {
+      throw new Error(
+        "Couldn't read this video's length, so it can't be saved as a GIF. Try MP4 instead."
+      );
+    }
+    if (isTooLong("gif", seconds, true)) {
       throw new Error(`Only videos up to ${VIDEO_GIF_MAX_SECONDS} seconds can be saved as a GIF.`);
     }
   };

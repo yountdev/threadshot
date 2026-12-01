@@ -21,21 +21,47 @@
   let isBusy = $state(false);
   let error = $state("");
   let historyEnabled = $state(true);
+  let isUnavailable = $state(false);
   // Links to "/#no-key" and the like open the one-tap setup.
   let isSetupOpen = $state(SETUP_HASHES.has(location.hash.slice(1)));
 
   onMount(() => {
     const stop = account.onChange((user) => {
+      isUnavailable = account.isAvailable === false;
       if (user) {
+        clearReloadFlag();
         historyEnabled = user.historyEnabled;
         if (!isLoaded) {
           load();
         }
+      } else if (account.isAvailable) {
+        reloadAsGuest();
       }
     });
     account.load();
     return stop;
   });
+
+  // The session ended, so the server renders the guest home. Reload once only.
+  const RELOAD_KEY = "threadshot.homeReloaded";
+  const reloadAsGuest = () => {
+    try {
+      if (sessionStorage.getItem(RELOAD_KEY)) {
+        return;
+      }
+      sessionStorage.setItem(RELOAD_KEY, "1");
+    } catch {
+      return;
+    }
+    location.reload();
+  };
+  const clearReloadFlag = () => {
+    try {
+      sessionStorage.removeItem(RELOAD_KEY);
+    } catch {
+      // Storage blocked; nothing to clear.
+    }
+  };
 
   const run = async (task: () => Promise<unknown>) => {
     isBusy = true;
@@ -185,7 +211,9 @@
       </p>
     {/if}
 
-    {#if loadFailed}
+    {#if isUnavailable && !isLoaded}
+      <p class="panel p-5 text-ink-2" role="status">Accounts are unavailable right now. Try again later.</p>
+    {:else if loadFailed}
       <div class="panel flex flex-col items-start gap-3 p-5" role="alert">
         <p>{error}</p>
         <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={load} type="button">Try again</button>
