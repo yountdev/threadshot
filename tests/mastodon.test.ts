@@ -360,7 +360,9 @@ test("alt text names Mastodon and the authors' picture descriptions", () => {
     options,
     "mastodon"
   );
-  assert.match(text, /^Screenshot of a post on Mastodon by Alice \(@alice@mastodon\.social\): “Hello fediverse”\./);
-  assert.match(text, /Described by the author: “A cat”\./);
+  assert.equal(
+    text,
+    "Alice (@alice@mastodon.social) posted a photo on Mastodon: “Hello fediverse.” Photo description: A cat.",
+  );
   assert.equal(slug, "alice-hello-fediverse");
 });

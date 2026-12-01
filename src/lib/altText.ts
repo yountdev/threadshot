@@ -77,7 +77,27 @@ export const clip = (text: string, max: number) => {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.!?-]+$/, "")}…`;
 };
 
-const quote = (text: string, max: number) => `“${clip(text, max)}”`;
+// A post that is all one quotation would end up in two sets of quotes.
+const WRAPPED = /^["“”'‘’](.+)["“”'‘’]$/s;
+const unwrap = (text: string) => {
+  const inner = text.match(WRAPPED)?.[1];
+  return inner && !/["“”]/.test(inner) ? inner.trim() : text;
+};
+
+// Quoted words closing a sentence, with the full stop inside the quotes as a
+// person would write it. Text that already ends a sentence keeps its own mark.
+const said = (text: string, max: number) => {
+  const words = clip(unwrap(text), max);
+  return `“${words}${/[.!?…]$/.test(words) ? "" : "."}”`;
+};
+
+// "Name (@handle): “words.”" or the same without the words.
+const withWords = (lead: string, text: string, max: number) =>
+  text ? `${lead}: ${said(text, max)}` : `${lead}.`;
+
+// Only the stand-in phrases: names keep the case their owner gave them.
+const capitalize = (text: string) =>
+  /^(?:a |someone)/.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count === 1 ? "a" : count} ${count === 1 ? one : many}`;
@@ -87,29 +107,48 @@ const listed = (parts: string[]) =>
     ? parts.join("")
     : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 
-export interface MediaCount {
-  photos: number;
-  videos: number;
-  gifs: number;
+export interface MediaDetail {
+  kind: "photo" | "video" | "gif";
+  // The author's own description, when the platform gives one.
+  alt?: string;
+  seconds?: number;
 }
 
-export const mediaPhrase = ({ photos, videos, gifs }: MediaCount) => {
-  const parts = [
-    photos && plural(photos, "photo"),
-    videos && plural(videos, "video"),
-    gifs && plural(gifs, "GIF"),
-  ].filter((part): part is string => Boolean(part));
-  return parts.length ? `Shows ${listed(parts)}.` : "";
+const LABELS = { photo: "photo", video: "video", gif: "GIF" } as const;
+
+const lengthOf = (seconds: number) =>
+  seconds < 90
+    ? `${Math.max(1, Math.round(seconds))}-second`
+    : `${Math.round(seconds / 60)}-minute`;
+
+// "a photo", "2 photos and a GIF", "a 42-second video".
+export const mediaWords = (media: MediaDetail[]) => {
+  if (media.length === 1 && media[0].kind === "video" && media[0].seconds) {
+    return `a ${lengthOf(media[0].seconds)} video`;
+  }
+  return listed(
+    (["photo", "video", "gif"] as const).flatMap((kind) => {
+      const count = media.filter((item) => item.kind === kind).length;
+      return count ? [plural(count, LABELS[kind])] : [];
+    }),
+  );
 };
 
-const countXMedia = (media: XMedia[], hidden: string[]): MediaCount => {
-  const shown = media.filter((item) => !hidden.includes(item.url));
-  return {
-    photos: shown.filter((item) => item.type === "photo").length,
-    videos: shown.filter((item) => item.type === "video").length,
-    gifs: shown.filter((item) => item.type === "gif").length,
-  };
+// The author's alt text for each picture that has one.
+const mediaAlts = (media: MediaDetail[], max: number) => {
+  const described = media.filter((item) => item.alt);
+  return described.map((item, index) => {
+    const label = LABELS[item.kind].replace(/^p|^v/, (first) => first.toUpperCase());
+    const name = described.length > 1 ? `${label} ${index + 1}` : label;
+    const alt = clip(item.alt ?? "", max);
+    return `${name} description: ${alt}${/[.!?…]$/.test(alt) ? "" : "."}`;
+  });
 };
+
+const xMedia = (media: XMedia[], hidden: string[]): MediaDetail[] =>
+  media
+    .filter((item) => !hidden.includes(item.url))
+    .map((item) => ({ kind: item.type, alt: item.alt, seconds: item.duration }));
 
 // Lowercase words joined by hyphens: letters and digits of any script, Latin
 // accents dropped, nothing a file system or a share target would trip on.
@@ -166,16 +205,7 @@ const xWho = (post: XPost, options: AltOptions) =>
     ? "a redacted account"
     : `${post.author.name} (@${post.author.handle})`;
 
-const xShort = (post: XPost, options: AltOptions) =>
-  options.isCensorUsernames ? "a redacted account" : `@${post.author.handle}`;
-
 const SITE_NAMES = { x: "X", bsky: "Bluesky", mastodon: "Mastodon" };
-
-// The authors' own descriptions of the pictures still shown.
-const mediaDescriptions = (media: XMedia[], hidden: string[]) =>
-  media
-    .filter((item) => !hidden.includes(item.url) && item.alt?.trim())
-    .map((item) => quote(item.alt?.trim() ?? "", SIDE_TEXT_MAX));
 
 // Bluesky and Mastodon posts are drawn on the same card, so they read the same way.
 export const xAltText = (
@@ -185,73 +215,68 @@ export const xAltText = (
   site: "x" | "bsky" | "mastodon" = "x",
 ): AltResult => {
   const sentences: string[] = [];
-
-  const ancestors: XPost[] = [];
-  for (
-    let above = options.showParentPost ? post.parent : undefined;
-    above;
-    above = above.parent
-  ) {
-    ancestors.unshift(above);
-  }
-  const parent = ancestors.at(-1);
-
-  const text = xText(xBodyHtml(post, options, true), options);
-  sentences.push(
-    `Screenshot of a post on ${SITE_NAMES[site]} by ${xWho(post, options)}${text ? `: ${quote(text, MAIN_TEXT_MAX)}` : ""}.`,
-  );
-  const media = mediaPhrase(countXMedia(post.media, options.hiddenMedia));
-  if (media) {
-    sentences.push(media);
-    const descriptions = mediaDescriptions(post.media, options.hiddenMedia);
-    if (descriptions.length) {
-      sentences.push(`Described by the author: ${descriptions.join("; ")}.`);
-    }
-  } else if (!post.media.length && post.card) {
-    sentences.push(
-      `Link preview: ${quote(post.card.title, SIDE_TEXT_MAX)} from ${post.card.domain}.`,
-    );
-  }
+  const parent = options.showParentPost ? post.parent : undefined;
+  const on = `on ${SITE_NAMES[site]}`;
 
   if (parent) {
-    const parentText = xText(xBodyHtml(parent, options, false), options);
+    const parentMedia = mediaWords(xMedia(parent.media, options.hiddenMedia));
     sentences.push(
-      `Above it is the post it replies to, by ${xShort(parent, options)}${parentText ? `: ${quote(parentText, SIDE_TEXT_MAX)}` : ""}.`,
+      withWords(
+        capitalize(`${xWho(parent, options)} posted ${parentMedia ? `${parentMedia} ` : ""}${on}`),
+        xText(xBodyHtml(parent, options, false), options),
+        SIDE_TEXT_MAX,
+      ),
     );
+  }
+
+  const media = xMedia(post.media, options.hiddenMedia);
+  const shown = mediaWords(media);
+  const card = !post.media.length ? post.card : undefined;
+  const attached = shown || (card ? `a link to ${card.domain}` : "");
+  const who = xWho(post, options);
+  let lead: string;
+  if (parent) {
+    lead = `${who} replied${attached ? ` with ${attached}` : ""}`;
   } else if (post.replyingTo) {
-    sentences.push(
-      `It replies to ${options.isCensorUsernames ? "a redacted account" : `@${post.replyingTo}`}.`,
-    );
+    const to = options.isCensorUsernames ? "a redacted account" : `@${post.replyingTo}`;
+    lead = `${who} replied to ${to} ${on}${attached ? ` with ${attached}` : ""}`;
+  } else {
+    lead = `${who} posted ${attached ? `${attached} ` : ""}${on}`;
+  }
+  const text = xText(xBodyHtml(post, options, true), options);
+  sentences.push(withWords(capitalize(lead), text, MAIN_TEXT_MAX));
+  sentences.push(...mediaAlts(media, SIDE_TEXT_MAX));
+  if (card && !shown) {
+    sentences.push(`The link preview reads ${said(card.title, SIDE_TEXT_MAX)}`);
   }
 
   if (post.quoted) {
-    const quoted = xText(xBodyHtml(post.quoted, options, false), options);
-    const quotedMedia = mediaPhrase(
-      countXMedia(post.quoted.media, options.hiddenMedia),
-    );
+    const quotedMedia = xMedia(post.quoted.media, options.hiddenMedia);
+    const quotedShown = mediaWords(quotedMedia);
     sentences.push(
-      `Quoting ${xShort(post.quoted, options)}${quoted ? `: ${quote(quoted, SIDE_TEXT_MAX)}` : ""}.`,
+      withWords(
+        `It quotes ${xWho(post.quoted, options)}${quotedShown ? `, who posted ${quotedShown}` : ""}`,
+        xText(xBodyHtml(post.quoted, options, false), options),
+        SIDE_TEXT_MAX,
+      ),
     );
-    if (quotedMedia) {
-      sentences.push(
-        `The quoted post ${quotedMedia.charAt(0).toLowerCase()}${quotedMedia.slice(1)}`,
-      );
-    }
+    sentences.push(...mediaAlts(quotedMedia, SIDE_TEXT_MAX));
   }
 
   if (options.showCommunityNote && post.communityNote) {
-    const note = xText(post.communityNote, options);
     sentences.push(
-      `Community note${note ? `: ${quote(note, SIDE_TEXT_MAX)}` : " attached"}.`,
+      withWords("A Community Note adds", xText(post.communityNote, options), SIDE_TEXT_MAX),
     );
   }
 
-  if (replies.length) {
-    const lines = replies.map((reply) => {
-      const replyText = xText(xBodyHtml(reply, options, false), options);
-      return `${xShort(reply, options)}${replyText ? `: ${quote(replyText, SIDE_TEXT_MAX)}` : ""}`;
-    });
-    sentences.push(`Replies below: ${lines.join("; ")}.`);
+  for (const reply of replies) {
+    sentences.push(
+      withWords(
+        capitalize(`${xWho(reply, options)} replied`),
+        xText(xBodyHtml(reply, options, false), options),
+        SIDE_TEXT_MAX,
+      ),
+    );
   }
 
   const quotedText = post.quoted
@@ -278,19 +303,16 @@ export interface MediaItem {
   key: string;
   isVideo?: boolean;
   isGif?: boolean;
+  duration?: number;
 }
 
-export const countMedia = (
-  media: MediaItem[],
-  hidden: string[],
-): MediaCount => {
-  const shown = media.filter((item) => !hidden.includes(item.key));
-  return {
-    photos: shown.filter((item) => !item.isVideo && !item.isGif).length,
-    videos: shown.filter((item) => item.isVideo && !item.isGif).length,
-    gifs: shown.filter((item) => item.isGif).length,
-  };
-};
+const listedMedia = (media: MediaItem[], hidden: string[]): MediaDetail[] =>
+  media
+    .filter((item) => !hidden.includes(item.key))
+    .map((item) => ({
+      kind: item.isGif ? "gif" : item.isVideo ? "video" : "photo",
+      seconds: item.duration,
+    }));
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -308,17 +330,24 @@ export const redditAltText = (
   const isProfile = /^u\//i.test(community);
   const isPlaceRedacted =
     options.isCensorSubreddits || (isProfile && options.isCensorUsernames);
-  const place = isPlaceRedacted
-    ? isProfile
-      ? "a redacted profile"
-      : "a redacted community"
-    : community;
+  const place = isProfile
+    ? "their profile"
+    : isPlaceRedacted
+      ? "a redacted community"
+      : community;
   const who = options.isCensorUsernames
     ? "a redacted user"
     : `u/${submission.author}`;
+  const shown = mediaWords(listedMedia(media, options.hiddenMedia));
+  const isLink = submission.linkType === "external" && submission.domain;
+  const attached = shown || (isLink ? `a link to ${submission.domain}` : "");
   const title = redditText(escapeHtml(submission.title), options);
   sentences.push(
-    `Screenshot of a Reddit post in ${place} by ${who}, titled ${quote(title, SIDE_TEXT_MAX)}.`,
+    withWords(
+      capitalize(`${who} posted ${attached ? `${attached} ` : ""}to ${place} on Reddit`),
+      title,
+      SIDE_TEXT_MAX,
+    ),
   );
 
   const bodyHtml =
@@ -329,25 +358,20 @@ export const redditAltText = (
         "";
   const body = bodyHtml ? redditText(bodyHtml, options) : "";
   if (body) {
-    sentences.push(`The post reads: ${quote(body, MAIN_TEXT_MAX)}.`);
+    sentences.push(withWords("The post reads", body, MAIN_TEXT_MAX));
   }
 
-  const shown = mediaPhrase(countMedia(media, options.hiddenMedia));
-  if (shown) {
-    sentences.push(shown);
-  } else if (submission.linkType === "external" && submission.domain) {
-    sentences.push(`Links to ${submission.domain}.`);
-  }
-
-  if (comments.length) {
-    const lines = comments.map((comment) => {
-      const commenter = options.isCensorUsernames
-        ? "a redacted user"
-        : `u/${comment.author}`;
-      const text = redditText(comment.body_html, options);
-      return `${commenter}${text ? `: ${quote(text, SIDE_TEXT_MAX)}` : ""}`;
-    });
-    sentences.push(`Comments below: ${lines.join("; ")}.`);
+  for (const comment of comments) {
+    const commenter = options.isCensorUsernames
+      ? "a redacted user"
+      : `u/${comment.author}`;
+    sentences.push(
+      withWords(
+        capitalize(`${commenter} commented`),
+        redditText(comment.body_html, options),
+        SIDE_TEXT_MAX,
+      ),
+    );
   }
 
   const slugText = [isPlaceRedacted ? "" : submission.subreddit, title].join(
@@ -379,20 +403,19 @@ export const hnAltText = (
   options: AltOptions,
 ): AltResult => {
   const sentences: string[] = [];
-  const kind =
-    story.type === "job"
-      ? "job post"
-      : story.type === "poll"
-        ? "poll"
-        : "story";
+  const site = hnSiteOf(story.url);
   const who = !story.by
-    ? ""
+    ? "someone"
     : options.isCensorUsernames
-      ? " by a redacted user"
-      : ` by ${story.by}`;
-  sentences.push(
-    `Screenshot of a Hacker News ${kind}${who}, titled ${quote(story.title, SIDE_TEXT_MAX)}.`,
-  );
+      ? "a redacted user"
+      : story.by;
+  const lead =
+    story.type === "job"
+      ? "A job post on Hacker News"
+      : story.type === "poll"
+        ? `${capitalize(who)} posted a poll on Hacker News`
+        : `${capitalize(who)} posted ${site ? `a link to ${site} ` : ""}on Hacker News`;
+  sentences.push(withWords(lead, story.title, SIDE_TEXT_MAX));
 
   const bodyHtml =
     options.postBody === "off"
@@ -402,24 +425,21 @@ export const hnAltText = (
         "";
   const body = bodyHtml ? hnText(bodyHtml, options) : "";
   if (body) {
-    sentences.push(`The post reads: ${quote(body, MAIN_TEXT_MAX)}.`);
-  }
-  const site = hnSiteOf(story.url);
-  if (site) {
-    sentences.push(`Links to ${site}.`);
+    sentences.push(withWords("The post reads", body, MAIN_TEXT_MAX));
   }
 
-  if (comments.length) {
-    const lines = comments.map((comment) => {
-      const commenter = !comment.by
-        ? "a deleted comment"
-        : options.isCensorUsernames
-          ? "a redacted user"
-          : comment.by;
-      const text = hnText(comment.html, options);
-      return `${commenter}${text ? `: ${quote(text, SIDE_TEXT_MAX)}` : ""}`;
-    });
-    sentences.push(`Comments below: ${lines.join("; ")}.`);
+  for (const comment of comments) {
+    const text = hnText(comment.html, options);
+    // A deleted comment kept for its replies has nothing to read.
+    if (!text) {
+      continue;
+    }
+    const commenter = !comment.by
+      ? "a deleted account"
+      : options.isCensorUsernames
+        ? "a redacted user"
+        : comment.by;
+    sentences.push(withWords(capitalize(`${commenter} commented`), text, SIDE_TEXT_MAX));
   }
 
   return { text: fit(sentences), slug: slugify(story.title) };
@@ -428,10 +448,7 @@ export const hnAltText = (
 // Whole sentences while they fit; the last one is clipped if it would not.
 const fit = (sentences: string[]) => {
   let text = "";
-  // A quote that ends its own sentence needs no second full stop.
-  for (const sentence of sentences.map((line) =>
-    line.replace(/([.!?…]”)\.$/, "$1"),
-  )) {
+  for (const sentence of sentences) {
     const next = text ? `${text} ${sentence}` : sentence;
     if (next.length > ALT_TEXT_MAX) {
       const room = ALT_TEXT_MAX - text.length - 1;

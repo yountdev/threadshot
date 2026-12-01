@@ -52,6 +52,8 @@ interface RawUser {
 interface RawMedia {
   type: "photo" | "video" | "animated_gif";
   media_url_https: string;
+  // The author's own description of the picture, when they wrote one.
+  ext_alt_text?: unknown;
   original_info?: { width: number; height: number };
   video_info?: {
     duration_millis?: number;
@@ -276,6 +278,10 @@ const videoOf = (item: RawMedia) => {
   return (mp4s.findLast((variant) => (variant.bitrate ?? 0) <= limit) ?? mp4s[0])?.url;
 };
 
+// Plain text, kept short; it only ever goes into alt text.
+const altOf = (value: unknown) =>
+  typeof value === "string" && value.trim() ? value.trim().slice(0, 1000) : undefined;
+
 const mediaOf = (media: RawMedia[] = []): XMedia[] =>
   media.map((item) => ({
     type:
@@ -285,6 +291,7 @@ const mediaOf = (media: RawMedia[] = []): XMedia[] =>
     height: item.original_info?.height ?? 9,
     video: item.type === "photo" ? undefined : videoOf(item),
     duration: item.video_info?.duration_millis ? item.video_info.duration_millis / 1000 : undefined,
+    alt: altOf(item.ext_alt_text),
   }));
 
 const CARD_IMAGES = [
@@ -508,6 +515,7 @@ interface FxMedia {
   thumbnail_url?: string;
   width?: number;
   height?: number;
+  altText?: unknown;
 }
 
 interface FxStatus {
@@ -568,6 +576,7 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
         {
           type: isPhoto ? "photo" : item.type === "gif" ? "animated_gif" : "video",
           media_url_https: url,
+          ext_alt_text: item.altText,
           original_info: item.width && item.height ? { width: item.width, height: item.height } : undefined,
         },
       ];
