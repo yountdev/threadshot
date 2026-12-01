@@ -48,15 +48,21 @@ export const isAllowedRequest = (context: APIContext) =>
 export const authLimited = async (context: APIContext) =>
   (await limitVisitor("AUTH_LIMIT", context)) > 0;
 
-export const startSession = async (db: D1Database, context: APIContext, userId: string) => {
+export const sessionStatements = async (db: D1Database, userId: string) => {
   const token = randomToken();
   const now = nowMs();
-  await db.batch([
-    db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(userId, now),
-    db
-      .prepare("INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * DAY_MS),
-  ]);
+  return {
+    token,
+    statements: [
+      db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(userId, now),
+      db
+        .prepare("INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+        .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * DAY_MS),
+    ],
+  };
+};
+
+export const setSessionCookie = (context: APIContext, token: string) => {
   context.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: context.url.protocol === "https:",
@@ -64,6 +70,12 @@ export const startSession = async (db: D1Database, context: APIContext, userId: 
     path: "/",
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });
+};
+
+export const startSession = async (db: D1Database, context: APIContext, userId: string) => {
+  const { token, statements } = await sessionStatements(db, userId);
+  await db.batch(statements);
+  setSessionCookie(context, token);
 };
 
 export const endSession = async (db: D1Database, context: APIContext) => {
@@ -121,15 +133,23 @@ export const takeChallenge = async (db: D1Database, id: unknown) => {
 };
 
 // Replaces every recovery code the user has; returns the new ones, shown once.
-export const replaceRecoveryCodes = async (db: D1Database, userId: string) => {
+export const recoveryCodeStatements = async (db: D1Database, userId: string) => {
   const codes = generateRecoveryCodes();
   const hashes = await Promise.all(codes.map(sha256Hex));
-  await db.batch([
-    db.prepare("DELETE FROM recovery_codes WHERE user_id = ?").bind(userId),
-    ...hashes.map((hash) =>
-      db.prepare("INSERT INTO recovery_codes (code_hash, user_id) VALUES (?, ?)").bind(hash, userId)
-    ),
-  ]);
+  return {
+    codes,
+    statements: [
+      db.prepare("DELETE FROM recovery_codes WHERE user_id = ?").bind(userId),
+      ...hashes.map((hash) =>
+        db.prepare("INSERT INTO recovery_codes (code_hash, user_id) VALUES (?, ?)").bind(hash, userId)
+      ),
+    ],
+  };
+};
+
+export const replaceRecoveryCodes = async (db: D1Database, userId: string) => {
+  const { codes, statements } = await recoveryCodeStatements(db, userId);
+  await db.batch(statements);
   return codes;
 };
 

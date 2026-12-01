@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 
 import { database, endSession, fail, isAllowedRequest, json } from "../../../server/accounts";
+import { SESSION_COOKIE } from "../../../server/authCore";
 
 export const POST: APIRoute = async (context) => {
   if (!isAllowedRequest(context)) {
@@ -14,6 +15,6 @@ export const POST: APIRoute = async (context) => {
   } catch {
     // The cookie is still cleared below.
   }
-  context.cookies.delete("ts_session", { path: "/" });
+  context.cookies.delete(SESSION_COOKIE, { path: "/" });
   return json({ signedOut: true });
 };

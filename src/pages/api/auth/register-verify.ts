@@ -11,9 +11,10 @@ import {
   json,
   nowMs,
   readJson,
-  replaceRecoveryCodes,
+  recoveryCodeStatements,
   sanitizedSettingsJson,
-  startSession,
+  sessionStatements,
+  setSessionCookie,
   takeChallenge,
   unavailable,
 } from "../../../server/accounts";
@@ -100,10 +101,12 @@ export const POST: APIRoute = async (context) => {
           .bind(userId, settings, now)
       );
     }
-    await db.batch(statements);
-    const recoveryCodes = await replaceRecoveryCodes(db, userId);
-    await startSession(db, context, userId);
-    return json({ created: true, recoveryCodes });
+    const recovery = await recoveryCodeStatements(db, userId);
+    const session = await sessionStatements(db, userId);
+    // One batch, so a failure never leaves an account without codes or a session.
+    await db.batch([...statements, ...recovery.statements, ...session.statements]);
+    setSessionCookie(context, session.token);
+    return json({ created: true, recoveryCodes: recovery.codes });
   } catch {
     return unavailable();
   }

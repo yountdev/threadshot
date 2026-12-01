@@ -130,7 +130,7 @@ export const DELETE: APIRoute = async (context) => {
   try {
     // Rows first, so a thumbnail upload in flight sees its row gone.
     await auth.db.prepare("DELETE FROM exports WHERE user_id = ?").bind(auth.userId).run();
-    await deleteAllThumbnails(auth.userId);
+    context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
     return json({ cleared: true });
   } catch {
     return unavailable();

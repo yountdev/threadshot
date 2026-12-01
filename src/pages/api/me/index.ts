@@ -110,7 +110,7 @@ export const PATCH: APIRoute = async (context) => {
             .prepare("UPDATE exports SET has_thumbnail = 0 WHERE user_id = ? AND has_thumbnail = 1")
             .bind(auth.userId),
         ]);
-        await deleteAllThumbnails(auth.userId);
+        context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
       }
       return json({ thumbnailsEnabled: body.thumbnailsEnabled });
     } catch {
