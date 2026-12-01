@@ -165,13 +165,9 @@
     @apply bg-canvas;
   }
 
-  /* A saved style in the editor; the one in use is filled. */
+  /* A saved style in the editor's delete list. */
   .style-chip {
     @apply inline-flex h-9 max-w-56 cursor-pointer items-center truncate rounded-ui border border-ink px-3 text-sm font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line pointer-coarse:h-11;
-  }
-
-  .style-chip[aria-pressed="true"] {
-    @apply bg-ink text-white hover:bg-ink;
   }
 
   /* The Reddit / X choice at the top of the home page. */

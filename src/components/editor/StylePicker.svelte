@@ -50,6 +50,7 @@
           class="group flex min-w-0 cursor-pointer flex-col items-stretch gap-1 text-left"
           aria-checked={isChecked}
           onclick={() => editor.applyStyle(style)}
+          title={style.name}
           role="radio"
           tabindex={radioTabIndex(index, checkedIndex)}
           type="button"

@@ -11,7 +11,7 @@
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
-  import { stylePath } from "../../lib/styleCode";
+  import { savedStylePreset } from "../../lib/stylePresets";
   import { radioGroupKeys, radioTabIndex } from "../../lib/radioKeys";
   import { videoDuration } from "../../lib/videoDuration";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
@@ -32,8 +32,8 @@
   import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
   import ExportPreview from "./ExportPreview.svelte";
-  import SavedStyles from "./SavedStyles.svelte";
   import SettingsSection from "./SettingsSection.svelte";
+  import StyleActions from "./StyleActions.svelte";
   import StylePicker from "./StylePicker.svelte";
 
   let {
@@ -201,6 +201,10 @@
 
   const isTouch = isTouchDevice();
 
+  const savedStyles = $derived(
+    (account.styles ?? []).map((style) => savedStylePreset(style.id, style.name, style.settings))
+  );
+
   // Where the defaults went is shown on the button for a moment after saving.
   let saveResult = $state<"account" | "browser" | "account-failed" | "failed" | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -208,21 +212,6 @@
     saveResult = await editor.saveDefaults();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => (saveResult = null), 2500);
-  };
-
-  // The link carries these settings in its path, so nothing is stored.
-  let copyResult = $state<"copied" | "failed" | null>(null);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
-  const copyStyleLink = async () => {
-    const url = new URL(stylePath(editor.defaultsSnapshot()), location.origin).href;
-    try {
-      await navigator.clipboard.writeText(url);
-      copyResult = "copied";
-    } catch {
-      copyResult = "failed";
-    }
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copyResult = null), 2500);
   };
 
   const themes = [
@@ -433,9 +422,12 @@
 {/if}
 
 <div class="mt-6 lg:mt-4">
-  <StylePicker />
+  <StylePicker {savedStyles}>
+    {#snippet actions()}
+      <StyleActions />
+    {/snippet}
+  </StylePicker>
 </div>
-<SavedStyles class="box mt-4 px-4" />
 
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">
@@ -789,7 +781,7 @@
     </SettingsSection>
   </div>
 
-  <div class="flex flex-col gap-2 border-t border-line p-4 py-3">
+  <div class="border-t border-line p-4 py-3">
     <button
       class="btn btn-secondary btn-sm h-auto min-h-9 w-full py-1.5 text-center pointer-coarse:h-auto pointer-coarse:min-h-11"
       onclick={saveDefaults}
@@ -806,21 +798,6 @@
           Could not save: local storage is blocked
         {:else}
           Save as default
-        {/if}
-      </span>
-    </button>
-    <button
-      class="btn btn-secondary btn-sm h-auto min-h-9 w-full py-1.5 text-center pointer-coarse:h-auto pointer-coarse:min-h-11"
-      onclick={copyStyleLink}
-      type="button"
-    >
-      <span aria-live="polite">
-        {#if copyResult === "copied"}
-          Style link copied
-        {:else if copyResult === "failed"}
-          Could not copy the link
-        {:else}
-          Copy style link
         {/if}
       </span>
     </button>

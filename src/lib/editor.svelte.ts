@@ -17,6 +17,7 @@ import {
 } from "../functions/util/format";
 import type { CommentSort } from "../types/reddit";
 import { exportScale, type FrameBackground } from "./frame";
+import { STYLE_DEFAULTS } from "./styleCode";
 import { pickStyleSettings, styleChanges, type StylePreset } from "./stylePresets";
 import {
   DEFAULTS_KEY,
@@ -72,60 +73,64 @@ export const canShareFile = (file: File) =>
 const isCancelled = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 
+// Start values come from the style defaults, which style links and the
+// built-in styles also use.
+const initial = <T>(key: SavedOption) => STYLE_DEFAULTS[key] as T;
+
 // Shared editor state. The editor is a single client-only island, so one
 // module-level instance is enough.
 class EditorState {
-  theme = $state<ScreenshotTheme>("light");
-  hideWatermark = $state(false);
-  imageColumns = $state(3);
+  theme = $state<ScreenshotTheme>(initial("theme"));
+  hideWatermark = $state<boolean>(initial("hideWatermark"));
+  imageColumns = $state<number>(initial("imageColumns"));
   // Pictures are keyed by their original URL, which is unique within a post.
   hiddenMedia = $state<string[]>([]);
   mediaCrops = $state<Record<string, MediaCrop>>({});
   mediaFrames = $state<Record<string, MediaFrame>>({});
   cropping = $state<CropTarget | null>(null);
-  postBody = $state<PostBodyMode>("full");
+  postBody = $state<PostBodyMode>(initial("postBody"));
   // The snippet shown in the image, and the text highlighted to become it.
   bodySnippet = $state<string | null>(null);
   bodySelection = $state<string | null>(null);
-  isCensorUsernames = $state(false);
-  isCensorSubreddits = $state(false);
-  redactStyle = $state<RedactStyle>("box");
-  hidePostTags = $state(false);
-  hideUserFlair = $state(false);
-  showSubredditIcon = $state(false);
-  showProfileIcons = $state(false);
+  isCensorUsernames = $state<boolean>(initial("isCensorUsernames"));
+  isCensorSubreddits = $state<boolean>(initial("isCensorSubreddits"));
+  redactStyle = $state<RedactStyle>(initial("redactStyle"));
+  hidePostTags = $state<boolean>(initial("hidePostTags"));
+  hideUserFlair = $state<boolean>(initial("hideUserFlair"));
+  showSubredditIcon = $state<boolean>(initial("showSubredditIcon"));
+  showProfileIcons = $state<boolean>(initial("showProfileIcons"));
   // X posts look bare without pictures, so they start on there.
-  showXProfileIcons = $state(true);
+  showXProfileIcons = $state<boolean>(initial("showXProfileIcons"));
   // What a reply's parent and a quoted post show beside their picture.
-  xInlineNames = $state<"both" | "name" | "handle">("both");
-  showParentPost = $state(true);
-  showFullText = $state(true);
-  showCommunityNote = $state(true);
+  xInlineNames = $state<"both" | "name" | "handle">(initial("xInlineNames"));
+  showParentPost = $state<boolean>(initial("showParentPost"));
+  showFullText = $state<boolean>(initial("showFullText"));
+  showCommunityNote = $state<boolean>(initial("showCommunityNote"));
   // X posts had no replies at first, so they stay off until asked for.
-  showXReplies = $state(false);
-  xReplyCount = $state(2);
-  xReplySort = $state<"top" | "likes" | "new">("top");
-  showLogo = $state(false);
-  hideBots = $state(true);
-  showComments = $state(true);
-  topLevelComments = $state(2);
-  commentReplies = $state(1);
-  replyDepth = $state(3);
-  commentSort = $state<CommentSort>("best");
-  showDate = $state(true);
-  dateFormat = $state<DateFormat>("short");
-  timeDisplay = $state<TimeDisplay>("today");
-  timeFormat = $state<TimeFormat>("12h");
+  showXReplies = $state<boolean>(initial("showXReplies"));
+  xReplyCount = $state<number>(initial("xReplyCount"));
+  xReplySort = $state<"top" | "likes" | "new">(initial("xReplySort"));
+  showLogo = $state<boolean>(initial("showLogo"));
+  hideBots = $state<boolean>(initial("hideBots"));
+  showComments = $state<boolean>(initial("showComments"));
+  topLevelComments = $state<number>(initial("topLevelComments"));
+  commentReplies = $state<number>(initial("commentReplies"));
+  replyDepth = $state<number>(initial("replyDepth"));
+  commentSort = $state<CommentSort>(initial("commentSort"));
+  showDate = $state<boolean>(initial("showDate"));
+  dateFormat = $state<DateFormat>(initial("dateFormat"));
+  timeDisplay = $state<TimeDisplay>(initial("timeDisplay"));
+  timeFormat = $state<TimeFormat>(initial("timeFormat"));
   // A background around the card, sized for a network or an aspect ratio.
-  frameEnabled = $state(false);
-  framePreset = $state("instagram");
-  frameBackground = $state<FrameBackground>("color");
-  frameColor = $state("linear-gradient(135deg, #ff9a5a, #ff4f81)");
-  framePadding = $state(32);
-  frameRadius = $state(16);
-  frameShadow = $state(true);
-  frameBlur = $state(24);
-  frameDim = $state(20);
+  frameEnabled = $state<boolean>(initial("frameEnabled"));
+  framePreset = $state<string>(initial("framePreset"));
+  frameBackground = $state<FrameBackground>(initial("frameBackground"));
+  frameColor = $state<string>(initial("frameColor"));
+  framePadding = $state<number>(initial("framePadding"));
+  frameRadius = $state<number>(initial("frameRadius"));
+  frameShadow = $state<boolean>(initial("frameShadow"));
+  frameBlur = $state<number>(initial("frameBlur"));
+  frameDim = $state<number>(initial("frameDim"));
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
@@ -171,14 +176,6 @@ class EditorState {
       }
     }
   }
-
-  // A saved style sets only the options it holds; the rest stay as they are.
-  applySavedStyle = (settings: Record<string, unknown>) => this.applyDefaults(settings);
-
-  matchesSavedStyle = (settings: Record<string, unknown>) => {
-    const options = this as unknown as Record<SavedOption, unknown>;
-    return SAVED_OPTIONS.every((key) => !(key in settings) || settings[key] === options[key]);
-  };
 
   defaultsSnapshot = () =>
     Object.fromEntries(SAVED_OPTIONS.map((key) => [key, this[key]]));

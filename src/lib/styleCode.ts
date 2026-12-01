@@ -19,7 +19,8 @@ const choice = (value: string, choices: readonly string[]): Rule => ({
   choices,
 });
 
-// Defaults match EditorState in editor.svelte.ts; ranges match the controls.
+// The editor starts from these values (editor.svelte.ts reads STYLE_DEFAULTS),
+// and so does the Classic style. Ranges match the controls.
 export const STYLE_RULES: Record<SavedOption, Rule> = {
   theme: choice("light", ["light", "dark"]),
   hideWatermark: flag(false),

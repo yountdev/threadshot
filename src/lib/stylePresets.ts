@@ -1,4 +1,5 @@
 import type { SavedOption } from "./savedOptions";
+import { normalizeStyle, STYLE_DEFAULTS } from "./styleCode.ts";
 
 // The settings a style sets. Content choices (comment counts, sort, post body)
 // and privacy (redaction) are left alone, so a switch never un-redacts a post.
@@ -33,24 +34,13 @@ export interface StylePreset {
   swatch: { background: string; card: "light" | "dark"; isFramed: boolean; isBare: boolean };
 }
 
-const BASE: StyleSettings = {
-  theme: "light",
-  showLogo: false,
-  showSubredditIcon: false,
-  showProfileIcons: false,
-  showXProfileIcons: true,
-  showDate: true,
-  timeDisplay: "today",
-  frameEnabled: false,
-  framePreset: "instagram",
-  frameBackground: "color",
-  frameColor: "linear-gradient(135deg, #ff9a5a, #ff4f81)",
-  framePadding: 32,
-  frameRadius: 16,
-  frameShadow: true,
-  frameBlur: 24,
-  frameDim: 20,
-};
+export const pickStyleSettings = (source: Record<string, unknown>) =>
+  Object.fromEntries(
+    STYLE_KEYS.filter((key) => key in source).map((key) => [key, source[key]])
+  ) as Partial<StyleSettings>;
+
+// The editor's own defaults, so Classic is what a fresh editor shows.
+const BASE = pickStyleSettings(STYLE_DEFAULTS) as StyleSettings;
 
 const preset = (
   id: string,
@@ -74,6 +64,14 @@ const preset = (
     },
   };
 };
+
+// An account's saved style. Its settings come from the server, so they are
+// checked the same way a style link is before they reach a tile or the editor.
+export const savedStylePreset = (
+  id: string,
+  name: string,
+  settings: Record<string, unknown>
+): StylePreset => preset(`saved:${id}`, name, pickStyleSettings(normalizeStyle(settings)));
 
 export const BUILT_IN_STYLES: readonly StylePreset[] = [
   preset("classic", "Classic", {}),
@@ -148,8 +146,3 @@ export const styleChanges = (style: StylePreset): Partial<StyleSettings> => {
     )
   ) as Partial<StyleSettings>;
 };
-
-export const pickStyleSettings = (source: Record<string, unknown>) =>
-  Object.fromEntries(
-    STYLE_KEYS.filter((key) => key in source).map((key) => [key, source[key]])
-  ) as Partial<StyleSettings>;

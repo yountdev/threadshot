@@ -3,11 +3,13 @@ import { test } from "node:test";
 
 import { FRAME_PRESETS, FRAME_SWATCHES } from "../src/lib/frame.ts";
 import { SAVED_OPTIONS } from "../src/lib/savedOptions.ts";
+import { decodeStyle, encodeStyle, STYLE_DEFAULTS } from "../src/lib/styleCode.ts";
 import {
   BUILT_IN_STYLES,
   STYLE_KEYS,
   findStyle,
   pickStyleSettings,
+  savedStylePreset,
   styleChanges,
 } from "../src/lib/stylePresets.ts";
 
@@ -49,4 +51,29 @@ test("an edited style is custom", () => {
 
 test("only style keys are picked", () => {
   assert.deepEqual(pickStyleSettings({ theme: "dark", topLevelComments: 4 }), { theme: "dark" });
+});
+
+test("Classic is the editor's defaults", () => {
+  assert.deepEqual(byId("classic").settings, pickStyleSettings(STYLE_DEFAULTS));
+});
+
+test("every built-in style survives a style link", () => {
+  for (const style of BUILT_IN_STYLES) {
+    const decoded = decodeStyle(encodeStyle({ ...STYLE_DEFAULTS, ...style.settings }))!;
+    assert.deepEqual(pickStyleSettings(decoded), style.settings, style.id);
+  }
+});
+
+test("a saved style keeps only valid style settings", () => {
+  const saved = savedStylePreset("abc", "Mine", {
+    theme: "dark",
+    frameColor: "url(javascript:alert(1))",
+    topLevelComments: 9,
+    isCensorUsernames: true,
+  });
+  assert.equal(saved.id, "saved:abc");
+  assert.equal(saved.settings.theme, "dark");
+  assert.equal(saved.settings.frameColor, STYLE_DEFAULTS.frameColor);
+  assert.deepEqual(Object.keys(saved.settings).sort(), [...STYLE_KEYS].sort());
+  assert.equal(findStyle(saved.settings, [saved, ...BUILT_IN_STYLES])?.id, "saved:abc");
 });
