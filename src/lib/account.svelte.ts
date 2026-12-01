@@ -273,7 +273,8 @@ class AccountStore {
   };
 
   // Fire and forget: a failure never gets in the way of the download. The
-  // thumbnail is only made when the server says it will keep it.
+  // thumbnail is captured early to match the exported card, and uploaded only
+  // if the server says it will keep it.
   recordExport = (record: ExportRecord, makeThumbnail?: () => Promise<Blob | null>) => {
     if (!this.user?.historyEnabled) {
       return;

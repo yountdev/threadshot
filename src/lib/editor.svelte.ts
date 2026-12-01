@@ -309,7 +309,8 @@ class EditorState {
     if (isDelivered && this.post) {
       // A still of the card is taken now, before the preview can change while
       // the export is being recorded.
-      const wantsThumbnail = account.user?.historyEnabled && account.user.thumbnailsEnabled;
+      const user = account.user;
+      const wantsThumbnail = user?.historyEnabled && user.thumbnailsEnabled && user.thumbnailsAvailable;
       const thumbnail = wantsThumbnail ? this.makeThumbnail(blob, extension) : null;
       thumbnail?.catch(() => {});
       account.recordExport(

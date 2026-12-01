@@ -62,6 +62,14 @@
   let codes = $state<string[]>([]);
   let turnstileToken = $state<string | null>(null);
   let turnstileWidget: string | null = null;
+  let turnstileFailed = $state(false);
+  let turnstileAttempt = $state(0);
+
+  const retryTurnstile = () => {
+    turnstileFailed = false;
+    turnstileToken = null;
+    turnstileAttempt += 1;
+  };
 
   const show = (next: View) => {
     view = next;
@@ -152,10 +160,19 @@
             theme: "light",
             callback: (token: string) => (turnstileToken = token),
             "expired-callback": () => (turnstileToken = null),
+            "error-callback": () => {
+              turnstileToken = null;
+              turnstileFailed = true;
+              return true;
+            },
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!isGone) {
+          turnstileFailed = true;
+        }
+      });
     return () => {
       isGone = true;
       if (turnstileWidget !== null) {
@@ -217,7 +234,18 @@
         />
       </div>
       {#if account.turnstileSiteKey}
-        <div {@attach turnstile}></div>
+        {#key turnstileAttempt}
+          <div {@attach turnstile}></div>
+        {/key}
+        {#if turnstileFailed}
+          <div class="-my-2 flex flex-col items-start gap-1" role="alert">
+            <p class="text-ink-2">
+              The security check couldn't load. Check that nothing is blocking
+              challenges.cloudflare.com, then try again.
+            </p>
+            <button class="btn-text" onclick={retryTurnstile} type="button">Try again</button>
+          </div>
+        {/if}
       {/if}
       <button
         class="btn btn-primary"
