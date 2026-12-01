@@ -168,8 +168,8 @@
   };
   const progressText = $derived(
     editor.animatedProgress === null
-      ? "Rendering"
-      : `Rendering ${Math.round(editor.animatedProgress * 100)}%`
+      ? "Rendering…"
+      : `Rendering ${Math.round(editor.animatedProgress * 100)}%…`
   );
 
   const resetCrops = () => {
@@ -294,7 +294,7 @@
 >
   {#if editor.isDownloading && editor.animatedProgress === null}
     <Spinner />
-    Rendering
+    Rendering…
   {:else if isTouch}
     <Export size={20} weight="bold" />
     Share image
@@ -353,14 +353,14 @@
       <div class="grid grid-cols-4 gap-2 pt-2">
         {#each moving as item, index (item.key)}
           <button
-            class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas hover:border-accent"
+            class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
             aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
             onclick={() => pickAnimated(item)}
             type="button"
           >
             <img class="size-full object-cover" alt="" src={item.src} />
             <span
-              class="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] font-semibold text-white"
+              class="absolute bottom-1 left-1 rounded-ui bg-black/60 px-1 text-xs font-semibold text-white"
             >
               {item.isGif ? "GIF" : "Video"}
             </span>
@@ -446,7 +446,7 @@
         {@render heading(media.length > 1 ? "Pictures" : "Picture")}
         {#if media.length > 1}
           <p class="text-sm text-ink-2" aria-live="polite">
-            {shownCount} of {media.length} shown. Tap one to leave it out.
+            {shownCount} of {media.length} shown. {isTouch ? "Tap" : "Click"} one to leave it out.
           </p>
           <div class="grid grid-cols-4 gap-2 py-2">
             {#each media as item, index (item.key)}
@@ -454,7 +454,7 @@
               <button
                 class={[
                   "relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
-                  isShown ? "border-accent" : "border-line",
+                  isShown ? "border-accent hover:border-accent-hover" : "border-line hover:border-ink-2",
                 ]}
                 aria-label="Picture {index + 1}"
                 aria-pressed={isShown}
@@ -488,12 +488,12 @@
         <div class="option-row">
           <span class="text-sm text-ink-2">
             {hasVideo
-              ? "Tap a picture in the preview to crop it, or a video to pick its frame."
-              : "Tap a picture in the preview to crop it."}
+              ? `${isTouch ? "Tap" : "Click"} a picture in the preview to crop it, or a video to pick its frame.`
+              : `${isTouch ? "Tap" : "Click"} a picture in the preview to crop it.`}
           </span>
           {#if hasCrops || hasFrames}
             <button
-              class="link shrink-0 cursor-pointer text-sm"
+              class="link shrink-0 text-sm"
               onclick={resetCrops}
               type="button"
             >
@@ -652,7 +652,7 @@
           </span>
         </label>
         {#if framePixels}
-          <p class="pb-1 text-right text-xs text-ink-2 tabular-nums">
+          <p class="pb-1 text-right text-sm text-ink-2 tabular-nums">
             {framePixels[0]} × {framePixels[1]} px
           </p>
         {/if}
@@ -678,7 +678,7 @@
               <button
                 class={[
                   "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
-                  editor.frameColor === swatch ? "border-accent" : "border-line",
+                  editor.frameColor === swatch ? "border-accent" : "border-line hover:border-ink-2",
                 ]}
                 style:background={swatch}
                 aria-checked={editor.frameColor === swatch}
@@ -690,9 +690,9 @@
             {/each}
             <label
               class={[
-                "relative flex size-7 cursor-pointer pointer-coarse:size-9 items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150",
+                "relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 pointer-coarse:size-9 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
                 FRAME_SWATCHES.includes(editor.frameColor as never)
-                  ? "border-line"
+                  ? "border-line hover:border-ink-2"
                   : "border-accent",
               ]}
               style:background="conic-gradient(#ff4f4f, #f4c542, #2f9e6e, #1d9bf0, #7c4dff, #ff4f81, #ff4f4f)"
@@ -741,7 +741,7 @@
 
   <div class="border-t border-line py-3">
     <button
-      class="btn btn-secondary btn-sm w-full"
+      class="btn btn-secondary btn-sm h-auto min-h-9 w-full py-1.5 text-center pointer-coarse:h-auto pointer-coarse:min-h-11"
       onclick={saveDefaults}
       type="button"
     >

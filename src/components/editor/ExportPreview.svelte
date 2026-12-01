@@ -9,7 +9,7 @@
 {#if editor.exported}
   <dialog
     {@attach (dialog) => dialog.showModal()}
-    class="m-0 h-dvh max-h-none w-dvw max-w-none bg-white p-4"
+    class="m-0 h-dvh max-h-none w-dvw max-w-none overscroll-contain bg-white p-4"
     aria-label={isVideo ? "Your video" : "Your image"}
     onclose={editor.closeExported}
   >

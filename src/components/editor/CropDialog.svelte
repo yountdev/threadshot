@@ -217,7 +217,7 @@
 
 <dialog
   {@attach (dialog) => dialog.showModal()}
-  class="m-auto w-[min(100%-2rem,560px)] max-w-none bg-white p-4 backdrop:bg-ink/60"
+  class="m-auto w-[min(100%-2rem,560px)] max-w-none overscroll-contain bg-white p-4 backdrop:bg-black/60"
   aria-label={video ? "Crop and pick a frame" : "Crop picture"}
   onclose={close}
 >
@@ -329,7 +329,7 @@
       <div class="flex flex-col gap-1">
         <div class="flex items-center gap-1">
           <button
-            class="btn-icon disabled:cursor-not-allowed disabled:opacity-50"
+            class="btn-icon"
             aria-label="Previous frame"
             disabled={videoStatus !== "ready"}
             onclick={() => showFrame(time - FRAME_STEP)}
@@ -349,7 +349,7 @@
             value={time}
           />
           <button
-            class="btn-icon disabled:cursor-not-allowed disabled:opacity-50"
+            class="btn-icon"
             aria-label="Next frame"
             disabled={videoStatus !== "ready"}
             onclick={() => showFrame(time + FRAME_STEP)}

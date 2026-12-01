@@ -159,7 +159,7 @@
     if (!isFromBookmark) {
       return;
     }
-    const onMessage =(event: MessageEvent) => {
+    const onMessage = (event: MessageEvent) => {
       if (
         !REDDIT_ORIGINS.has(event.origin) ||
         event.data?.type !== BOOKMARK_MESSAGE ||
@@ -329,9 +329,9 @@
 {/snippet}
 
 {#if !isSample && !isFromBookmark && !hasTarget && !isX}
-  <div class="mx-auto w-full max-w-[1280px] px-4 py-16 lg:px-8">
+  <div class="mx-auto w-full max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
     <div class="max-w-xl">
-      <h1 class="heading text-3xl">
+      <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">
         No thread selected
       </h1>
       <p class="mt-3 text-ink-2">
@@ -345,9 +345,9 @@
     </div>
   </div>
 {:else if needsCredentials}
-  <div class="mx-auto w-full max-w-[1280px] px-4 py-12 lg:px-8">
+  <div class="mx-auto w-full max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
     <div class="max-w-xl">
-      <h1 class="heading text-3xl">
+      <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">
         Add a key to load this post
       </h1>
       <p class="mt-3 text-ink-2">
@@ -397,13 +397,13 @@
           </div>
         </div>
       {:else if isLoading}
-        <div class="flex min-h-52 items-center justify-center gap-3 text-ink-2">
+        <div class="flex min-h-52 items-center justify-center gap-3 text-center text-ink-2" role="status">
           <Spinner />
           {isFromBookmark
             ? "Waiting for the thread from Reddit. If nothing arrives, send it again."
             : isX
-              ? "Loading post"
-              : "Loading thread"}
+              ? "Loading post…"
+              : "Loading thread…"}
         </div>
       {/if}
 
