@@ -6,6 +6,7 @@
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
   import Gif from "phosphor-svelte/lib/Gif";
   import VideoCamera from "phosphor-svelte/lib/VideoCamera";
+  import { untrack } from "svelte";
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
   import { account } from "../../lib/account.svelte";
@@ -109,9 +110,12 @@
   // Checked again whenever someone signs in or out.
   $effect(() => {
     if (hasMoving) {
-      return account.onChange(() => {
-        editor.checkAnimated();
-      });
+      // untrack: onChange reads account state synchronously.
+      return untrack(() =>
+        account.onChange(() => {
+          editor.checkAnimated();
+        })
+      );
     }
   });
 
@@ -180,7 +184,7 @@
   const isTouch = isTouchDevice();
 
   // Where the defaults went is shown on the button for a moment after saving.
-  let saveResult = $state<"account" | "browser" | "failed" | null>(null);
+  let saveResult = $state<"account" | "browser" | "account-failed" | "failed" | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   const saveDefaults = async () => {
     saveResult = await editor.saveDefaults();
@@ -746,6 +750,8 @@
           Saved to your account
         {:else if saveResult === "browser"}
           Saved to this browser's local storage
+        {:else if saveResult === "account-failed"}
+          Saved to this browser only. Your account couldn't be updated, so try again later.
         {:else if saveResult === "failed"}
           Could not save: local storage is blocked
         {:else}

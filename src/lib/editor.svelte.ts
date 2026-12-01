@@ -144,9 +144,12 @@ class EditorState {
     }
     // Otherwise an account's defaults win over this browser's once they arrive,
     // on the first load only, so signing in later keeps what was just set.
+    // Skipped if an option was changed before the account loaded.
+    const initial = JSON.stringify(this.defaultsSnapshot());
     let isFirstLoad = true;
     account.onChange((user) => {
-      if (isFirstLoad && user?.settings && !reopened) {
+      const isUntouched = JSON.stringify(this.defaultsSnapshot()) === initial;
+      if (isFirstLoad && user?.settings && !reopened && isUntouched) {
         this.applyDefaults(user.settings);
       }
       isFirstLoad = false;
@@ -170,7 +173,7 @@ class EditorState {
     Object.fromEntries(SAVED_OPTIONS.map((key) => [key, this[key]]));
 
   // Saves to this browser and, when signed in, to the account.
-  saveDefaults = async (): Promise<"account" | "browser" | "failed"> => {
+  saveDefaults = async (): Promise<"account" | "browser" | "account-failed" | "failed"> => {
     const options = this.defaultsSnapshot();
     let isLocal = true;
     try {
@@ -179,7 +182,10 @@ class EditorState {
       isLocal = false;
     }
     if (account.isSignedIn) {
-      return (await account.saveSettings(options)) ? "account" : isLocal ? "browser" : "failed";
+      if (await account.saveSettings(options)) {
+        return "account";
+      }
+      return isLocal ? "account-failed" : "failed";
     }
     return isLocal ? "browser" : "failed";
   };

@@ -17,6 +17,7 @@
   let entries = $state<HistoryEntry[]>([]);
   let hasMore = $state(false);
   let isLoaded = $state(false);
+  let loadFailed = $state(false);
   let isBusy = $state(false);
   let error = $state("");
   let historyEnabled = $state(true);
@@ -48,13 +49,16 @@
     }
   };
 
-  const load = () =>
-    run(async () => {
+  const load = async () => {
+    loadFailed = false;
+    await run(async () => {
       const page = await account.listExports(null);
       entries = page.exports;
       hasMore = page.exports.length > RECENT || page.next !== null;
       isLoaded = true;
     });
+    loadFailed = !isLoaded;
+  };
 
   const remove = (id: string) =>
     run(async () => {
@@ -181,7 +185,12 @@
       </p>
     {/if}
 
-    {#if !isLoaded}
+    {#if loadFailed}
+      <div class="panel flex flex-col items-start gap-3 p-5" role="alert">
+        <p>{error}</p>
+        <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={load} type="button">Try again</button>
+      </div>
+    {:else if !isLoaded}
       <p class="text-ink-2">Loading…</p>
     {:else if entries.length === 0}
       {#if historyEnabled}
@@ -198,7 +207,7 @@
       </ul>
     {/if}
 
-    {#if error}
+    {#if error && !loadFailed}
       <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>
     {/if}
   </section>

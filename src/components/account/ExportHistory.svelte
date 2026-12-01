@@ -7,6 +7,7 @@
   let entries = $state<HistoryEntry[]>([]);
   let next = $state<string | null>(null);
   let isLoaded = $state(false);
+  let loadFailed = $state(false);
   let isBusy = $state(false);
   let isConfirmingClear = $state(false);
   let error = $state("");
@@ -24,13 +25,16 @@
     }
   };
 
-  const loadPage = (before: string | null) =>
-    run(async () => {
+  const loadPage = async (before: string | null) => {
+    loadFailed = false;
+    await run(async () => {
       const page = await account.listExports(before);
       entries = before ? [...entries, ...page.exports] : page.exports;
       next = page.next;
       isLoaded = true;
     });
+    loadFailed = !isLoaded;
+  };
 
   onMount(() => {
     const stop = account.onChange((user) => {
@@ -109,7 +113,14 @@
       </p>
     {/if}
 
-    {#if !isLoaded}
+    {#if loadFailed}
+      <div class="panel flex flex-col items-start gap-3 p-5" role="alert">
+        <p>{error}</p>
+        <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={() => loadPage(null)} type="button">
+          Try again
+        </button>
+      </div>
+    {:else if !isLoaded}
       <p class="text-ink-2">Loading…</p>
     {:else if entries.length === 0}
       {#if historyEnabled}
@@ -137,14 +148,8 @@
       {/if}
 
       <div class="flex flex-col items-start gap-1 border-t border-line pt-6 text-sm text-ink-2">
-        {#if entries.some((entry) => entry.platform === "reddit")}
-          <p>
-            Reddit posts open with your Reddit key. No key? Send the post from Reddit
-            again and it opens with your usual settings.
-          </p>
-        {/if}
         {#if isConfirmingClear}
-          <p class="mt-2 font-semibold text-ink">This removes every entry right away.</p>
+          <p class="font-semibold text-ink">This removes every entry right away.</p>
           <div class="mt-2 flex flex-wrap gap-2">
             <button class="btn btn-primary btn-sm" disabled={isBusy} onclick={clearAll} type="button">
               Yes, clear all
@@ -162,7 +167,7 @@
     {/if}
   {/if}
 
-  {#if error}
+  {#if error && !loadFailed}
     <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>
   {/if}
 </div>

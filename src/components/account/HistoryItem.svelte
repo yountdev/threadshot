@@ -2,6 +2,7 @@
   import Trash from "phosphor-svelte/lib/Trash";
 
   import type { HistoryEntry } from "../../lib/account.svelte";
+  import { credentials } from "../../lib/credentials.svelte";
   import { editorTargetFor } from "../../lib/links";
   import { storeReopenSettings } from "../../lib/savedOptions";
 
@@ -26,8 +27,15 @@
     return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
   });
 
-  // Reopening applies the settings used for this export once.
+  let isKeyHintShown = $state(false);
+
+  // Reopening applies the settings used for this export once. Without a Reddit
+  // key the editor can't load the post, so explain instead of navigating.
   const open = () => {
+    if (entry.platform === "reddit" && credentials.value === null) {
+      isKeyHintShown = true;
+      return;
+    }
     const target = editorTargetFor(new URL(entry.sourceUrl));
     if (!target) {
       return;
@@ -60,6 +68,12 @@
       {entry.kind.toUpperCase()} · {when} ·
       <a class="link" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank">View on {site}</a>
     </span>
+    {#if isKeyHintShown}
+      <p class="text-sm text-ink-2" role="status">
+        Reddit posts open with a Reddit key. Send this post from Reddit again to reopen it.
+        <a class="link" href="/get-a-key">Get a key</a>
+      </p>
+    {/if}
   </div>
   <div class="-mr-2 flex shrink-0 items-center gap-1">
     <!-- On phones the title opens the entry, which leaves room for it. -->
