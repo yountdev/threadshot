@@ -214,6 +214,7 @@
             label="Keep my history"
             description="Each post's link, title, type, time and the settings used. The latest 500 are kept."
             bind:checked={() => historyEnabled, toggleHistory}
+            disabled={isBusy}
           />
         </div>
         {#if user.thumbnailsAvailable && (historyEnabled || thumbnailsEnabled)}
@@ -222,6 +223,7 @@
               label="Keep a thumbnail of each image or video"
               description="A small, low-quality copy of the top of each image, only visible to you. Turning this off deletes the ones kept."
               bind:checked={() => thumbnailsEnabled, toggleThumbnails}
+              disabled={isBusy}
             />
           </div>
         {/if}

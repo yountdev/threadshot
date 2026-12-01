@@ -337,7 +337,8 @@ class EditorState {
     link.download = name;
     link.href = url;
     link.click();
-    URL.revokeObjectURL(url);
+    // Revoking at once cancels the download in some WebKit versions.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return true;
   };
 
@@ -407,6 +408,9 @@ class EditorState {
       const status = await this.askAnimated("POST");
       if (status !== "available") {
         this.animatedStatus = status;
+        if (status === "signin") {
+          account.openSheet("GIF and MP4 exports need an account. It's free.");
+        }
         if (status === "unavailable") {
           // A per-minute limit passes; the daily caps keep it off.
           setTimeout(this.checkAnimated, 60_000);

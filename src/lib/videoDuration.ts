@@ -7,16 +7,17 @@ export const videoDuration = async (url: string): Promise<number | null> => {
   if (!isVideoUrl(url)) {
     return null;
   }
-  const { ALL_FORMATS, Input, UrlSource } = await import("mediabunny");
-  const input = new Input({
-    source: new UrlSource(videoFetchUrl(url), { requestInit: { referrerPolicy: "no-referrer" } }),
-    formats: ALL_FORMATS,
-  });
+  let input: import("mediabunny").Input | undefined;
   try {
+    const { ALL_FORMATS, Input, UrlSource } = await import("mediabunny");
+    input = new Input({
+      source: new UrlSource(videoFetchUrl(url), { requestInit: { referrerPolicy: "no-referrer" } }),
+      formats: ALL_FORMATS,
+    });
     return (await input.getDurationFromMetadata()) ?? (await input.computeDuration());
   } catch {
     return null;
   } finally {
-    input.dispose();
+    input?.dispose();
   }
 };

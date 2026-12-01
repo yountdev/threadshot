@@ -1,3 +1,42 @@
+<script lang="ts" module>
+  // Cloudflare Turnstile, only when the server has a site key for it.
+  interface Turnstile {
+    render(el: HTMLElement, options: Record<string, unknown>): string;
+    reset(id: string): void;
+    remove(id: string): void;
+  }
+
+  declare global {
+    interface Window {
+      turnstile?: Turnstile;
+    }
+  }
+
+  // One script load shared by every mount; a failed load can be retried.
+  let turnstileLoad: Promise<Turnstile> | null = null;
+  const loadTurnstile = () => {
+    turnstileLoad ??= new Promise<Turnstile>((resolve, reject) => {
+      if (window.turnstile) {
+        resolve(window.turnstile);
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("Turnstile")));
+      script.onerror = () => {
+        script.remove();
+        reject(new Error("Turnstile"));
+      };
+      document.head.append(script);
+    }).catch((problem: unknown) => {
+      turnstileLoad = null;
+      throw problem;
+    });
+    return turnstileLoad;
+  };
+</script>
+
 <script lang="ts">
   import Close from "phosphor-svelte/lib/X";
 
@@ -60,7 +99,7 @@
   const resetTurnstile = () => {
     turnstileToken = null;
     if (turnstileWidget !== null) {
-      (window as unknown as { turnstile: Turnstile }).turnstile.reset(turnstileWidget);
+      window.turnstile?.reset(turnstileWidget);
     }
   };
 
@@ -99,37 +138,31 @@
     });
   };
 
-  // Cloudflare Turnstile, only when the server has a site key for it.
-  interface Turnstile {
-    render(el: HTMLElement, options: Record<string, unknown>): string;
-    reset(id: string): void;
-  }
   const turnstile = (el: HTMLElement) => {
     const sitekey = account.turnstileSiteKey;
     if (!sitekey) {
       return;
     }
-    const draw = () => {
-      turnstileWidget = (window as unknown as { turnstile: Turnstile }).turnstile.render(el, {
-        sitekey,
-        theme: "light",
-        callback: (token: string) => (turnstileToken = token),
-        "expired-callback": () => (turnstileToken = null),
-      });
-    };
-    const forget = () => {
+    let isGone = false;
+    loadTurnstile()
+      .then((api) => {
+        if (!isGone) {
+          turnstileWidget = api.render(el, {
+            sitekey,
+            theme: "light",
+            callback: (token: string) => (turnstileToken = token),
+            "expired-callback": () => (turnstileToken = null),
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isGone = true;
+      if (turnstileWidget !== null) {
+        window.turnstile?.remove(turnstileWidget);
+      }
       turnstileWidget = null;
     };
-    if ("turnstile" in window) {
-      draw();
-      return forget;
-    }
-    const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    script.async = true;
-    script.onload = draw;
-    document.head.append(script);
-    return forget;
   };
 </script>
 

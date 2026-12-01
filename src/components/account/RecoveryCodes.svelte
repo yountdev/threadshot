@@ -23,7 +23,8 @@
     link.download = "threadshot-recovery-codes.txt";
     link.href = url;
     link.click();
-    URL.revokeObjectURL(url);
+    // Revoking at once cancels the download in some WebKit versions.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 </script>
 
