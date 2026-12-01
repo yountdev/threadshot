@@ -192,7 +192,8 @@
 
   /* The home page preview shows a sample from the chosen platform. */
   body:not([data-platform="reddit"]) [data-preview="reddit"],
-  body[data-platform="reddit"] [data-preview="x"] {
+  body:not([data-platform="hn"]) [data-preview="hn"],
+  body:is([data-platform="reddit"], [data-platform="hn"]) [data-preview="x"] {
     display: none;
   }
 

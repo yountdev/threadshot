@@ -1,12 +1,14 @@
 ---
 import ShareImage from "../components/thread/ShareImage.svelte";
 import XShareImage from "../components/thread/x/XShareImage.svelte";
+import HnShareImage from "../components/thread/hn/HnShareImage.svelte";
 import Home from "../components/Home.svelte";
 import Start from "../components/Start.svelte";
 import { parseComments } from "../functions/util/parseComments";
 import { parseSubmission } from "../functions/util/parseSubmission";
 import { sampleRedditResponse } from "../lib/sampleThread";
 import { sampleXPost } from "../lib/sampleXPost";
+import { sampleHnThread } from "../lib/sampleHnThread";
 import Base from "../layouts/Base.astro";
 import { currentUserId, database } from "../server/accounts";
 import { SESSION_COOKIE } from "../server/authCore";
@@ -48,7 +50,7 @@ const sample = {
     name: "threadshot.app",
     url: new URL("/", Astro.site).href,
     description:
-      "Turn any Reddit thread or post on X into a clean, phone-sized image.",
+      "Turn posts from X, Reddit and Hacker News into clean, phone-sized images.",
     applicationCategory: "MultimediaApplication",
     operatingSystem: "Any",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -91,6 +93,9 @@ const sample = {
         </div>
         <div data-preview="x">
           <XShareImage post={sampleXPost()} />
+        </div>
+        <div data-preview="hn">
+          <HnShareImage thread={sampleHnThread()} />
         </div>
       </div>
     </div>
