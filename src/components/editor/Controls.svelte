@@ -11,6 +11,7 @@
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
+  import { radioGroupKeys, radioTabIndex } from "../../lib/radioKeys";
   import { videoDuration } from "../../lib/videoDuration";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
   import {
@@ -70,6 +71,9 @@
   // Posts without a picture have nothing to blur, so they use the color.
   const isFrameBlur = $derived(editor.frameBackground === "blur" && hasBlurImage);
   const framePixels = $derived(presetById(editor.framePreset).pixels);
+  const swatchIndex = $derived(
+    FRAME_SWATCHES.findIndex((swatch) => swatch.value === editor.frameColor),
+  );
   // The color picker only takes plain hex colors, so gradients show as white.
   const pickerColor = $derived(
     /^#[0-9a-f]{6}$/i.test(editor.frameColor) ? editor.frameColor : "#ffffff"
@@ -681,8 +685,13 @@
             bind:value={editor.frameDim}
           />
         {:else}
-          <div class="flex flex-wrap gap-2 py-2" aria-label="Frame color" role="radiogroup">
-            {#each FRAME_SWATCHES as swatch (swatch.value)}
+          <div
+            class="flex flex-wrap gap-2 py-2"
+            aria-label="Frame color"
+            {@attach radioGroupKeys}
+            role="radiogroup"
+          >
+            {#each FRAME_SWATCHES as swatch, index (swatch.value)}
               <button
                 class={[
                   "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
@@ -693,6 +702,7 @@
                 aria-label={swatch.name}
                 onclick={() => (editor.frameColor = swatch.value)}
                 role="radio"
+                tabindex={radioTabIndex(index, swatchIndex)}
                 title={swatch.name}
                 type="button"
               ></button>

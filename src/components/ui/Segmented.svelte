@@ -1,4 +1,6 @@
 <script lang="ts" generics="T extends string">
+  import { radioGroupKeys, radioTabIndex } from "../../lib/radioKeys";
+
   interface Props {
     label: string;
     options: readonly { value: T; text: string }[];
@@ -14,6 +16,7 @@
   }: Props = $props();
 
   const uid = $props.id();
+  const checkedIndex = $derived(options.findIndex((option) => option.value === value));
 </script>
 
 <div class={["option-row py-1", className]}>
@@ -21,9 +24,10 @@
   <div
     class="option-control flex overflow-hidden rounded-ui border border-line"
     aria-labelledby={uid}
+    {@attach radioGroupKeys}
     role="radiogroup"
   >
-    {#each options as option (option.value)}
+    {#each options as option, index (option.value)}
       <button
         class={[
           "min-w-14 cursor-pointer px-2.5 text-sm font-medium transition-colors duration-150 -outline-offset-2",
@@ -34,6 +38,7 @@
         aria-checked={value === option.value}
         onclick={() => (value = option.value)}
         role="radio"
+        tabindex={radioTabIndex(index, checkedIndex)}
         type="button"
       >
         {option.text}
