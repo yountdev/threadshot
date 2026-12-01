@@ -234,7 +234,6 @@
     @apply cursor-pointer font-medium text-accent underline underline-offset-2 hover:text-accent-hover active:text-accent-press;
   }
 
-  /* Shared look for Markdown guide pages (install extension, get a key). */
   /* Settings and history pages share one frame, aligned with the header. */
   .account-page {
     @apply mx-auto flex max-w-[1280px] flex-col gap-10 px-4 py-10 md:py-16 lg:px-8;
@@ -244,6 +243,7 @@
     @apply w-full max-w-3xl;
   }
 
+  /* Shared look for Markdown guide pages (install extension, get a key). */
   .guide {
     @apply mx-auto max-w-2xl px-4 py-10 md:py-16 lg:px-8;
   }
@@ -261,8 +261,7 @@
   }
 
   .guide :where(h2 + p),
-  .guide :where(h2 + ul),
-  .guide :where(h2 + ol) {
+  .guide :where(h2 + ul) {
     @apply mt-3;
   }
 
