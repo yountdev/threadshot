@@ -196,7 +196,7 @@
       <div class="panel">
         <div class="setting-row">
           <Switch
-            label="Keep a history of my exports"
+            label="Keep my history"
             description="Each post's link, title, type, time and the settings used. The latest 500 are kept."
             bind:checked={() => historyEnabled, toggleHistory}
           />
@@ -204,7 +204,7 @@
         {#if user.thumbnailsAvailable && historyEnabled}
           <div class="setting-row">
             <Switch
-              label="Keep a small thumbnail of each export"
+              label="Keep a thumbnail of each image"
               description="A small, low-quality copy of the top of each image, only visible to you. Turning this off deletes the ones kept."
               bind:checked={() => thumbnailsEnabled, toggleThumbnails}
             />

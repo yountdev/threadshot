@@ -515,7 +515,7 @@
   {:else}
     {@render methodsSection()}
 
-    <section class="border border-line">
+    <section class="box">
       <button
         class="block-control block-header flex min-h-12 w-full items-center justify-between gap-3 px-5 text-left"
         aria-controls="key-panel"

@@ -101,13 +101,13 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
     </main>
     <footer class="border-t border-line text-sm text-ink-2">
       <div class="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-5 lg:px-8">
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-8">
+        <div class="flex flex-col gap-2 lg:flex-row lg:items-baseline lg:justify-between lg:gap-8">
           <p class="min-w-0">
             <strong class="font-semibold text-ink">threadshot.app</strong> is not
             affiliated with Reddit or X. Posts and comments belong
             to their authors.
           </p>
-          <p class="flex flex-wrap items-center gap-x-4 gap-y-1 sm:shrink-0">
+          <p class="flex flex-wrap items-center gap-x-4 gap-y-1 lg:shrink-0">
             <a class="underline underline-offset-2 hover:text-ink" href="/privacy">Privacy</a>
             <a class="inline-flex items-center gap-1.5 underline underline-offset-2 hover:text-ink" href={repo.url} rel="noopener">
               <svg class="size-4 shrink-0" viewBox="0 0 256 256" aria-hidden="true">
@@ -116,7 +116,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
               Source on {repo.name}
             </a>
           </p>
-          <p class="flex flex-wrap gap-x-3 gap-y-1 tabular-nums sm:shrink-0">
+          <p class="flex flex-wrap gap-x-3 gap-y-1 tabular-nums lg:shrink-0">
             {
               __BUILD_COMMIT__ && (
                 <span>

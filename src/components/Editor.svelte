@@ -354,7 +354,7 @@
         Links only load with your own Reddit key. No key?
         <a class="link" href="/#no-key">Send the post from Reddit instead</a>.
       </p>
-      <div class="mt-6 border border-line p-5"><Connect isEmbedded /></div>
+      <div class="box mt-6 p-5"><Connect isEmbedded /></div>
     </div>
   </div>
 {:else}

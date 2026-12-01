@@ -107,7 +107,7 @@
   };
 </script>
 
-<div class="mx-auto grid max-w-[1280px] gap-12 px-4 py-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:py-16 lg:gap-16 lg:px-8">
+<div class="mx-auto grid max-w-[1280px] gap-12 px-4 py-10 md:py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:px-8">
   <section class="flex min-w-0 flex-col gap-6" aria-labelledby="new-image">
     <h1 id="new-image" class="heading text-4xl leading-[1.02] sm:text-5xl">New image</h1>
     <form class="panel flex flex-col gap-3 p-5" onsubmit={submit} novalidate>
@@ -139,7 +139,7 @@
       </div>
     </form>
 
-    <section class="border border-line">
+    <section class="box">
       <button
         class="block-control block-header flex min-h-12 w-full items-center justify-between gap-3 px-5 text-left"
         aria-controls="setup-panel"

@@ -342,7 +342,7 @@
     {/if}
   </div>
   {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
-    <div class="mt-2 border border-line bg-white p-3">
+    <div class="box mt-2 p-3">
       <p class="text-sm text-ink-2">
         An animated export shows one GIF or video and no other pictures. Pick it:
       </p>
@@ -367,7 +367,7 @@
   {/if}
 {/if}
 
-<div class="mt-6 flex flex-col border border-line bg-white px-4 lg:mt-4">
+<div class="box mt-6 flex flex-col px-4 lg:mt-4">
   <div
     class="grid grid-cols-2 border-b border-line"
     aria-label="Options"
