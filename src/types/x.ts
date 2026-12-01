@@ -17,6 +17,8 @@ export interface XMedia {
   video?: string;
   // Length of a video or GIF in seconds, when X gives it.
   duration?: number;
+  // The author's alt text, as plain text.
+  alt?: string;
 }
 
 export interface XLinkCard {

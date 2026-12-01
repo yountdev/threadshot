@@ -78,7 +78,7 @@ test("an X post names its author, quotes its text and lists media", () => {
   );
   assert.equal(
     text,
-    "Screenshot of a post on X by Elon Musk (@elonmusk): “Rockets are hard & fun”. Shows 2 photos and a video.",
+    "Elon Musk (@elonmusk) posted 2 photos and a video on X: “Rockets are hard & fun.”",
   );
   assert.equal(slug, "elonmusk-rockets-are-hard-fun");
 });
@@ -148,7 +148,7 @@ test("a snippet replaces the X post text, and off leaves it out", () => {
   });
   assert.match(snippet.text, /“…hard…”/);
   const off = xAltText(xPost(), [], { ...options, postBody: "off" });
-  assert.equal(off.text, "Screenshot of a post on X by Elon Musk (@elonmusk).");
+  assert.equal(off.text, "Elon Musk (@elonmusk) posted on X.");
   assert.equal(off.slug, "elonmusk");
 });
 
@@ -161,7 +161,7 @@ test("a Reddit post gives community, author, title, body and comments", () => {
   );
   assert.equal(
     text,
-    "Screenshot of a Reddit post in r/space by u/bob, titled “Look at this launch”. The post reads: “Thanks u/alice for the tip”. Shows a photo. Comments below: u/carol: “Wow”.",
+    "u/bob posted a photo to r/space on Reddit: “Look at this launch.” The post reads: “Thanks u/alice for the tip.” u/carol commented: “Wow.”",
   );
   assert.equal(slug, "space-look-at-this-launch");
 });
@@ -256,7 +256,7 @@ test("hnAltText describes the story, link and comments", () => {
   );
   assert.equal(
     alt.text,
-    "Screenshot of a Hacker News story by pg, titled “Show HN: A tiny rocket simulator”. Links to example.com. Comments below: dang: “Nice & small”; a deleted comment.",
+    "pg posted a link to example.com on Hacker News: “Show HN: A tiny rocket simulator.” dang commented: “Nice & small.”",
   );
   assert.equal(alt.slug, "show-hn-a-tiny-rocket-simulator");
   assert.equal(
@@ -278,8 +278,46 @@ test("hnAltText leaves out redacted names and a hidden body", () => {
   });
   assert.equal(
     alt.text,
-    "Screenshot of a Hacker News job post by a redacted user, titled “Show HN: A tiny rocket simulator”. Comments below: a redacted user: “Nice & small”.",
+    "A job post on Hacker News: “Show HN: A tiny rocket simulator.” A redacted user commented: “Nice & small.”",
   );
   assert.ok(!alt.text.includes("pg"));
   assert.ok(!alt.text.includes("dang"));
+});
+
+test("a post that is one quotation reads naturally, with a quoted post named in full", () => {
+  const { text } = xAltText(
+    xPost({
+      author: { name: "James Lucas", handle: "JamesLucasIT", isSquare: false, verified: null },
+      html: "<p>&quot;7 years ago today&quot;</p>",
+      media: [{ type: "video", url: "v", width: 1, height: 1, duration: 42 }],
+      quoted: xPost({
+        id: "q",
+        author: { name: "COVID-19", handle: "COVID19_disease", isSquare: false, verified: null },
+        html: "<p>7 years ago today: A man in Wuhan, China starts feeling ill, becoming the first confirmed case of COVID-19</p>",
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    text,
+    "James Lucas (@JamesLucasIT) posted a 42-second video on X: “7 years ago today.” It quotes COVID-19 (@COVID19_disease): “7 years ago today: A man in Wuhan, China starts feeling ill, becoming the first confirmed case of COVID-19.”",
+  );
+});
+
+test("replies, parents, notes and the author's own picture descriptions", () => {
+  const { text } = xAltText(
+    xPost({
+      html: "<p>Fourth try</p>",
+      media: [{ type: "photo", url: "p", width: 1, height: 1, alt: "A dovetailed drawer on a bench" }],
+      parent: xPost({ id: "0", author: { name: "Sharp Chisel", handle: "sharp", isSquare: false, verified: null }, html: "<p>Show us</p>" }),
+      communityNote: "<p>Not the first try</p>",
+    }),
+    [xPost({ id: "r", author: { name: "Fan", handle: "fan99", isSquare: false, verified: null }, html: "<p>Nice!</p>" })],
+    options,
+  );
+  assert.equal(
+    text,
+    "Sharp Chisel (@sharp) posted on X: “Show us.” Elon Musk (@elonmusk) replied with a photo: “Fourth try.” Photo description: A dovetailed drawer on a bench. A Community Note adds: “Not the first try.” Fan (@fan99) replied: “Nice!”",
+  );
 });
