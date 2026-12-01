@@ -86,7 +86,12 @@ export interface RawSubmission extends RedditContent {
   is_video: boolean;
   media?: { reddit_video?: { fallback_url: string; is_gif?: boolean; duration?: number } } | null;
   preview?: {
-    images: { source: PreviewEntry; resolutions: PreviewEntry[] }[];
+    images: {
+      source: PreviewEntry;
+      resolutions: PreviewEntry[];
+      // A GIF post also has an MP4 copy of the GIF here.
+      variants?: { mp4?: { source?: PreviewEntry } };
+    }[];
   };
   url?: string;
   // "image" for a file on i.redd.it. Not used alone: a crafted thread can set it.

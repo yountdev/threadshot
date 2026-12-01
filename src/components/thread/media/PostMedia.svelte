@@ -7,7 +7,7 @@
   import type { RedditSubmission } from "../../../types/reddit";
   import CroppedImage from "./CroppedImage.svelte";
   import MediaTag from "./MediaTag.svelte";
-  import { albumItems } from "./album";
+  import { albumItems, gifVideo } from "./album";
   import { proxiedImageSrc } from "./proxy";
   import { isBlack, isVideoUrl, videoFrame } from "./videoFrame";
 
@@ -34,10 +34,16 @@
     submission.url ? editor.mediaCrops[submission.url] : undefined
   );
 
+  // A GIF posted as a picture plays in an animated export from its MP4 copy.
+  const imageVideo = $derived(gifVideo(submission));
+  const imageFrame = $derived(
+    submission.url ? editor.mediaFrames[submission.url]?.src : undefined
+  );
+
   const openImageCrop = () => {
     const src = submission.url && proxiedImageSrc(submission.url);
     if (submission.url && src) {
-      editor.openCrop(submission.url, src);
+      editor.openCrop(submission.url, src, imageVideo);
     }
   };
 
@@ -116,7 +122,7 @@
 {#if submission.linkType === "image" && submission.url}
   {@const image = proxiedImageSrc(submission.url)}
   {#if image}
-    <div class="overflow-hidden rounded-[10px]">
+    <div class="relative overflow-hidden rounded-[10px]">
       {#if imageCrop}
         <div style:aspect-ratio={imageCrop.aspect}>
           <CroppedImage
@@ -124,6 +130,7 @@
             alt="Post image"
             mediaKey={submission.url}
             src={image}
+            video={imageVideo}
           />
         </div>
       {:else}
@@ -133,10 +140,23 @@
           onkeydown={(event) => event.key === "Enter" && openImageCrop()}
           role="button"
           tabindex="0"
-          title="Crop this picture"
+          title={imageVideo ? "Crop or pick a frame" : "Crop this picture"}
         >
-          {@render picture(submission.url, "Post image")}
+          {#if imageVideo}
+            <img
+              class="max-h-[520px] w-full bg-ap-line object-contain"
+              alt="Post GIF"
+              data-video={imageVideo}
+              data-video-fit="contain"
+              src={imageFrame ?? image}
+            />
+          {:else}
+            {@render picture(submission.url, "Post image")}
+          {/if}
         </div>
+      {/if}
+      {#if imageVideo}
+        <MediaTag label="GIF" />
       {/if}
     </div>
   {/if}
@@ -148,13 +168,17 @@
     {#each visibleAlbum as item (item.id)}
       {@const image = proxiedImageSrc(item.url)}
       {#if image}
-        <div class="aspect-square">
+        <div class="relative aspect-square">
           <CroppedImage
             class="size-full bg-ap-line"
             alt="Album item"
             mediaKey={item.url}
             src={image}
+            video={item.video}
           />
+          {#if item.video}
+            <MediaTag label="GIF" />
+          {/if}
         </div>
       {/if}
     {/each}

@@ -53,7 +53,7 @@ test("ALLOWED_IMAGE_HOST rejects suffix lookalikes the route used to rely on alo
   assert.equal(ALLOWED_IMAGE_HOST.test("video.twimg.com"), false);
 });
 
-test("allows only jpeg, png, gif, webp, and avif", () => {
+test("allows only jpeg, png, gif, webp, avif, and mp4", () => {
   for (const type of [
     "image/jpeg",
     "image/png",
@@ -63,6 +63,7 @@ test("allows only jpeg, png, gif, webp, and avif", () => {
     "image/jpeg; charset=binary",
     "IMAGE/PNG",
     " image/webp ",
+    "video/mp4",
   ]) {
     assert.ok(allowedImageType(type), type);
   }
@@ -77,6 +78,7 @@ test("rejects SVG and other Content-Types", () => {
     "image/bmp",
     "image/tiff",
     "text/html",
+    "video/webm",
     "application/octet-stream",
     "application/json",
     "",

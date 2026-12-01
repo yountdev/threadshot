@@ -12,6 +12,8 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
   "image/webp",
   "image/avif",
+  // Reddit's MP4 copies of GIFs, for animated exports.
+  "video/mp4",
 ]);
 
 // Cap keeps the deployment from becoming an open CDN relay for huge assets.

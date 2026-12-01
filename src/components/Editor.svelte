@@ -26,7 +26,7 @@
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
   import Controls from "./editor/Controls.svelte";
-  import { albumItems } from "./thread/media/album";
+  import { albumItems, gifVideo } from "./thread/media/album";
   import { proxiedImageSrc, xImageSrc } from "./thread/media/proxy";
   import { isVideoUrl } from "./thread/media/videoFrame";
   import Frame from "./thread/Frame.svelte";
@@ -102,7 +102,10 @@
     const submission = data?.[0];
     if (submission?.linkType === "image" && submission.url) {
       const src = proxiedImageSrc(submission.url);
-      return src ? [{ key: submission.url, src }] : [];
+      const video = gifVideo(submission);
+      return src
+        ? [video ? { key: submission.url, src, isVideo: true, isGif: true, video } : { key: submission.url, src }]
+        : [];
     }
     const videoUrl = submission?.media?.reddit_video?.fallback_url;
     const previewUrl = submission?.preview?.images[0]?.source.url;
@@ -115,7 +118,12 @@
     if (submission?.linkType === "album") {
       return albumItems(submission).flatMap((item) => {
         const src = proxiedImageSrc(item.url);
-        return src ? [{ key: item.url, src }] : [];
+        if (!src) {
+          return [];
+        }
+        return item.video
+          ? [{ key: item.url, src, isVideo: true, isGif: true, video: item.video }]
+          : [{ key: item.url, src }];
       });
     }
     return [];
