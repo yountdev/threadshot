@@ -169,3 +169,8 @@ test("a post on a redacted user's profile hides the profile too", () => {
   assert.ok(!text.includes("bob"), text);
   assert.ok(!slug.includes("bob"), slug);
 });
+
+test("a quote that ends in a full stop gets no second one", () => {
+  const { text } = xAltText(xPost({ html: "<p>Done.</p>" }), [], options);
+  assert.match(text, /“Done\.”$/);
+});

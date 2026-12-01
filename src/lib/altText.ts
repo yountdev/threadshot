@@ -288,7 +288,8 @@ export const redditAltText = (
 // Whole sentences while they fit; the last one is clipped if it would not.
 const fit = (sentences: string[]) => {
   let text = "";
-  for (const sentence of sentences) {
+  // A quote that ends its own sentence needs no second full stop.
+  for (const sentence of sentences.map((line) => line.replace(/([.!?…]”)\.$/, "$1"))) {
     const next = text ? `${text} ${sentence}` : sentence;
     if (next.length > ALT_TEXT_MAX) {
       const room = ALT_TEXT_MAX - text.length - 1;
