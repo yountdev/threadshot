@@ -17,6 +17,7 @@ import {
 } from "../functions/util/format";
 import type { CommentSort } from "../types/reddit";
 import { exportScale, type FrameBackground } from "./frame";
+import { pickStyleSettings, styleChanges, type StylePreset } from "./stylePresets";
 import {
   DEFAULTS_KEY,
   readStoredDefaults,
@@ -192,34 +193,13 @@ class EditorState {
     return isLocal ? "browser" : "failed";
   };
 
-  // How many settings only shown in Advanced have been moved off their default.
-  get changedAdvancedCount() {
-    return [
-      this.commentSort !== "best",
-      this.xReplySort !== "top",
-      this.commentReplies !== 1,
-      this.replyDepth !== 3,
-      !this.hideBots,
-      this.dateFormat !== "short",
-      this.timeDisplay !== "today",
-      this.timeFormat !== "12h",
-      this.redactStyle !== "box",
-      this.hidePostTags,
-      this.hideUserFlair,
-      this.showLogo,
-      this.showSubredditIcon,
-      this.showProfileIcons,
-      !this.showXProfileIcons,
-      this.xInlineNames !== "both",
-      this.imageColumns !== 3,
-      this.hiddenMedia.length > 0,
-      Object.keys(this.mediaCrops).length > 0,
-      Object.keys(this.mediaFrames).length > 0,
-      this.frameEnabled && this.framePadding !== 32,
-      this.frameEnabled && this.frameRadius !== 16,
-      this.frameEnabled && !this.frameShadow,
-    ].filter(Boolean).length;
+  get styleSettings() {
+    return pickStyleSettings(this.defaultsSnapshot());
   }
+
+  applyStyle = (style: StylePreset) => {
+    this.applyDefaults(styleChanges(style));
+  };
 
   isMediaShown = (key: string) => !this.hiddenMedia.includes(key);
 

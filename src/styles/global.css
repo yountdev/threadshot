@@ -165,14 +165,6 @@
     @apply bg-canvas;
   }
 
-  .options-tab {
-    @apply -mb-px h-10 cursor-pointer border-b-2 border-transparent text-sm font-medium text-ink-2 tabular-nums transition-colors duration-150 hover:text-ink;
-  }
-
-  .options-tab[aria-pressed="true"] {
-    @apply border-ink font-semibold text-ink;
-  }
-
   /* The Reddit / X choice at the top of the home page. */
   .platform-option {
     @apply flex cursor-pointer flex-col items-start gap-1.5 border-2 border-ink px-4 py-3.5 text-left text-ink-2 transition-colors duration-150 hover:bg-canvas active:bg-line;
@@ -468,7 +460,6 @@
   .link,
   .nav-link,
   .menu-link,
-  .options-tab,
   .platform-option,
   .block-control,
   .field,

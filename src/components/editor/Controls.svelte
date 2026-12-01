@@ -31,6 +31,8 @@
   import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
   import ExportPreview from "./ExportPreview.svelte";
+  import SettingsSection from "./SettingsSection.svelte";
+  import StylePicker from "./StylePicker.svelte";
 
   let {
     canDownload,
@@ -206,16 +208,6 @@
     saveTimer = setTimeout(() => (saveResult = null), 2500);
   };
 
-  // Advanced settings keep working while Basic hides them, so the tab counts any
-  // that have been changed.
-  let optionsMode = $state<"basic" | "advanced">("basic");
-  const isAdvanced = $derived(optionsMode === "advanced");
-
-  const optionsModes = [
-    { value: "basic", text: "Basic" },
-    { value: "advanced", text: "Advanced" },
-  ] as const;
-
   const themes = [
     { value: "light", text: "Light" },
     { value: "dark", text: "Dark" },
@@ -276,6 +268,38 @@
     { value: "off", text: "Off" },
   ] as const;
 
+  // Each closed section says what it's set to, so nothing needs opening to check.
+  const postSummary = $derived(
+    hasBody
+      ? { full: "Full body", snippet: "Snippet", off: "No body" }[editor.postBody]
+      : ""
+  );
+  const pictureSummary = $derived(
+    media.length > 1
+      ? `${shownCount} of ${media.length} shown`
+      : hasCrops
+        ? "Cropped"
+        : ""
+  );
+  const replySummary = $derived(
+    editor.showXReplies ? `${editor.xReplyCount} shown` : "Off"
+  );
+  const commentSummary = $derived(
+    editor.showComments ? `${editor.topLevelComments} shown` : "Off"
+  );
+  const dateSummary = $derived(
+    !editor.showDate
+      ? editor.timeDisplay === "off" ? "Off" : "Time only"
+      : (dateFormats.find((format) => format.value === editor.dateFormat)?.text ?? "")
+  );
+  const privacySummary = $derived(
+    editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits) ? "Redacted" : "Off"
+  );
+  const frameSummary = $derived(
+    editor.frameEnabled ? presetById(editor.framePreset).text : "Off"
+  );
+  const appearanceSummary = $derived(editor.theme === "dark" ? "Dark" : "Light");
+
   // A tap on the button can clear the highlight on touch screens, so the last
   // one is kept until it is used.
   $effect(() => {
@@ -299,10 +323,6 @@
     getSelection()?.removeAllRanges();
   };
 </script>
-
-{#snippet heading(text: string)}
-  <h2 class="option-row text-sm font-semibold">{text}</h2>
-{/snippet}
 
 <!-- On small screens this sits between the preview and the options. -->
 <span class="sr-only" role="status">{renderStatus}</span>
@@ -395,29 +415,15 @@
   <AltText class="mt-2" text={editor.alt.text} />
 {/if}
 
-<div class="box mt-6 flex flex-col px-4 lg:mt-4">
-  <div
-    class="grid grid-cols-2 border-b border-line"
-    aria-label="Options"
-    role="group"
-  >
-    {#each optionsModes as mode (mode.value)}
-      <button
-        class="options-tab"
-        aria-pressed={optionsMode === mode.value}
-        onclick={() => (optionsMode = mode.value)}
-        type="button"
-      >
-        {mode.text}{#if mode.value === "advanced" && !isAdvanced && editor.changedAdvancedCount}{` (${editor.changedAdvancedCount})`}{/if}
-      </button>
-    {/each}
-  </div>
+<div class="mt-6 lg:mt-4">
+  <StylePicker />
+</div>
 
-  <div class="divide-y divide-line pt-2">
+<div class="box mt-4 flex flex-col">
+  <div class="divide-y divide-line">
     <!-- Only shown for posts these apply to. -->
     {#if hasBody || (isX && (hasParent || hasLongText || hasCommunityNote))}
-      <div class="py-2">
-        {@render heading("Post")}
+      <SettingsSection title="Post" summary={postSummary}>
         {#if isX && hasParent}
           <Switch
             label="Show the posts it replies to"
@@ -462,12 +468,11 @@
             </div>
           {/if}
         {/if}
-      </div>
+      </SettingsSection>
     {/if}
 
-    {#if isAdvanced && media.length}
-      <div class="py-2">
-        {@render heading(media.length > 1 ? "Pictures" : "Picture")}
+    {#if media.length}
+      <SettingsSection title={media.length > 1 ? "Pictures" : "Picture"} summary={pictureSummary}>
         {#if media.length > 1}
           <p class="text-sm text-ink-2" aria-live="polite">
             {shownCount} of {media.length} shown. {isTouch ? "Tap" : "Click"} one to leave it out.
@@ -525,22 +530,19 @@
             </button>
           {/if}
         </div>
-      </div>
+      </SettingsSection>
     {/if}
 
     {#if isX}
-      <div class="py-2">
-        {@render heading("Replies")}
+      <SettingsSection title="Replies" summary={replySummary}>
         <Switch label="Show replies" bind:checked={editor.showXReplies} />
         {#if editor.showXReplies}
-          {#if isAdvanced}
-            <Select
-              class="w-30 pointer-coarse:w-36"
-              label="Sort"
-              options={xReplySorts}
-              bind:value={editor.xReplySort}
-            />
-          {/if}
+          <Select
+            class="w-30 pointer-coarse:w-36"
+            label="Sort"
+            options={xReplySorts}
+            bind:value={editor.xReplySort}
+          />
           <NumberField
             label="Replies"
             max={20}
@@ -557,22 +559,21 @@
             </p>
           {/if}
         {/if}
-      </div>
+      </SettingsSection>
     {/if}
 
     {#if !isX}
-      <div class="py-2">
-        {@render heading("Comments")}
+      <SettingsSection title="Comments" summary={commentSummary}>
         <Switch label="Show comments" bind:checked={editor.showComments} />
         {#if editor.showComments}
-          {#if isAdvanced && isReddit}
+          {#if isReddit}
             <Select
               class="w-30 pointer-coarse:w-36"
               label="Sort"
               options={sortOptions}
               bind:value={editor.commentSort}
             />
-          {:else if isAdvanced}
+          {:else}
             <Select
               class="w-30 pointer-coarse:w-36"
               label="Sort"
@@ -589,77 +590,70 @@
             min={0}
             bind:value={editor.topLevelComments}
           />
-          {#if isAdvanced}
-            <NumberField
-              label="Replies per comment"
-              max={50}
-              min={0}
-              bind:value={editor.commentReplies}
+          <NumberField
+            label="Replies per comment"
+            max={50}
+            min={0}
+            bind:value={editor.commentReplies}
+          />
+          <NumberField
+            label="Reply depth"
+            max={50}
+            min={0}
+            bind:value={editor.replyDepth}
+          />
+          {#if isReddit}
+            <Switch
+              label={botCount ? `Hide bot comments (${botCount} found)` : "Hide bot comments (none found)"}
+              bind:checked={editor.hideBots}
             />
-            <NumberField
-              label="Reply depth"
-              max={50}
-              min={0}
-              bind:value={editor.replyDepth}
-            />
-            {#if isReddit}
-              <Switch
-                label={botCount ? `Hide bot comments (${botCount} found)` : "Hide bot comments (none found)"}
-                bind:checked={editor.hideBots}
-              />
-            {/if}
           {/if}
         {/if}
-      </div>
+      </SettingsSection>
     {/if}
 
-    <div class="py-2">
-      {@render heading("Date and time")}
+    <SettingsSection title="Date and time" summary={dateSummary}>
       <Switch label="Show date" bind:checked={editor.showDate} />
-      {#if isAdvanced}
-        {#if editor.showDate}
-          <Select
-            class="w-36 pointer-coarse:w-44"
-            label="Date format"
-            options={dateFormats}
-            bind:value={editor.dateFormat}
-          />
-        {/if}
-        <!-- "Time ago" already says how recent it is. -->
-        {#if !editor.showDate || editor.dateFormat !== "ago"}
+      {#if editor.showDate}
+        <Select
+          class="w-36 pointer-coarse:w-44"
+          label="Date format"
+          options={dateFormats}
+          bind:value={editor.dateFormat}
+        />
+      {/if}
+      <!-- "Time ago" already says how recent it is. -->
+      {#if !editor.showDate || editor.dateFormat !== "ago"}
+        <Segmented
+          label="Show time"
+          options={timeDisplays}
+          bind:value={editor.timeDisplay}
+        />
+        {#if editor.timeDisplay !== "off"}
           <Segmented
-            label="Show time"
-            options={timeDisplays}
-            bind:value={editor.timeDisplay}
+            label="Time format"
+            options={timeFormats}
+            bind:value={editor.timeFormat}
           />
-          {#if editor.timeDisplay !== "off"}
-            <Segmented
-              label="Time format"
-              options={timeFormats}
-              bind:value={editor.timeFormat}
-            />
-          {/if}
         {/if}
       {/if}
-    </div>
+    </SettingsSection>
 
-    <div class="py-2">
-      {@render heading("Privacy")}
+    <SettingsSection title="Privacy" summary={privacySummary}>
       <Switch label="Redact usernames" bind:checked={editor.isCensorUsernames} />
       {#if isReddit}
         <Switch label="Redact subreddit" bind:checked={editor.isCensorSubreddits} />
       {/if}
-      {#if isAdvanced && (editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits))}
+      {#if (editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits))}
         <Segmented
           label="Redact with"
           options={redactStyles}
           bind:value={editor.redactStyle}
         />
       {/if}
-    </div>
+    </SettingsSection>
 
-    <div class="py-2">
-      {@render heading("Frame")}
+    <SettingsSection title="Frame" summary={frameSummary}>
       <Switch label="Add a frame" bind:checked={editor.frameEnabled} />
       {#if editor.frameEnabled}
         <label class="option-row">
@@ -751,38 +745,33 @@
             </label>
           </div>
         {/if}
-        {#if isAdvanced}
-          <Range label="Padding" max={160} min={0} step={4} bind:value={editor.framePadding} />
-          <Range label="Corners" max={40} min={0} bind:value={editor.frameRadius} />
-          <Switch label="Shadow" bind:checked={editor.frameShadow} />
-        {/if}
+        <Range label="Padding" max={160} min={0} step={4} bind:value={editor.framePadding} />
+        <Range label="Corners" max={40} min={0} bind:value={editor.frameRadius} />
+        <Switch label="Shadow" bind:checked={editor.frameShadow} />
       {/if}
-    </div>
+    </SettingsSection>
 
-    <div class="py-2">
-      {@render heading("Appearance")}
+    <SettingsSection title="Appearance" summary={appearanceSummary}>
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
-      {#if isAdvanced}
-        <Switch label={LOGO_NAMES[platform]} bind:checked={editor.showLogo} />
-        {#if isX}
-          <Switch label="Profile pictures" bind:checked={editor.showXProfileIcons} />
-          <Segmented
-            label="Reply and quote names"
-            options={inlineNames}
-            bind:value={editor.xInlineNames}
-          />
-        {:else if isReddit}
-          <Switch label="Subreddit icon" bind:checked={editor.showSubredditIcon} />
-          <Switch label="Profile pictures" bind:checked={editor.showProfileIcons} />
-          <Switch label="Hide post tags" bind:checked={editor.hidePostTags} />
-          <Switch label="Hide user flair" bind:checked={editor.hideUserFlair} />
-        {/if}
+      <Switch label={LOGO_NAMES[platform]} bind:checked={editor.showLogo} />
+      {#if isX}
+        <Switch label="Profile pictures" bind:checked={editor.showXProfileIcons} />
+        <Segmented
+          label="Reply and quote names"
+          options={inlineNames}
+          bind:value={editor.xInlineNames}
+        />
+      {:else if isReddit}
+        <Switch label="Subreddit icon" bind:checked={editor.showSubredditIcon} />
+        <Switch label="Profile pictures" bind:checked={editor.showProfileIcons} />
+        <Switch label="Hide post tags" bind:checked={editor.hidePostTags} />
+        <Switch label="Hide user flair" bind:checked={editor.hideUserFlair} />
       {/if}
-    </div>
+    </SettingsSection>
   </div>
 
-  <div class="border-t border-line py-3">
+  <div class="border-t border-line p-4 py-3">
     <button
       class="btn btn-secondary btn-sm h-auto min-h-9 w-full py-1.5 text-center pointer-coarse:h-auto pointer-coarse:min-h-11"
       onclick={saveDefaults}
