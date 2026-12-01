@@ -1,6 +1,13 @@
 import type { APIRoute } from "astro";
 
-import { fail, json, readJson, requireUser, unavailable } from "../../../../server/accounts";
+import {
+  fail,
+  json,
+  otherSessionsStatement,
+  readJson,
+  requireUser,
+  unavailable,
+} from "../../../../server/accounts";
 import { cleanPasskeyName } from "../../../../server/authCore";
 
 export const PATCH: APIRoute = async (context) => {
@@ -37,9 +44,11 @@ export const DELETE: APIRoute = async (context) => {
       )
       .bind(context.params.id, auth.userId, auth.userId)
       .run();
-    return result.meta.changes
-      ? json({ removed: true })
-      : fail(400, "Add another passkey before removing this one.");
+    if (!result.meta.changes) {
+      return fail(400, "Add another passkey before removing this one.");
+    }
+    await (await otherSessionsStatement(auth.db, context, auth.userId)).run();
+    return json({ removed: true });
   } catch {
     return unavailable();
   }

@@ -1,15 +1,26 @@
 import type { APIRoute } from "astro";
 
-import { json, replaceRecoveryCodes, requireUser, unavailable } from "../../../server/accounts";
+import {
+  json,
+  otherSessionsStatement,
+  recoveryCodeStatements,
+  requireUser,
+  unavailable,
+} from "../../../server/accounts";
 
-// New codes replace all the old ones, used or not.
+// New codes replace all the old ones, used or not, and sign out other browsers.
 export const POST: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
   }
   try {
-    return json({ recoveryCodes: await replaceRecoveryCodes(auth.db, auth.userId) });
+    const { codes, statements } = await recoveryCodeStatements(auth.db, auth.userId);
+    await auth.db.batch([
+      ...statements,
+      await otherSessionsStatement(auth.db, context, auth.userId),
+    ]);
+    return json({ recoveryCodes: codes });
   } catch {
     return unavailable();
   }

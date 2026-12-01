@@ -1,8 +1,9 @@
-// Daily caps on animated (GIF/MP4) exports, one per account and one for the
-// whole site, counted in KV. KV is eventually consistent, so a burst across
+// Daily caps on animated (GIF/MP4) exports, per account, per IP address and
+// for the whole site, counted in KV. KV is eventually consistent, so a burst across
 // data centres can run a few past a cap; the per-minute limit covers that.
 
 export const ACCOUNT_DAILY_LIMIT = 10;
+export const VISITOR_DAILY_LIMIT = 30;
 export const SITE_DAILY_LIMIT = 200;
 
 export interface QuotaStore {
@@ -27,29 +28,38 @@ const untilTomorrow = (now: Date) => {
 const count = async (store: QuotaStore, key: string) =>
   Number(await store.get(key)) || 0;
 
-// With `spend`, an allowed export is counted against both caps.
+// With `spend`, an allowed export is counted against every cap. `visitor`
+// (the IP address) stops many accounts from one place draining the site cap.
 export const checkQuota = async (
   store: QuotaStore,
   account: string,
-  { spend = false, now = new Date() } = {}
+  {
+    spend = false,
+    now = new Date(),
+    visitor,
+  }: { spend?: boolean; now?: Date; visitor?: string } = {}
 ): Promise<QuotaResult> => {
   const siteKey = `animated:${day(now)}`;
   const accountKey = `animated:${day(now)}:user:${account}`;
-  const [site, mine] = await Promise.all([
+  const visitorKey = visitor ? `animated:${day(now)}:ip:${visitor}` : null;
+  const [site, mine, here] = await Promise.all([
     count(store, siteKey),
     count(store, accountKey),
+    visitorKey ? count(store, visitorKey) : 0,
   ]);
   const retryAfter = untilTomorrow(now);
   if (site >= SITE_DAILY_LIMIT) {
     return { available: false, reason: "site", retryAfter };
   }
-  if (mine >= ACCOUNT_DAILY_LIMIT) {
+  if (mine >= ACCOUNT_DAILY_LIMIT || here >= VISITOR_DAILY_LIMIT) {
     return { available: false, reason: "account", retryAfter };
   }
   if (spend) {
     await Promise.all([
       store.put(siteKey, String(site + 1), { expirationTtl: TTL_SECONDS }),
       store.put(accountKey, String(mine + 1), { expirationTtl: TTL_SECONDS }),
+      visitorKey &&
+        store.put(visitorKey, String(here + 1), { expirationTtl: TTL_SECONDS }),
     ]);
   }
   return { available: true };

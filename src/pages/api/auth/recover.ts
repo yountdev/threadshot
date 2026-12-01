@@ -8,12 +8,14 @@ import {
   json,
   nowMs,
   readJson,
-  startSession,
+  sessionStatements,
+  setSessionCookie,
   unavailable,
 } from "../../../server/accounts";
 import { normalizeRecoveryCode, sha256Hex } from "../../../server/authCore";
 
-// One recovery code signs in once, so its owner can add a new passkey.
+// One recovery code signs in once, so its owner can add a new passkey. Every
+// other session on the account ends.
 export const POST: APIRoute = async (context) => {
   if (!isAllowedRequest(context)) {
     return fail(403, "Cross-site requests are not allowed.");
@@ -40,7 +42,12 @@ export const POST: APIRoute = async (context) => {
     if (!row) {
       return fail(400, "That code is wrong or has already been used.");
     }
-    await startSession(db, context, row.user_id);
+    const { token, statements } = await sessionStatements(db, row.user_id);
+    await db.batch([
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
+      ...statements,
+    ]);
+    setSessionCookie(context, token);
     return json({ signedIn: true, recovered: true });
   } catch {
     return unavailable();

@@ -13,7 +13,7 @@ export type LimitName =
 const LIMIT_PERIOD_SECONDS = 60;
 
 // Astro throws if it can't tell the address at all.
-const visitorOf = (context: APIContext) => {
+export const visitorOf = (context: APIContext) => {
   try {
     return context.clientAddress;
   } catch {

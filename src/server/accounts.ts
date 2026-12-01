@@ -78,6 +78,18 @@ export const startSession = async (db: D1Database, context: APIContext, userId: 
   setSessionCookie(context, token);
 };
 
+// Signs out the user's other browsers, keeping this request's session.
+export const otherSessionsStatement = async (
+  db: D1Database,
+  context: Pick<APIContext, "cookies">,
+  userId: string
+) => {
+  const token = context.cookies.get(SESSION_COOKIE)?.value;
+  return db
+    .prepare("DELETE FROM sessions WHERE user_id = ? AND id <> ?")
+    .bind(userId, token ? await sha256Hex(token) : "");
+};
+
 export const endSession = async (db: D1Database, context: APIContext) => {
   const token = context.cookies.get(SESSION_COOKIE)?.value;
   if (token) {
@@ -145,12 +157,6 @@ export const recoveryCodeStatements = async (db: D1Database, userId: string) => 
       ),
     ],
   };
-};
-
-export const replaceRecoveryCodes = async (db: D1Database, userId: string) => {
-  const { codes, statements } = await recoveryCodeStatements(db, userId);
-  await db.batch(statements);
-  return codes;
 };
 
 // Turnstile runs only when a secret is configured (TURNSTILE_SECRET_KEY).

@@ -31,6 +31,12 @@ export const POST: APIRoute = async (context) => {
   try {
     const body = await readJson(context.request);
     const signedIn = await currentUserId(db, context);
+    if (body.mode === "register" && signedIn) {
+      return fail(409, "You're already signed in. Reload the page to see your account.");
+    }
+    if (body.mode === "add" && !signedIn) {
+      return fail(401, "Sign in first.");
+    }
     if (!signedIn) {
       const ip = context.request.headers.get("cf-connecting-ip");
       if (!(await passesTurnstile(body.turnstileToken, ip))) {

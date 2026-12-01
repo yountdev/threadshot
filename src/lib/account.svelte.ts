@@ -160,7 +160,10 @@ class AccountStore {
     const start = await send<{
       challengeId: string;
       options: PublicKeyCredentialCreationOptionsJSON;
-    }>("/api/auth/register-options", "POST", { turnstileToken: options.turnstileToken });
+    }>("/api/auth/register-options", "POST", {
+      mode: "register",
+      turnstileToken: options.turnstileToken,
+    });
     let response;
     try {
       response = await startRegistration({ optionsJSON: start.options });
@@ -177,6 +180,11 @@ class AccountStore {
       settings: options.settings,
     });
     await this.refresh();
+    if (!Array.isArray(done.recoveryCodes)) {
+      throw new AccountError(
+        "Your account was made, but its recovery codes didn't arrive. Make new ones from your account."
+      );
+    }
     return done.recoveryCodes;
   };
 
@@ -212,7 +220,7 @@ class AccountStore {
     const start = await send<{
       challengeId: string;
       options: PublicKeyCredentialCreationOptionsJSON;
-    }>("/api/auth/register-options", "POST", {});
+    }>("/api/auth/register-options", "POST", { mode: "add" });
     let response;
     try {
       response = await startRegistration({ optionsJSON: start.options });

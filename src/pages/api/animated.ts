@@ -2,7 +2,7 @@ import type { APIContext, APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
 import { requireUser } from "../../server/accounts";
-import { limitVisitor } from "../../server/edge";
+import { limitVisitor, visitorOf } from "../../server/edge";
 import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota";
 import { createRateLimit } from "../../server/rateLimit";
 
@@ -24,13 +24,13 @@ const json = (body: QuotaResult, status = 200) =>
 const unavailable: QuotaResult = { available: false, reason: "site", retryAfter: 3600 };
 const signIn: QuotaResult = { available: false, reason: "signin", retryAfter: 0 };
 
-const quota = async (userId: string, spend: boolean) => {
+const quota = async (context: APIContext, userId: string, spend: boolean) => {
   const store = env.LIMITS as QuotaStore | undefined;
   if (!store) {
     return unavailable;
   }
   try {
-    return await checkQuota(store, userId, { spend });
+    return await checkQuota(store, userId, { spend, visitor: visitorOf(context) });
   } catch {
     return unavailable;
   }
@@ -54,7 +54,7 @@ export const GET: APIRoute = async (context) => {
   if (userId instanceof Response) {
     return userId;
   }
-  const result = await quota(userId, false);
+  const result = await quota(context, userId, false);
   return json(result, result.available ? 200 : 429);
 };
 
@@ -65,10 +65,12 @@ export const POST: APIRoute = async (context) => {
     return userId;
   }
   const retryAfter =
-    isLimited(userId) || (await limitVisitor("ANIMATED_EXPORT_LIMIT", context, userId));
+    isLimited(userId) ||
+    (await limitVisitor("ANIMATED_EXPORT_LIMIT", context, userId)) ||
+    (await limitVisitor("ANIMATED_EXPORT_LIMIT", context));
   if (retryAfter) {
     return json({ available: false, reason: "account", retryAfter }, 429);
   }
-  const result = await quota(userId, true);
+  const result = await quota(context, userId, true);
   return json(result, result.available ? 200 : 429);
 };
