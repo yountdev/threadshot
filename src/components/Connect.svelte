@@ -44,7 +44,7 @@
   <div
     class={[
       "flex flex-wrap items-center justify-between gap-3",
-      !isEmbedded && "border border-line p-4",
+      !isEmbedded && "box p-4",
     ]}
   >
     <p class="text-sm">
@@ -70,7 +70,7 @@
   </div>
 {:else}
   <form
-    class={["flex flex-col gap-3", !isEmbedded && "border border-line p-4"]}
+    class={["flex flex-col gap-3", !isEmbedded && "box p-4"]}
     onsubmit={save}
     novalidate
   >
@@ -92,6 +92,8 @@
         <input
           id="{uid}-client-id"
           class="field sm:flex-1"
+          aria-describedby={error ? `${uid}-error` : undefined}
+          aria-invalid={error ? true : undefined}
           autocapitalize="off"
           autocomplete="off"
           bind:value={clientId}
@@ -126,7 +128,7 @@
     </label>
 
     {#if error}
-      <p class="text-sm font-medium text-accent" role="alert">{error}</p>
+      <p id="{uid}-error" class="text-sm font-medium text-accent" role="alert">{error}</p>
     {/if}
 
     <div class="mt-1 flex flex-wrap items-center gap-3">

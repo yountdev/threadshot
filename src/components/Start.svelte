@@ -113,7 +113,11 @@
   const bookmark = bookmarkletHref(window.location.origin);
 
   const copy = async (what: "command" | "bookmark", text: string) => {
-    await navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return;
+    }
     copied = what;
     setTimeout(() => (copied = null), 2000);
   };
@@ -312,12 +316,13 @@
       <input
         id="url-input"
         class="field"
-        aria-describedby="url-error"
+        aria-describedby={error ? "url-error" : undefined}
+        aria-invalid={error ? true : undefined}
         autocapitalize="off"
         autocomplete="off"
         bind:value={link}
         inputmode="url"
-        placeholder="https://www.reddit.com/r/woodworking/comments/..."
+        placeholder="https://www.reddit.com/r/woodworking/comments/…"
         spellcheck="false"
         type="text"
       />
@@ -423,12 +428,13 @@
           id="x-url-input"
           onpaste={goOnPaste}
           class="field min-w-0 sm:flex-1"
-          aria-describedby="x-url-error"
+          aria-describedby={xError ? "x-url-error" : undefined}
+          aria-invalid={xError ? true : undefined}
           autocapitalize="off"
           autocomplete="off"
           bind:value={xLink}
           inputmode="url"
-          placeholder="https://x.com/username/status/..."
+          placeholder="https://x.com/username/status/…"
           spellcheck="false"
           type="text"
         />
@@ -458,7 +464,12 @@
 
 {#snippet methodsSection()}
   <section class="panel">
-    <div class="grid grid-cols-3 divide-x-2 divide-ink border-b-2 border-ink">
+    <div
+      class={[
+        "grid grid-cols-3 divide-x-2 divide-ink",
+        showMethods && "border-b-2 border-ink",
+      ]}
+    >
       {#each methods as id (id)}
         <button
           class="block-control h-12"

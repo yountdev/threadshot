@@ -8,6 +8,7 @@
   import { editorTargetInText } from "../lib/links";
   import HistoryItem from "./account/HistoryItem.svelte";
   import Start from "./Start.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   const RECENT = 8;
   const SETUP_HASHES = new Set(["x", "key", "no-key", "shortcut", "extension", "bookmark"]);
@@ -145,13 +146,14 @@
       <input
         id="home-link"
         class="field"
-        aria-describedby="home-link-error"
+        aria-describedby={linkError ? "home-link-error" : undefined}
+        aria-invalid={linkError ? true : undefined}
         autocapitalize="off"
         autocomplete="off"
         bind:value={link}
         inputmode="url"
         onpaste={onPaste}
-        placeholder="https://x.com/username/status/..."
+        placeholder="https://x.com/username/status/…"
         spellcheck="false"
         type="text"
       />
@@ -207,7 +209,7 @@
     {#if !historyEnabled}
       <p class="panel p-5" role="status">
         History is off, so new images aren't kept.
-        <a class="link" href="/account">Turn it on in settings</a>
+        <a class="link" href="/account">Turn it on in settings</a>.
       </p>
     {/if}
 
@@ -219,7 +221,7 @@
         <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={load} type="button">Try again</button>
       </div>
     {:else if !isLoaded}
-      <p class="text-ink-2">Loading…</p>
+      <div class="flex items-center gap-3 text-ink-2"><Spinner /> Loading history…</div>
     {:else if entries.length === 0}
       {#if historyEnabled}
         <p class="panel p-5 text-ink-2">
