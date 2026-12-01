@@ -1,5 +1,5 @@
-// A bookmark that runs on a post page on X, Reddit or Hacker News. Posts on X
-// and HN load on this app's server with no key, so there it only opens the
+// A bookmark that runs on a post page on X, Reddit, Hacker News or Bluesky.
+// Posts on X, HN and Bluesky load on this app's server with no key, so there it only opens the
 // editor with the post's id.
 //
 // On a reddit.com post page Because it runs on reddit.com
@@ -35,6 +35,16 @@ export const bookmarkletHref = (appOrigin: string): string => {
     if (!window.open(url, "threadshot")) location.href = url;
     return;
   }
+  if (/^(www\\.)?bsky\\.app$/.test(location.hostname)) {
+    const post = /^\\/profile\\/([^/]+)\\/post\\/([\\w.~-]+)/.exec(location.pathname);
+    if (!post) {
+      alert("Open a post on Bluesky first, then click this bookmark again.");
+      return;
+    }
+    const url = origin + "/generate?bsky=" + encodeURIComponent(decodeURIComponent(post[1]).toLowerCase() + "/" + post[2]);
+    if (!window.open(url, "threadshot")) location.href = url;
+    return;
+  }
   if (/(^|\\.)ycombinator\\.com$/.test(location.hostname)) {
     const item = location.pathname === "/item" && /^\\d+$/.exec(new URLSearchParams(location.search).get("id") || "");
     if (!item) {
@@ -46,7 +56,7 @@ export const bookmarkletHref = (appOrigin: string): string => {
     return;
   }
   if (!/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
-    alert("Open a post on Reddit, X or Hacker News first, then click this bookmark again.");
+    alert("Open a post on Reddit, X, Hacker News or Bluesky first, then click this bookmark again.");
     return;
   }
   const nonce = Math.random().toString(36).slice(2);

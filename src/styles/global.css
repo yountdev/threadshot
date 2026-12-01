@@ -165,12 +165,9 @@
     @apply bg-canvas;
   }
 
-  .options-tab {
-    @apply -mb-px h-10 cursor-pointer border-b-2 border-transparent text-sm font-medium text-ink-2 tabular-nums transition-colors duration-150 hover:text-ink;
-  }
-
-  .options-tab[aria-pressed="true"] {
-    @apply border-ink font-semibold text-ink;
+  /* A saved style in the editor's delete list. */
+  .style-chip {
+    @apply inline-flex h-9 max-w-56 cursor-pointer items-center truncate rounded-ui border border-ink px-3 text-sm font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line pointer-coarse:h-11;
   }
 
   /* The Reddit / X choice at the top of the home page. */
@@ -192,7 +189,10 @@
 
   /* The home page preview shows a sample from the chosen platform. */
   body:not([data-platform="reddit"]) [data-preview="reddit"],
-  body[data-platform="reddit"] [data-preview="x"] {
+  body:not([data-platform="hn"]) [data-preview="hn"],
+  body:not([data-platform="bsky"]) [data-preview="bsky"],
+  body:not([data-platform="mastodon"]) [data-preview="mastodon"],
+  body:is([data-platform="reddit"], [data-platform="hn"], [data-platform="bsky"], [data-platform="mastodon"]) [data-preview="x"] {
     display: none;
   }
 
@@ -467,8 +467,8 @@
   .link,
   .nav-link,
   .menu-link,
-  .options-tab,
   .platform-option,
+  .style-chip,
   .block-control,
   .field,
   .accordion-panel,

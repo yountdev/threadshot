@@ -6,11 +6,12 @@
   import { account, errorMessage, type HistoryEntry } from "../lib/account.svelte";
   import { credentials } from "../lib/credentials.svelte";
   import { HistoryRemoval } from "../lib/historyRemoval.svelte";
-  import { editorTargetInText } from "../lib/links";
+  import { editorTargetInText, mastodonTargetInText } from "../lib/links";
   import HistoryItem from "./account/HistoryItem.svelte";
   import UndoToast from "./account/UndoToast.svelte";
   import PasteHint from "./PasteHint.svelte";
   import Start from "./Start.svelte";
+  import TryMastodon from "./TryMastodon.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
   const RECENT = 8;
@@ -18,6 +19,8 @@
 
   let link = $state("");
   let linkError = $state("");
+  // A link no site claims may still be a post on a Mastodon server.
+  let mastodonTry = $state<string | null>(null);
   let entries = $state<HistoryEntry[]>([]);
   let hasMore = $state(false);
   let isLoaded = $state(false);
@@ -103,11 +106,15 @@
   // Reddit links open in the editor only with a Reddit key.
   const openLink = (text: string) => {
     linkError = "";
+    mastodonTry = null;
     const target = editorTargetInText(text, location.host);
     if (!target) {
-      linkError = text.trim()
-        ? "That does not look like a link to a post on X, Reddit or Hacker News."
-        : "Paste a link to a post on X, Reddit or Hacker News first.";
+      mastodonTry = mastodonTargetInText(text)?.path ?? null;
+      linkError = mastodonTry
+        ? "Threadshot doesn't know that site."
+        : text.trim()
+          ? "That does not look like a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon."
+          : "Paste a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon first.";
       return false;
     }
     if (target.platform === "reddit" && credentials.value === null) {
@@ -126,7 +133,7 @@
 
   const onPaste = (event: ClipboardEvent) => {
     const text = event.clipboardData?.getData("text") ?? "";
-    if (editorTargetInText(text, location.host)) {
+    if (editorTargetInText(text, location.host) || mastodonTargetInText(text)) {
       event.preventDefault();
       link = text;
       openLink(text);
@@ -149,7 +156,7 @@
   <section class="flex min-w-0 flex-col gap-6" aria-labelledby="new-image">
     <h1 id="new-image" class="heading text-4xl leading-[1.02] sm:text-5xl">New image</h1>
     <form class="panel flex flex-col gap-3 p-4 sm:p-5" onsubmit={submit} novalidate>
-      <label class="font-semibold" for="home-link">Paste a link from X, Reddit or Hacker News</label>
+      <label class="font-semibold" for="home-link">Paste a link from X, Reddit, Hacker News, Bluesky or Mastodon</label>
       <input
         id="home-link"
         class="field"
@@ -166,6 +173,9 @@
       />
       {#if linkError}
         <p id="home-link-error" class="text-sm font-medium text-accent" role="alert">{linkError}</p>
+        {#if mastodonTry}
+          <TryMastodon path={mastodonTry} />
+        {/if}
       {/if}
       <div class="flex flex-col gap-3 sm:flex-row">
         <button class="btn btn-primary sm:flex-1" type="submit">Generate</button>

@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { editorTargetInText } from "../lib/links";
+import { editorTargetInText, mastodonTargetInText } from "../lib/links";
 
 // Opens whatever link it is given in the editor. The iOS Shortcut sends X links
 // here, and Android lists the installed site in its Share sheet with this as
@@ -16,14 +16,28 @@ if (target) {
   return Astro.redirect(target.path, 303);
 }
 
+// A post on a Mastodon server with its own domain is only tried when asked.
+const mastodon = mastodonTargetInText(shared);
+
 Astro.response.status = 400;
 ---
 
 <Base title="Link not found | Threadshot" noindex>
   <div class="mx-auto max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
     <h1 class="heading max-w-3xl text-4xl leading-[1.02] text-balance sm:text-5xl">
-      That does not look like a link to a post on X, Reddit or Hacker News.
+      {mastodon
+        ? "Threadshot doesn't know that site."
+        : "That does not look like a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon."}
     </h1>
+    {mastodon && (
+      <p class="mt-4 max-w-xl text-ink-2">
+        Many Mastodon servers have their own domain, so Threadshot can ask that
+        server for the post.
+      </p>
+      <p class="mt-4">
+        <a href={mastodon.path} class="btn btn-primary">Try as a Mastodon post</a>
+      </p>
+    )}
     <p class="mt-4">
       <a href="/" class="link">Try another link</a>
     </p>

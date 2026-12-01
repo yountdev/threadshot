@@ -1,11 +1,13 @@
 // Pasting or dropping a post link anywhere on the site opens it in the editor.
-import { editorTargetInText, type LinkTarget } from "./links.ts";
+import { editorTargetInText, mastodonTargetInText, type LinkTarget } from "./links.ts";
 
 export type PasteAction =
   | { kind: "open"; target: LinkTarget }
   // The editor already shows a post, so ask before replacing it.
   | { kind: "confirm"; target: LinkTarget }
   | { kind: "same" }
+  // No site claims the link, but it is shaped like a post on a Mastodon server.
+  | { kind: "try-mastodon"; target: LinkTarget }
   | { kind: "not-a-link" };
 
 interface Place {
@@ -14,7 +16,7 @@ interface Place {
   search: string;
 }
 
-const POST_PARAMS = ["x", "hn", "sub", "postId", "commentId", "share", "sample"];
+const POST_PARAMS = ["x", "hn", "bsky", "mastodon", "sub", "postId", "commentId", "share", "sample"];
 
 const postKey = (search: string) => {
   const params = new URLSearchParams(search);
@@ -29,7 +31,8 @@ export const pasteActionFor = (text: string, place: Place): PasteAction | null =
   }
   const target = editorTargetInText(text, place.host);
   if (!target) {
-    return { kind: "not-a-link" };
+    const mastodon = mastodonTargetInText(text);
+    return mastodon ? { kind: "try-mastodon", target: mastodon } : { kind: "not-a-link" };
   }
   const isEditing = place.pathname === "/generate" && place.search.length > 1;
   if (!isEditing) {
@@ -53,6 +56,12 @@ export const textOfDrop = (getData: (type: string) => string) => {
   return [...links, getData("text/plain")].join(" ").trim();
 };
 
-const PLATFORM_NAMES = { x: "X post", reddit: "Reddit post", hn: "Hacker News post" };
+const PLATFORM_NAMES = {
+  x: "X post",
+  reddit: "Reddit post",
+  hn: "Hacker News post",
+  bsky: "Bluesky post",
+  mastodon: "Mastodon post",
+};
 
 export const platformName = (target: LinkTarget) => PLATFORM_NAMES[target.platform];

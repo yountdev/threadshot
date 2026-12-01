@@ -3,10 +3,12 @@ import type { APIRoute } from "astro";
 import { edgeCached } from "../../server/edge";
 import {
   allowedImageType,
+  httpsTarget,
   MAX_IMAGE_BYTES,
   parseImageTarget,
   readLimitedBody,
 } from "../../server/img";
+import { isMastodonMediaHost } from "../../server/mastodon";
 import { createRateLimit } from "../../server/rateLimit";
 import { visitorOf } from "../../server/xAccess";
 import { USER_AGENT } from "../../server/reddit";
@@ -28,7 +30,20 @@ export const GET: APIRoute = async (context) => {
     });
   }
 
-  const target = parseImageTarget(url.searchParams.get("u") ?? "");
+  const raw = url.searchParams.get("u") ?? "";
+  // Mastodon servers each host their own pictures, so a host seen in a thread
+  // /api/mastodon loaded here is allowed too.
+  let target = parseImageTarget(raw);
+  const other = target ? null : httpsTarget(raw);
+  if (
+    other &&
+    (await isMastodonMediaHost(other.hostname, {
+      cache: typeof caches === "undefined" ? null : caches.default,
+      origin: url.origin,
+    }))
+  ) {
+    target = other;
+  }
   if (!target) {
     return new Response("Host not allowed", { status: 400 });
   }

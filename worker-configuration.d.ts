@@ -11,6 +11,9 @@ interface __BaseEnv_Env {
 	AUTH_LIMIT: RateLimit;
 	HISTORY_LIMIT: RateLimit;
 	HN_API_LIMIT: RateLimit;
+	BSKY_API_LIMIT: RateLimit;
+	MASTODON_API_LIMIT: RateLimit;
+	MASTODON_LOOKUP_LIMIT: RateLimit;
 	ASSETS: Fetcher;
 	TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30";
 }

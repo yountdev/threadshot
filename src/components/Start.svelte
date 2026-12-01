@@ -11,9 +11,10 @@
   import { bookmarkletHref } from "../lib/bookmarklet";
   import { credentials } from "../lib/credentials.svelte";
   import { detectDevice, methodsFor, type SendMethod } from "../lib/device";
-  import { editorTargetInText, type Platform } from "../lib/links";
+  import { editorTargetInText, mastodonTargetInText, type Platform } from "../lib/links";
   import Connect from "./Connect.svelte";
   import PasteHint from "./PasteHint.svelte";
+  import TryMastodon from "./TryMastodon.svelte";
   import Segmented from "./ui/Segmented.svelte";
 
 
@@ -49,8 +50,16 @@
     { value: "x", name: "X", detail: "Posts and the replies they answer" },
     { value: "reddit", name: "Reddit", detail: "Posts and comment threads" },
     { value: "hn", name: "Hacker News", detail: "Stories and comment threads" },
+    { value: "bsky", name: "Bluesky", detail: "Posts and their replies" },
+    { value: "mastodon", name: "Mastodon", detail: "Posts and replies, any server" },
   ];
-  const SITE_NAMES: Record<Platform, string> = { x: "X", reddit: "Reddit", hn: "Hacker News" };
+  const SITE_NAMES: Record<Platform, string> = {
+    x: "X",
+    reddit: "Reddit",
+    hn: "Hacker News",
+    bsky: "Bluesky",
+    mastodon: "Mastodon",
+  };
   // X comes first, unless a saved Reddit key says this visitor uses Reddit.
   let platform = $state<Platform>(credentials.value ? "reddit" : "x");
   const site = $derived(SITE_NAMES[platform]);
@@ -66,7 +75,7 @@
 
   const readHash = () => {
     const hash = window.location.hash.slice(1);
-    if (hash === "x" || hash === "hn") {
+    if (hash === "x" || hash === "hn" || hash === "bsky" || hash === "mastodon") {
       platform = hash;
       return;
     }
@@ -129,7 +138,7 @@
     copyTimer = setTimeout(() => (copyState = null), 2000);
   };
 
-  const NOT_A_LINK = "That does not look like a link to a post on X, Reddit or Hacker News.";
+  const NOT_A_LINK = "That does not look like a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon.";
 
   // Where a pasted link opens in the editor, or an error to show.
   const editorUrlFor = (value: string): { url: string } | { error: string } => {
@@ -153,10 +162,18 @@
     window.location.href = result.url;
   };
 
-  // X and Hacker News posts need no key, so their link field is always there.
+  // X, Hacker News, Bluesky and Mastodon posts need no key, so their link
+  // field is always there.
   // Any post link works in it, whichever site is picked.
   let xLink = $state("");
   let xError = $state("");
+  // A link no site claims may still be a post on a Mastodon server.
+  let mastodonTry = $state<string | null>(null);
+
+  const offerMastodon = (text: string) => {
+    mastodonTry = mastodonTargetInText(text)?.path ?? null;
+    return mastodonTry !== null;
+  };
 
   const xPathIn = (text: string) => {
     const target = editorTargetInText(text, window.location.host);
@@ -168,9 +185,11 @@
     xError = "";
     const path = xPathIn(xLink);
     if (!path) {
-      xError = xLink.trim()
-        ? `That does not look like a link to a post on ${site}.`
-        : `Paste a link to a post on ${site} first.`;
+      xError = offerMastodon(xLink)
+        ? "Threadshot doesn't know that site."
+        : xLink.trim()
+          ? `That does not look like a link to a post on ${site}.`
+          : `Paste a link to a post on ${site} first.`;
       return;
     }
     window.location.href = path;
@@ -178,10 +197,13 @@
 
   // Pasting a link is enough; there is nothing else to fill in.
   const goOnPaste = (event: ClipboardEvent) => {
-    const path = xPathIn(event.clipboardData?.getData("text") ?? "");
+    const text = event.clipboardData?.getData("text") ?? "";
+    const path = xPathIn(text);
     if (path) {
       event.preventDefault();
       window.location.href = path;
+    } else if (offerMastodon(text)) {
+      xError = "Threadshot doesn't know that site.";
     }
   };
 
@@ -196,9 +218,12 @@
       xError = "Your browser did not allow reading the clipboard. Paste the link into the field instead.";
       return;
     }
+    xLink = text;
     const path = xPathIn(text);
     if (path) {
       window.location.href = path;
+    } else if (offerMastodon(text)) {
+      xError = "Threadshot doesn't know that site.";
     } else {
       xError = `The clipboard does not hold a link to a post on ${site}. Copy one first.`;
     }
@@ -452,7 +477,11 @@
           inputmode="url"
           placeholder={platform === "hn"
             ? "https://news.ycombinator.com/item?id=…"
-            : "https://x.com/username/status/…"}
+            : platform === "bsky"
+              ? "https://bsky.app/profile/…/post/…"
+              : platform === "mastodon"
+                ? "https://mastodon.social/@username/…"
+                : "https://x.com/username/status/…"}
           spellcheck="false"
           type="text"
         />
@@ -472,6 +501,9 @@
         <p id="x-url-error" class="text-sm font-medium text-accent" role="alert">
           {xError}
         </p>
+        {#if mastodonTry}
+          <TryMastodon path={mastodonTry} />
+        {/if}
       {/if}
       <PasteHint />
     </form>
@@ -522,10 +554,21 @@
 {/snippet}
 
 <div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
-  <div class="grid grid-cols-3 gap-3" aria-label="Send from" role="group">
-    {#each PLATFORMS as option (option.value)}
+  <div
+    class="grid grid-cols-2 gap-3 lg:grid-cols-6"
+    aria-label="Send from"
+    role="group"
+  >
+    {#each PLATFORMS as option, i (option.value)}
+      <!-- A subgrid keeps the details level when "Hacker News" wraps. -->
       <button
-        class="platform-option"
+        class={[
+          "platform-option sm:row-span-2 sm:grid sm:grid-rows-subgrid",
+          // Three across, then two wider ones; in two columns the odd one
+          // out takes a whole row.
+          i < 3 ? "lg:col-span-2" : "lg:col-span-3",
+          i === PLATFORMS.length - 1 && "max-lg:col-span-2",
+        ]}
         aria-pressed={platform === option.value}
         onclick={() => choosePlatform(option.value)}
         type="button"
@@ -536,14 +579,35 @@
     {/each}
   </div>
 
-  {#if platform === "hn"}
+  {#if platform === "bsky"}
     {#if !isSetupOnly}
       {@render xLinkSection()}
+      <p class="mt-2 font-semibold">Or send posts from Bluesky in one tap</p>
     {/if}
-    <p class="text-sm text-ink-2">
-      The browser bookmark set up under X or Reddit sends Hacker News stories
-      and comments here too.
-    </p>
+    <!-- Only the bookmark runs on bsky.app; the extension and Shortcut don't. -->
+    <section class="panel flex flex-col gap-4 p-4 sm:p-5">
+      <h2 class="heading text-2xl">{METHODS.bookmark.title}</h2>
+      {@render bookmarkSteps()}
+    </section>
+  {:else if platform === "hn"}
+    {#if !isSetupOnly}
+      {@render xLinkSection()}
+      <p class="mt-2 font-semibold">Or send stories from Hacker News in one tap</p>
+    {/if}
+    <!-- Only the bookmark runs on Hacker News; the extension and Shortcut don't. -->
+    <section class="panel flex flex-col gap-4 p-4 sm:p-5">
+      <h2 class="heading text-2xl">{METHODS.bookmark.title}</h2>
+      {@render bookmarkSteps()}
+    </section>
+  {:else if platform === "mastodon"}
+    <!-- Nothing runs on Mastodon to send a post in one tap; links work. -->
+    {#if isSetupOnly}
+      <p class="text-sm text-ink-2">
+        Paste a link to a Mastodon post in the box above. Any server works.
+      </p>
+    {:else}
+      {@render xLinkSection()}
+    {/if}
   {:else if platform === "x"}
     {#if !isSetupOnly}
       {@render xLinkSection()}

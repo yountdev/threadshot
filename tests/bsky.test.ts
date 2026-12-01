@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+
+import { applyCensoring } from "../src/functions/util/censorText.ts";
+import { bskyRefFrom, editorTargetFor, editorTargetInText } from "../src/lib/links.ts";
+import { canonicalSourceUrl } from "../src/server/historyCore.ts";
+import {
+  BSKY_ACTOR,
+  BskyApiError,
+  bskyHtml,
+  fetchBskyThread,
+  MAX_REPLIES,
+  threadOf,
+  type PostView,
+  type ThreadNode,
+} from "../src/server/bsky.ts";
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+const THREAD = "app.bsky.feed.defs#threadViewPost";
+
+const author = (handle: string, extra: object = {}) => ({
+  did: `did:plc:${handle.split(".")[0]}`,
+  handle,
+  displayName: handle.split(".")[0].toUpperCase(),
+  avatar: `https://cdn.bsky.app/img/avatar/plain/did:plc:x/${handle}`,
+  ...extra,
+});
+
+const view = (rkey: string, handle: string, text: string, extra: Partial<PostView> = {}): PostView => ({
+  uri: `at://did:plc:${handle.split(".")[0]}/app.bsky.feed.post/${rkey}`,
+  author: author(handle),
+  record: { text, createdAt: "2026-11-30T10:00:00.000Z" },
+  indexedAt: "2026-11-30T10:00:01.000Z",
+  likeCount: 5,
+  replyCount: 2,
+  repostCount: 1,
+  ...extra,
+});
+
+const node = (post: PostView, extra: Partial<ThreadNode> = {}): ThreadNode => ({
+  $type: THREAD,
+  post,
+  ...extra,
+});
+
+test("bskyHtml links facets by UTF-8 byte offsets and escapes the rest", () => {
+  const text = "héllo 👋 @bob.bsky.social <b>\n\nsee example.com";
+  const bytes = new TextEncoder().encode(text);
+  const at = (part: string) => new TextEncoder().encode(text.slice(0, text.indexOf(part))).length;
+  const mention = { start: at("@bob"), end: at("@bob") + "@bob.bsky.social".length };
+  const link = { start: at("example.com"), end: bytes.length };
+  const html = bskyHtml(text, [
+    {
+      index: { byteStart: mention.start, byteEnd: mention.end },
+      features: [{ $type: "app.bsky.richtext.facet#mention" }],
+    },
+    {
+      index: { byteStart: link.start, byteEnd: link.end },
+      features: [{ $type: "app.bsky.richtext.facet#link" }],
+    },
+    // Out of range and overlapping facets are dropped.
+    { index: { byteStart: 2, byteEnd: 9999 }, features: [{ $type: "app.bsky.richtext.facet#link" }] },
+    { index: { byteStart: mention.start + 1, byteEnd: mention.end }, features: [{ $type: "app.bsky.richtext.facet#tag" }] },
+  ]);
+  assert.equal(
+    html,
+    "<p>héllo 👋 <a>@bob.bsky.social</a> &lt;b&gt;</p><p>see <a>example.com</a></p>",
+  );
+});
+
+test("bskyHtml keeps single line breaks and ignores empty text", () => {
+  assert.equal(bskyHtml("one\ntwo"), "<p>one<br>two</p>");
+  assert.equal(bskyHtml(undefined), "");
+});
+
+test("threadOf maps the post, parents, images with alt text and a quote", () => {
+  const root = view("3main", "alice.bsky.social", "Main post", {
+    embed: {
+      $type: "app.bsky.embed.recordWithMedia#view",
+      media: {
+        $type: "app.bsky.embed.images#view",
+        images: [
+          {
+            thumb: "https://cdn.bsky.app/img/feed_thumbnail/plain/a.jpg",
+            fullsize: "https://cdn.bsky.app/img/feed_fullsize/plain/a.jpg",
+            alt: " A dog ",
+            aspectRatio: { width: 4, height: 3 },
+          },
+        ],
+      },
+      record: {
+        record: {
+          $type: "app.bsky.embed.record#viewRecord",
+          uri: "at://did:plc:carol/app.bsky.feed.post/3quote",
+          author: author("carol.bsky.social"),
+          value: { text: "Quoted", createdAt: "2026-11-29T10:00:00.000Z" },
+          indexedAt: "2026-11-29T10:00:00.000Z",
+        },
+      },
+    },
+  });
+  const grandparent = node(view("3gp", "dan.example.com", "Top"));
+  const parent = node(view("3parent", "bob.bsky.social", "Parent"), { parent: grandparent });
+  const thread = threadOf({ thread: node(root, { parent }) });
+
+  assert.equal(thread.post.id, "3main");
+  assert.equal(thread.post.author.name, "ALICE");
+  assert.equal(thread.post.html, "<p>Main post</p>");
+  assert.equal(thread.post.createdUtc, Date.parse("2026-11-30T10:00:00.000Z") / 1000);
+  assert.deepEqual(thread.post.media, [
+    {
+      type: "photo",
+      url: "https://cdn.bsky.app/img/feed_fullsize/plain/a.jpg",
+      width: 4,
+      height: 3,
+      alt: "A dog",
+    },
+  ]);
+  assert.equal(thread.post.quoted?.id, "3quote");
+  assert.equal(thread.post.quoted?.author.handle, "carol.bsky.social");
+  assert.equal(thread.post.replyingTo, "bob.bsky.social");
+  assert.equal(thread.post.parent?.id, "3parent");
+  assert.equal(thread.post.parent?.parent?.id, "3gp");
+  assert.equal(thread.post.parent?.parent?.parent, undefined);
+});
+
+test("threadOf turns a link embed into a card and a video into its thumbnail", () => {
+  const thread = threadOf({
+    thread: node(view("3a", "alice.bsky.social", "Link", {
+      embed: {
+        $type: "app.bsky.embed.external#view",
+        external: { uri: "https://www.example.com/story", title: "A story", thumb: "https://cdn.bsky.app/t.jpg" },
+      },
+    }), {
+      replies: [
+        node(view("3v", "bob.bsky.social", "", {
+          embed: {
+            $type: "app.bsky.embed.video#view",
+            thumbnail: "https://video.bsky.app/watch/x/thumbnail.jpg",
+            aspectRatio: { width: 16, height: 9 },
+          },
+        })),
+      ],
+    }),
+  });
+  assert.deepEqual(thread.post.card, {
+    title: "A story",
+    domain: "example.com",
+    image: "https://cdn.bsky.app/t.jpg",
+  });
+  assert.equal(thread.replies[0].media[0].type, "video");
+  assert.equal(thread.replies[0].media[0].width, 16);
+});
+
+test("threadOf drops hidden, blocked and signed-in-only replies, and caps the rest", () => {
+  const hiddenUri = "at://did:plc:hid/app.bsky.feed.post/3hid";
+  const many = Array.from({ length: MAX_REPLIES + 5 }, (_, index) =>
+    node(view(`3r${index}`, "fan.bsky.social", `Reply ${index}`)),
+  );
+  const thread = threadOf({
+    thread: node(view("3a", "alice.bsky.social", "Hi"), {
+      replies: [
+        node({ ...view("3hid", "hid.bsky.social", "Hidden"), uri: hiddenUri }),
+        { $type: "app.bsky.feed.defs#blockedPost", blocked: true },
+        { $type: "app.bsky.feed.defs#notFoundPost", notFound: true },
+        node({
+          ...view("3priv", "priv.bsky.social", "Private"),
+          author: author("priv.bsky.social", { labels: [{ val: "!no-unauthenticated" }] }),
+        }),
+        ...many,
+      ],
+    }),
+    threadgate: { record: { hiddenReplies: [hiddenUri] } },
+  });
+  assert.equal(thread.replies.length, MAX_REPLIES);
+  assert.equal(thread.replies[0].id, "3r0");
+});
+
+test("threadOf refuses a missing post and a signed-in-only author", () => {
+  assert.throws(
+    () => threadOf({ thread: { $type: "app.bsky.feed.defs#notFoundPost", notFound: true } }),
+    (error) => error instanceof BskyApiError && error.status === 404,
+  );
+  assert.throws(
+    () =>
+      threadOf({
+        thread: node({
+          ...view("3a", "priv.bsky.social", "Hi"),
+          author: author("priv.bsky.social", { labels: [{ val: "!no-unauthenticated" }] }),
+        }),
+      }),
+    (error) => error instanceof BskyApiError && error.status === 403,
+  );
+});
+
+test("a post dated in the future takes the time Bluesky indexed it", () => {
+  const thread = threadOf({
+    thread: node(view("3a", "alice.bsky.social", "Hi", {
+      record: { text: "Hi", createdAt: "2099-01-01T00:00:00.000Z" },
+      indexedAt: "2026-11-30T10:00:00.000Z",
+    })),
+  });
+  assert.equal(thread.post.createdUtc, Date.parse("2026-11-30T10:00:00.000Z") / 1000);
+});
+
+test("fetchBskyThread asks the AppView once and maps its errors", async () => {
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    urls.push(String(input));
+    return Response.json({ thread: node(view("3a", "alice.bsky.social", "Hi")) });
+  }) as typeof fetch;
+  const thread = await fetchBskyThread("alice.bsky.social", "3a");
+  assert.equal(thread.post.id, "3a");
+  assert.equal(urls.length, 1);
+  const url = new URL(urls[0]);
+  assert.equal(url.hostname, "public.api.bsky.app");
+  assert.equal(url.searchParams.get("uri"), "at://alice.bsky.social/app.bsky.feed.post/3a");
+
+  globalThis.fetch = (async () =>
+    Response.json({ error: "NotFound", message: "Post not found" }, { status: 400 })) as typeof fetch;
+  await assert.rejects(fetchBskyThread("alice.bsky.social", "3a"), (error) =>
+    error instanceof BskyApiError && error.status === 404);
+
+  globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+  await assert.rejects(fetchBskyThread("alice.bsky.social", "3a"), (error) =>
+    error instanceof BskyApiError && error.status === 502);
+});
+
+test("BSKY_ACTOR takes handles and DIDs but not paths or bare words", () => {
+  assert.ok(BSKY_ACTOR.test("alice.bsky.social"));
+  assert.ok(BSKY_ACTOR.test("did:plc:z72i7hdynmk6r22z27h6tvur"));
+  assert.ok(!BSKY_ACTOR.test("alice"));
+  assert.ok(!BSKY_ACTOR.test("alice.bsky.social/app"));
+});
+
+test("bsky.app links open the editor, with the host swapped too", () => {
+  const link = "https://bsky.app/profile/Alice.bsky.social/post/3l6oveex3ii2l";
+  assert.deepEqual(editorTargetFor(new URL(link)), {
+    platform: "bsky",
+    path: "/generate?bsky=alice.bsky.social%2F3l6oveex3ii2l",
+  });
+  assert.equal(
+    bskyRefFrom(new URL("https://threadshot.app/profile/did:plc:abc/post/3xyz")),
+    "did:plc:abc/3xyz",
+  );
+  assert.equal(bskyRefFrom(new URL("https://bsky.app/profile/alice.bsky.social")), null);
+  assert.equal(bskyRefFrom(new URL("https://evil.example/profile/a.b/post/3x")), null);
+  assert.equal(
+    editorTargetInText(`look at this ${link}.`)?.platform,
+    "bsky",
+  );
+});
+
+test("history keeps bsky.app post links in one form", () => {
+  assert.deepEqual(
+    canonicalSourceUrl("https://bsky.app/profile/Alice.bsky.social/post/3abc?ref=x"),
+    { platform: "bsky", url: "https://bsky.app/profile/alice.bsky.social/post/3abc" },
+  );
+  assert.equal(canonicalSourceUrl("https://bsky.app/profile/alice.bsky.social"), null);
+});
+
+test("redacting handles covers Bluesky's dotted handles and still X's", () => {
+  const redact = (html: string) =>
+    applyCensoring(html, { usernames: false, subreddits: false, handles: true, style: "hide" });
+  assert.equal(redact("hi @alice.bsky.social!"), "hi !");
+  assert.equal(redact("hi @jack."), "hi .");
+  assert.equal(redact("mail a@b.com"), "mail a@b.com");
+});

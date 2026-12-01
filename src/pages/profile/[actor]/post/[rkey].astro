@@ -1,0 +1,23 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import { BSKY_ACTOR, BSKY_RKEY } from "../../../../server/bsky";
+
+// A bsky.app link with the host swapped: /profile/{actor}/post/{rkey}
+const actor = (Astro.params.actor ?? "").toLowerCase();
+const rkey = Astro.params.rkey ?? "";
+
+if (BSKY_ACTOR.test(actor) && BSKY_RKEY.test(rkey)) {
+  return Astro.redirect(`/generate?${new URLSearchParams({ bsky: `${actor}/${rkey}` })}`, 308);
+}
+
+Astro.response.status = 404;
+---
+
+<Base title="Link not found | Threadshot" noindex>
+  <div class="mx-auto max-w-[1280px] px-4 py-16 lg:px-8">
+    <h1 class="heading text-3xl">That does not look like a link to a post on Bluesky.</h1>
+    <p class="mt-4">
+      <a href="/" class="link">Try another link</a>
+    </p>
+  </div>
+</Base>

@@ -3,7 +3,8 @@ import type { XPost } from "../types/x";
 // A made-up post on X for the home page preview, in the same woodworking world
 // as the sample Reddit thread. The people in it are not real. The photo is a
 // CC0 stock photo from Unsplash, via Wikimedia Commons ("Shaving wood").
-const NOW = Math.floor(Date.now() / 1000);
+// Read per call: on Workers the clock is 0 while modules load.
+const now = () => Math.floor(Date.now() / 1000);
 
 export const sampleXPost = (): XPost => ({
   id: "sample",
@@ -14,7 +15,7 @@ export const sampleXPost = (): XPost => ({
     isSquare: false,
     verified: null,
   },
-  createdUtc: NOW - 1800,
+  createdUtc: now() - 1800,
   html:
     "<p>Fourth try and the drawer finally slides like it should. Cut the tails first, pared every socket by hand, no glue in the dry fit.</p>" +
     "<p>Thanks for the tip <a>@sharp_chisel_co</a>. Marking knife over pencil changes everything. <a>#woodworking</a></p>",
@@ -33,7 +34,7 @@ export const sampleXPost = (): XPost => ({
       isSquare: true,
       verified: null,
     },
-    createdUtc: NOW - 7200,
+    createdUtc: now() - 7200,
     html: "<p>Show us your first dovetails. Gaps and all.</p>",
     likes: 840,
     replies: 312,

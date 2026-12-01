@@ -2,6 +2,7 @@
   import ChatCircle from "phosphor-svelte/lib/ChatCircle";
   import Heart from "phosphor-svelte/lib/Heart";
   import Repeat from "phosphor-svelte/lib/Repeat";
+  import Star from "phosphor-svelte/lib/Star";
 
   import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
@@ -15,11 +16,13 @@
   import XName from "./XName.svelte";
   import XReply from "./XReply.svelte";
 
+  // Bluesky and Mastodon posts share this card, with their own logo and favourite star.
   let {
     id,
     post,
     replies,
-  }: { id?: string; post: XPost; replies?: XPost[] } = $props();
+    site = "x",
+  }: { id?: string; post: XPost; replies?: XPost[]; site?: "x" | "bsky" | "mastodon" } = $props();
 
   const shownReplies = $derived(
     shownXReplies(replies, editor.xReplySort, editor.xReplyCount)
@@ -57,7 +60,7 @@
   data-theme={editor.theme}
 >
   {#if editor.showLogo}
-    <SiteLogo site="x" size={20} class="absolute top-4 right-4" />
+    <SiteLogo {site} size={20} class="absolute top-4 right-4" />
   {/if}
   {#each ancestors as above, index (above.id)}
     {@const aboveTimestamp = editor.commentTimestamp(above.createdUtc, post.createdUtc)}
@@ -112,7 +115,11 @@
         </span>
       {/if}
       <span class="inline-flex items-center gap-1">
-        <span class="text-[#f91880]"><Heart size={16} weight="fill" /></span>
+        {#if site === "mastodon"}
+          <span class="text-[#ca8f04]"><Star size={16} weight="fill" /></span>
+        {:else}
+          <span class="text-[#f91880]"><Heart size={16} weight="fill" /></span>
+        {/if}
         {formatCount(post.likes)}
       </span>
       {#if !editor.hideWatermark && !shownReplies.length}
@@ -122,7 +129,7 @@
   </article>
 
   {#each shownReplies as reply (reply.id)}
-    <XReply {reply} postUtc={post.createdUtc} />
+    <XReply {reply} {site} postUtc={post.createdUtc} />
   {/each}
 
   {#if !editor.hideWatermark && shownReplies.length}

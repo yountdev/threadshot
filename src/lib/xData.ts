@@ -4,7 +4,7 @@ import { sanitizeHtml } from "./sanitizeHtml";
 const isHttpsUrl = (value: unknown) =>
   value === undefined || (typeof value === "string" && value.startsWith("https://"));
 
-const isPost = (value: unknown, depth = 0): value is XPost => {
+export const isXPost = (value: unknown, depth = 0): value is XPost => {
   const post = value as Partial<XPost> | null;
   return (
     typeof post === "object" &&
@@ -18,22 +18,27 @@ const isPost = (value: unknown, depth = 0): value is XPost => {
     typeof post.author.handle === "string" &&
     isHttpsUrl(post.author.avatar) &&
     Array.isArray(post.media) &&
-    post.media.every((item) => isHttpsUrl(item?.url) && isHttpsUrl(item.video)) &&
+    post.media.every(
+      (item) =>
+        isHttpsUrl(item?.url) &&
+        isHttpsUrl(item.video) &&
+        (item.alt === undefined || typeof item.alt === "string")
+    ) &&
     isHttpsUrl(post.card?.image) &&
     // The main post, up to three posts above it and a quote of the top one.
     depth < 5 &&
-    (post.quoted === undefined || isPost(post.quoted, depth + 1)) &&
-    (post.parent === undefined || isPost(post.parent, depth + 1))
+    (post.quoted === undefined || isXPost(post.quoted, depth + 1)) &&
+    (post.parent === undefined || isXPost(post.parent, depth + 1))
   );
 };
 
-const cleaned = (post: XPost): XPost => ({
+export const cleanedXPost = (post: XPost): XPost => ({
   ...post,
   html: sanitizeHtml(post.html),
   fullHtml: post.fullHtml && sanitizeHtml(post.fullHtml),
   communityNote: post.communityNote && sanitizeHtml(post.communityNote),
-  quoted: post.quoted && cleaned(post.quoted),
-  parent: post.parent && cleaned(post.parent),
+  quoted: post.quoted && cleanedXPost(post.quoted),
+  parent: post.parent && cleanedXPost(post.parent),
 });
 
 export const fetchXPost = async (
@@ -46,10 +51,10 @@ export const fetchXPost = async (
     const message = (body as { error?: unknown } | null)?.error;
     throw new Error(typeof message === "string" ? message : `Request failed (${res.status})`);
   }
-  if (!isPost(body)) {
+  if (!isXPost(body)) {
     throw new Error("X sent a post this app can't read.");
   }
-  return cleaned(body);
+  return cleanedXPost(body);
 };
 
 export const fetchXReplies = async (
@@ -61,5 +66,5 @@ export const fetchXReplies = async (
   if (!res.ok || !Array.isArray(body)) {
     throw new Error("Could not load the replies.");
   }
-  return body.filter((reply) => isPost(reply)).map(cleaned);
+  return body.filter((reply) => isXPost(reply)).map(cleanedXPost);
 };

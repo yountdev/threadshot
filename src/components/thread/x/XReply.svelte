@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChatCircle from "phosphor-svelte/lib/ChatCircle";
   import Heart from "phosphor-svelte/lib/Heart";
+  import Star from "phosphor-svelte/lib/Star";
 
   import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
@@ -10,7 +11,11 @@
   import XName from "./XName.svelte";
 
   // A reply under the main post, laid out as X lists them.
-  let { reply, postUtc }: { reply: XPost; postUtc: number } = $props();
+  let {
+    reply,
+    site = "x",
+    postUtc,
+  }: { reply: XPost; site?: "x" | "bsky" | "mastodon"; postUtc: number } = $props();
 
   const showAvatar = $derived(
     editor.showXProfileIcons && !editor.isCensorUsernames
@@ -43,7 +48,11 @@
         {formatCount(reply.replies)}
       </span>
       <span class="inline-flex items-center gap-1">
-        <Heart size={15} weight="bold" />
+        {#if site === "mastodon"}
+          <Star size={15} weight="bold" />
+        {:else}
+          <Heart size={15} weight="bold" />
+        {/if}
         {formatCount(reply.likes)}
       </span>
     </div>

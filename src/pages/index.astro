@@ -1,12 +1,16 @@
 ---
 import ShareImage from "../components/thread/ShareImage.svelte";
 import XShareImage from "../components/thread/x/XShareImage.svelte";
+import HnShareImage from "../components/thread/hn/HnShareImage.svelte";
 import Home from "../components/Home.svelte";
 import Start from "../components/Start.svelte";
 import { parseComments } from "../functions/util/parseComments";
 import { parseSubmission } from "../functions/util/parseSubmission";
 import { sampleRedditResponse } from "../lib/sampleThread";
 import { sampleXPost } from "../lib/sampleXPost";
+import { sampleHnThread } from "../lib/sampleHnThread";
+import { sampleBskyThread } from "../lib/sampleBskyThread";
+import { sampleMastodonThread } from "../lib/sampleMastodonThread";
 import Base from "../layouts/Base.astro";
 import { currentUserId, database } from "../server/accounts";
 import { SESSION_COOKIE } from "../server/authCore";
@@ -30,6 +34,8 @@ if (isSignedIn) {
 
 // The hero shows the real renderer on a sample thread, not a mockup.
 const [submissionListing, commentListing] = sampleRedditResponse();
+const bsky = sampleBskyThread();
+const mastodonSample = sampleMastodonThread();
 const sample = {
   submission: parseSubmission(submissionListing.data.children[0].data, ""),
   comments: parseComments(commentListing.data.children, ""),
@@ -48,7 +54,7 @@ const sample = {
     name: "threadshot.app",
     url: new URL("/", Astro.site).href,
     description:
-      "Turn any Reddit thread or post on X into a clean, phone-sized image.",
+      "Turn posts from X, Reddit, Hacker News, Bluesky and Mastodon into clean, phone-sized images.",
     applicationCategory: "MultimediaApplication",
     operatingSystem: "Any",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -64,13 +70,15 @@ const sample = {
         Turn any post into a clean image
       </h1>
       <p class="mt-5 text-lg leading-relaxed text-ink-2">
-        Clean, phone-sized screenshots of X posts, Reddit threads and Hacker
-        News discussions, without
+        Clean, phone-sized screenshots of X posts, Reddit threads, Hacker
+        News discussions, Bluesky and Mastodon posts, without
         the clutter around them. Choose what stays in, then save the image. Try
         it on a sample{" "}
         <a class="link" href="/generate?sample=x">X post</a>,{" "}
-        <a class="link" href="/generate?sample=1">Reddit thread</a> or{" "}
-        <a class="link" href="/generate?sample=hn">Hacker News story</a>.
+        <a class="link" href="/generate?sample=1">Reddit thread</a>,{" "}
+        <a class="link" href="/generate?sample=hn">Hacker News story</a>,{" "}
+        <a class="link" href="/generate?sample=bsky">Bluesky post</a> or{" "}
+        <a class="link" href="/generate?sample=mastodon">Mastodon post</a>.
       </p>
 
       <Start client:only="svelte" />
@@ -91,6 +99,15 @@ const sample = {
         </div>
         <div data-preview="x">
           <XShareImage post={sampleXPost()} />
+        </div>
+        <div data-preview="hn">
+          <HnShareImage thread={sampleHnThread()} />
+        </div>
+        <div data-preview="bsky">
+          <XShareImage post={bsky.post} replies={bsky.replies} site="bsky" />
+        </div>
+        <div data-preview="mastodon">
+          <XShareImage site="mastodon" post={mastodonSample.post} replies={mastodonSample.replies} />
         </div>
       </div>
     </div>

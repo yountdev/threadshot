@@ -68,8 +68,9 @@ export const redactedHtml = (name: string, style: RedactStyle) => {
 const MENTION = (prefix: string) =>
   new RegExp(`(?<!\\w)(\\/?${prefix}\\/)([\\w-]+)`, "gi");
 
-// An X handle: "@name", but not the middle of an email address.
-const HANDLE = /(?<![\w@])(@)(\w{1,15})/g;
+// A handle: "@name" on X, "@name.bsky.social" on Bluesky, "@name" or
+// "@name@server" on Mastodon, but not the middle of an email address.
+const HANDLE = /(?<![\w@])(@)(\w{1,30}@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[a-z\d-]+)+|\w{1,30})/gi;
 
 const TAG = /(<[^>]*>)/;
 

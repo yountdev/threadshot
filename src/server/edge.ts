@@ -8,7 +8,10 @@ export type LimitName =
   | "ANIMATED_EXPORT_LIMIT"
   | "AUTH_LIMIT"
   | "HISTORY_LIMIT"
-  | "HN_API_LIMIT";
+  | "HN_API_LIMIT"
+  | "BSKY_API_LIMIT"
+  | "MASTODON_API_LIMIT"
+  | "MASTODON_LOOKUP_LIMIT";
 
 // Cloudflare's rate limits only count in whole periods, set in wrangler.jsonc.
 const LIMIT_PERIOD_SECONDS = 60;

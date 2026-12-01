@@ -81,7 +81,7 @@ Text below `ink-2` contrast is not allowed. Errors use `accent` text.
 | `.box` | Secondary container, 1px line border |
 | `.setting-row` | Label left, control right, divided rows |
 | `.option-row` | Compact editor option row |
-| `.options-tab`, `.nav-link`, `.menu-link` | Tabs, header links, phone menu links |
+| `.nav-link`, `.menu-link` | Header links, phone menu links |
 | `ui/Switch`, `ui/Segmented`, `ui/Select`, `ui/Range`, `ui/NumberField` | Form controls |
 
 ## States

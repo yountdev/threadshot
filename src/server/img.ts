@@ -2,7 +2,7 @@
 // are safe to forward, and how large a response may be.
 
 export const ALLOWED_IMAGE_HOST =
-  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^pbs\.twimg\.com$/;
+  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app)$/;
 
 // SVG (and anything else) is rejected so a navigated proxy URL cannot run
 // script on this origin. Parameters after `;` are ignored.
@@ -19,20 +19,22 @@ const ALLOWED_IMAGE_TYPES = new Set([
 // Cap keeps the deployment from becoming an open CDN relay for huge assets.
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-export const parseImageTarget = (raw: string): URL | null => {
+// Any https address on the default port, without user info.
+export const httpsTarget = (raw: string): URL | null => {
   let target: URL;
   try {
     target = new URL(raw);
   } catch {
     return null;
   }
-  if (target.protocol !== "https:") {
-    return null;
-  }
-  if (!ALLOWED_IMAGE_HOST.test(target.hostname)) {
-    return null;
-  }
-  return target;
+  return target.protocol === "https:" && !target.port && !target.username && !target.password
+    ? target
+    : null;
+};
+
+export const parseImageTarget = (raw: string): URL | null => {
+  const target = httpsTarget(raw);
+  return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? target : null;
 };
 
 export const allowedImageType = (contentType: string): string | null => {

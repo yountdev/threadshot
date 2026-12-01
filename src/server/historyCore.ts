@@ -1,5 +1,6 @@
 // Export history helpers with no Worker bindings, so the tests can load them.
 
+import { mastodonStatusFrom } from "../lib/mastodon.ts";
 import { sanitizeSettings } from "./authCore.ts";
 
 export const HISTORY_PAGE_SIZE = 30;
@@ -12,7 +13,7 @@ export const HISTORY_DAILY_CAP = 100;
 const MAX_TITLE_LENGTH = 140;
 const KINDS = new Set(["png", "gif", "mp4"]);
 
-export type ExportPlatform = "x" | "reddit" | "hn";
+export type ExportPlatform = "x" | "reddit" | "hn" | "bsky" | "mastodon";
 export type ExportKind = "png" | "gif" | "mp4";
 
 export interface ExportEntry {
@@ -24,10 +25,12 @@ export interface ExportEntry {
 }
 
 const X_STATUS = /^\/(\w{1,15}|i)\/status\/(\d{1,25})\/?$/;
+const BSKY_POST = /^\/profile\/(did:(?:plc|web):[\w.:%-]{1,200}|[\w-]+(?:\.[\w-]+){1,10})\/post\/([\w.~-]{1,64})\/?$/;
 const REDDIT_POST = /^\/r\/([\w-]{1,50})\/comments\/(\w{1,20})(?:\/[^/]*)?(?:\/(\w{1,20}))?\/?$/;
+const MASTODON_POST = /^\/@([\w.-]{1,64}(?:@[\w.-]{1,253})?)\/[0-9A-Za-z]{1,40}$/;
 
 // The post's link rebuilt from its parts, or null for anything that isn't a
-// post on x.com, reddit.com or news.ycombinator.com.
+// post on x.com, reddit.com, news.ycombinator.com or bsky.app.
 export const canonicalSourceUrl = (input: unknown): { platform: ExportPlatform; url: string } | null => {
   if (typeof input !== "string" || input.length > 500) {
     return null;
@@ -57,6 +60,19 @@ export const canonicalSourceUrl = (input: unknown): { platform: ExportPlatform; 
   if (url.hostname === "news.ycombinator.com" && url.pathname === "/item") {
     const id = url.searchParams.get("id") ?? "";
     return /^\d{1,10}$/.test(id) ? { platform: "hn", url: `https://news.ycombinator.com/item?id=${id}` } : null;
+  }
+  if (url.hostname === "bsky.app") {
+    const match = BSKY_POST.exec(url.pathname);
+    return match
+      ? { platform: "bsky", url: `https://bsky.app/profile/${match[1].toLowerCase()}/post/${match[2]}` }
+      : null;
+  }
+  // Mastodon posts can be on any server, as /@user/id on the one they were
+  // loaded from.
+  const mastodon = mastodonStatusFrom(url);
+  const user = MASTODON_POST.exec(url.pathname)?.[1];
+  if (mastodon && user) {
+    return { platform: "mastodon", url: `https://${mastodon.host}/@${user}/${mastodon.id}` };
   }
   return null;
 };

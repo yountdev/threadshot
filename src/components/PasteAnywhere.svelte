@@ -14,6 +14,8 @@
   let isDragging = $state(false);
   let notice = $state<{ text: string; isBusy?: boolean } | null>(null);
   let pending = $state<LinkTarget | null>(null);
+  // The pending link is one no site claims, to try as a Mastodon post.
+  let isMastodonTry = $state(false);
   let openButton = $state<HTMLButtonElement>();
 
   let isInternalDrag = false;
@@ -56,18 +58,19 @@
     }
     if (action.kind === "open") {
       open(action.target);
-    } else if (action.kind === "confirm") {
+    } else if (action.kind === "confirm" || action.kind === "try-mastodon") {
       clearTimeout(noticeTimer);
       notice = null;
       if (!pending) {
         focusBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       }
       pending = action.target;
+      isMastodonTry = action.kind === "try-mastodon";
       tick().then(() => openButton?.focus());
     } else if (action.kind === "same") {
       say("That post is already open.");
     } else {
-      say("That isn't a link to a post on X, Reddit or Hacker News.");
+      say("That isn't a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon.");
     }
     return true;
   };
@@ -137,7 +140,7 @@
     if (action?.kind === "not-a-link" && (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
       insertInto(field, data?.getData("text/plain") || text);
     } else if (!handle(text)) {
-      say("That isn't a link to a post on X, Reddit or Hacker News.");
+      say("That isn't a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon.");
     }
   };
 
@@ -197,7 +200,7 @@
     <div class="panel pointer-events-none flex max-w-sm flex-col items-center gap-2 p-6 text-center">
       <LinkSimple size={32} weight="bold" aria-hidden="true" />
       <p class="heading text-2xl">Drop to open the post</p>
-      <p class="text-sm text-ink-2">Any link to a post on X, Reddit or Hacker News.</p>
+      <p class="text-sm text-ink-2">Any link to a post on X, Reddit, Hacker News, Bluesky or Mastodon.</p>
     </div>
   </div>
 {/if}
@@ -210,13 +213,23 @@
       aria-labelledby="paste-confirm-title"
       role="dialog"
     >
-      <p id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)} instead?</p>
-      <p id="paste-confirm-detail" class="text-sm text-ink-2">It replaces the post you're editing now.</p>
+      {#if isMastodonTry}
+        <p id="paste-confirm-title" class="heading text-xl">Try it as a Mastodon post?</p>
+        <p id="paste-confirm-detail" class="text-sm text-ink-2">
+          Threadshot doesn't know that site. Many Mastodon servers have their own
+          domain, so it can ask that server for the post.
+        </p>
+      {:else}
+        <p id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)} instead?</p>
+        <p id="paste-confirm-detail" class="text-sm text-ink-2">It replaces the post you're editing now.</p>
+      {/if}
       <div class="flex flex-wrap gap-3">
         <button class="btn btn-primary btn-sm" bind:this={openButton} onclick={() => pending && open(pending)} type="button">
-          Open post
+          {isMastodonTry ? "Try as Mastodon" : "Open post"}
         </button>
-        <button class="btn btn-secondary btn-sm" onclick={cancel} type="button">Keep editing</button>
+        <button class="btn btn-secondary btn-sm" onclick={cancel} type="button">
+          {isMastodonTry ? "Cancel" : "Keep editing"}
+        </button>
       </div>
     </div>
   {/if}
