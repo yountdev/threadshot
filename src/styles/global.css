@@ -273,6 +273,13 @@
     @apply mt-3;
   }
 
+  .guide :where(p + ul),
+  .guide :where(p + ol),
+  .guide :where(ul + p),
+  .guide :where(ol + p) {
+    @apply mt-3;
+  }
+
   .guide :where(ul) {
     @apply list-disc space-y-2 pl-5;
   }
@@ -450,6 +457,14 @@
   }
 
   .btn,
+  .btn-text,
+  .btn-icon,
+  .link,
+  .nav-link,
+  .menu-link,
+  .options-tab,
+  .platform-option,
+  .block-control,
   .field,
   .accordion-panel,
   .accordion-caret,
