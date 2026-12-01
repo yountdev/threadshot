@@ -13,3 +13,5 @@ declare const __REPOSITORY__: {
   newIssueUrl: string;
   archiveUrl: string;
 };
+// True only for a Workers Builds build of a branch other than main.
+declare const __PREVIEW_BUILD__: boolean;

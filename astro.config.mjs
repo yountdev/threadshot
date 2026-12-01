@@ -6,6 +6,7 @@ import { execSync } from "node:child_process";
 
 import { repository } from "./scripts/repository.mjs";
 import { buildInfo } from "./scripts/version.mjs";
+import { isPreviewBuild } from "./src/server/devLoginCore.ts";
 
 // The public site URL, used for canonical links. It is threadshot.app unless
 // SITE_URL overrides it (for a fork or a staging copy).
@@ -53,6 +54,7 @@ export default defineConfig({
       __BUILD_FEATURES__: JSON.stringify(build.features),
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
       __REPOSITORY__: JSON.stringify(repo),
+      __PREVIEW_BUILD__: JSON.stringify(isPreviewBuild(process.env.WORKERS_CI_BRANCH)),
     },
   },
 });

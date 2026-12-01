@@ -106,6 +106,30 @@ use GitHub. A fork hosted on GitLab can set `REPO_HOST=gitlab` at build time
 behave as they do in production. Rate limits work locally too; the edge cache
 does not.
 
+### Test account sign-in
+
+Automated checks can sign into one fixed test account (`dev-test-user`)
+without a passkey. `POST /api/auth/dev-login` with
+`Authorization: Bearer <DEV_LOGIN_TOKEN>` starts a session and sets the
+`ts_session` cookie. It works only when all of these hold, and returns 404
+otherwise:
+
+- the build is `npm run dev`, or a Workers Builds build of a branch other
+  than `main` (production builds compile the route out);
+- the host isn't threadshot.app;
+- `DEV_LOGIN_TOKEN` (32+ characters) is set: in `.dev.vars` locally, or as a
+  Worker Preview secret (`npx wrangler preview secret put DEV_LOGIN_TOKEN --name dev`),
+  never as a production secret.
+
+```sh
+curl -s -c cookies.txt -X POST https://dev.threadshot.app/api/auth/dev-login \
+  -H "Authorization: Bearer $DEV_LOGIN_TOKEN"
+curl -s -b cookies.txt -H "Sec-Fetch-Site: same-origin" https://dev.threadshot.app/api/me
+```
+
+Other `/api/me` calls need that header (or a matching `Origin` for writes).
+For a browser test, add the cookie to the browser before opening the page.
+
 ## Deploy
 
 The site is a Cloudflare Worker, configured in `wrangler.jsonc`. Cloudflare
