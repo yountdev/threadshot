@@ -128,9 +128,11 @@ export const DELETE: APIRoute = async (context) => {
     return auth;
   }
   try {
-    // Thumbnails first: once the account row is gone nothing points at them.
+    // A first pass that can fail while the account still exists to retry;
+    // a second after the row is gone catches an upload that raced the first.
     await deleteAllThumbnails(auth.userId);
     await auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId).run();
+    await deleteAllThumbnails(auth.userId).catch(() => undefined);
     context.cookies.delete(SESSION_COOKIE, { path: "/" });
     return json({ deleted: true });
   } catch {

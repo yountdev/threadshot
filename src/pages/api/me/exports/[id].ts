@@ -21,7 +21,7 @@ export const DELETE: APIRoute = async (context) => {
       return fail(404, "That entry isn't in your history.");
     }
     if (row.has_thumbnail === 1) {
-      await deleteThumbnails(auth.userId, [id]);
+      context.locals.cfContext.waitUntil(deleteThumbnails(auth.userId, [id]).catch(() => undefined));
     }
     return json({ deleted: true });
   } catch {

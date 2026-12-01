@@ -51,10 +51,12 @@ export const authLimited = async (context: APIContext) =>
 export const startSession = async (db: D1Database, context: APIContext, userId: string) => {
   const token = randomToken();
   const now = nowMs();
-  await db
-    .prepare("INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-    .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * DAY_MS)
-    .run();
+  await db.batch([
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(userId, now),
+    db
+      .prepare("INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * DAY_MS),
+  ]);
   context.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: context.url.protocol === "https:",

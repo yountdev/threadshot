@@ -55,15 +55,23 @@ export const PUT: APIRoute = async (context) => {
   if ((await limitVisitor("HISTORY_LIMIT", context, auth.userId)) > 0) {
     return fail(429, "Too many exports at once. Try again in a minute.");
   }
-  const length = Number(context.request.headers.get("Content-Length"));
-  if (!length || length > THUMBNAIL_MAX_BYTES) {
-    return fail(413, "That thumbnail is too large.");
+  const header = context.request.headers.get("Content-Length");
+  if (header === null) {
+    return fail(411, "That thumbnail needs a Content-Length.");
   }
-  const bytes = new Uint8Array(await context.request.arrayBuffer());
-  if (!isThumbnail(bytes)) {
+  const length = Number(header);
+  if (!Number.isInteger(length) || length <= 0) {
     return fail(400, "That thumbnail can't be saved.");
   }
+  if (length > THUMBNAIL_MAX_BYTES) {
+    return fail(413, "That thumbnail is too large.");
+  }
+  const key = thumbnailKey(auth.userId, id);
   try {
+    const bytes = new Uint8Array(await context.request.arrayBuffer());
+    if (!isThumbnail(bytes)) {
+      return fail(400, "That thumbnail can't be saved.");
+    }
     const claimed = await auth.db
       .prepare(
         `UPDATE exports SET has_thumbnail = 1
@@ -76,15 +84,33 @@ export const PUT: APIRoute = async (context) => {
       return json({ saved: false });
     }
     try {
-      await store.put(thumbnailKey(auth.userId, id), bytes, {
-        httpMetadata: { contentType: "image/jpeg" },
-      });
+      await store.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });
     } catch {
       await auth.db
         .prepare("UPDATE exports SET has_thumbnail = 0 WHERE id = ? AND user_id = ?")
         .bind(id, auth.userId)
         .run();
       return unavailable();
+    }
+    // Deleters change rows before clearing R2, so a put that raced one is
+    // caught here and removed.
+    let kept: unknown = null;
+    try {
+      kept = await auth.db
+        .prepare(
+          `SELECT 1 AS ok FROM exports
+           WHERE id = ? AND user_id = ? AND has_thumbnail = 1
+             AND EXISTS (SELECT 1 FROM users WHERE id = ? AND thumbnails_enabled = 1)`
+        )
+        .bind(id, auth.userId, auth.userId)
+        .first();
+    } catch {
+      await store.delete(key);
+      return unavailable();
+    }
+    if (!kept) {
+      await store.delete(key);
+      return json({ saved: false });
     }
     return json({ saved: true });
   } catch {
