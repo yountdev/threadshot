@@ -28,6 +28,7 @@ import {
   maskBounds,
   placeVideo,
   VIDEO_GIF_MAX_SECONDS,
+  videoGifFrameMs,
   videoGifMaxWidth,
   type AnimatedKind,
   type Rect,
@@ -176,7 +177,8 @@ export const exportAnimated = async (
       );
     }
     const { averagePacketRate } = await track.computePacketStats(60);
-    const fps = frameRate(kind, [averagePacketRate]);
+    const gifFrameMs = fromVideo ? videoGifFrameMs(duration) : GIF_FRAME_MS;
+    const fps = frameRate(kind, [averagePacketRate], gifFrameMs);
     const frameCount = Math.max(1, Math.round(duration * fps));
     const size = await fitSize(
       kind,
@@ -212,7 +214,7 @@ export const exportAnimated = async (
     };
 
     return kind === "gif"
-      ? await encodeGif(canvas, context, item, frameCount, nextFrame, base, onProgress)
+      ? await encodeGif(canvas, context, item, frameCount, gifFrameMs, nextFrame, base, onProgress)
       : await encodeMp4(canvas, item, frameCount, fps, duration, nextFrame, onProgress);
   } finally {
     input.dispose();
@@ -224,6 +226,7 @@ const encodeGif = async (
   context: OffscreenCanvasRenderingContext2D,
   item: Item,
   frameCount: number,
+  frameMs: number,
   nextFrame: () => Promise<void>,
   base: HTMLCanvasElement,
   onProgress: (fraction: number) => void
@@ -255,7 +258,7 @@ const encodeGif = async (
     const { data } = context.getImageData(0, 0, width, height);
     gif.writeFrame(applyPalette(data, palette), width, height, {
       palette: i === 0 ? palette : undefined,
-      delay: GIF_FRAME_MS,
+      delay: frameMs,
     });
     onProgress((i + 1) / frameCount);
   }

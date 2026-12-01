@@ -10,8 +10,10 @@ import {
   isTooLong,
   maskBounds,
   placeVideo,
+  VIDEO_GIF_MAX_FRAMES,
   VIDEO_GIF_MAX_SECONDS,
   VIDEO_GIF_PIXEL_BUDGET,
+  videoGifFrameMs,
   videoGifMaxWidth,
 } from "../src/lib/animated.ts";
 
@@ -73,17 +75,29 @@ test("only short videos with a known length can be saved as a GIF", () => {
   assert.equal(canSaveVideoAsGif({ duration: VIDEO_GIF_MAX_SECONDS + 1 }), false);
   assert.equal(canSaveVideoAsGif({}), false);
   assert.equal(canSaveVideoAsGif({ isGif: true, duration: 3 }), false);
-  assert.equal(isTooLong("gif", 10, true), true);
+  assert.equal(isTooLong("gif", 16, true), true);
   assert.equal(isTooLong("gif", 10), false);
 });
 
 test("a GIF made from a video narrows to stay within the pixel budget", () => {
   const card = { width: 390, height: 700 };
-  const frames = Math.round(VIDEO_GIF_MAX_SECONDS * (1000 / GIF_FRAME_MS));
+  const frames = VIDEO_GIF_MAX_FRAMES;
   const maxWidth = videoGifMaxWidth(card, frames);
   const size = animatedSize("gif", card, undefined, undefined, maxWidth);
   assert.ok(size.width <= maxWidth);
   assert.ok(size.width * size.height * frames <= VIDEO_GIF_PIXEL_BUDGET);
   assert.equal(videoGifMaxWidth({ width: 390, height: 5000 }, frames), 320);
   assert.equal(videoGifMaxWidth(card, 1) >= 600, true);
+});
+
+test("longer videos make GIFs at a lower frame rate, within the frame budget", () => {
+  assert.equal(videoGifFrameMs(3), GIF_FRAME_MS);
+  assert.equal(videoGifFrameMs(8), 70);
+  assert.equal(videoGifFrameMs(10), 90);
+  assert.equal(videoGifFrameMs(12), 100);
+  assert.equal(videoGifFrameMs(15), 130);
+  for (const seconds of [1, 5.5, 8.4, 9.99, 12.3, 15]) {
+    const frames = Math.round(seconds * frameRate("gif", [], videoGifFrameMs(seconds)));
+    assert.ok(frames <= VIDEO_GIF_MAX_FRAMES, `${seconds}s gives ${frames} frames`);
+  }
 });
