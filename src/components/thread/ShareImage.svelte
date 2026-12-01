@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { withoutBots } from "../../functions/util/isBot";
   import { editor } from "../../lib/editor.svelte";
+  import { shownComments as pickComments } from "../../lib/shownThread";
   import type {
     MoreChildren,
     RedditComment,
@@ -19,13 +19,7 @@
 
   let { id, submission, comments }: Props = $props();
 
-  const shownComments = $derived(
-    editor.showComments
-      ? withoutBots(comments, editor.hideBots)
-          .slice(0, editor.topLevelComments)
-          .filter((comment) => comment.type === "comment")
-      : []
-  );
+  const shownComments = $derived(pickComments(comments, editor));
   // With no comments the post's stats are the last line, so the watermark sits
   // beside them and wraps below if they leave no room. Otherwise it gets a row.
   const isPostLast = $derived(shownComments.length === 0);

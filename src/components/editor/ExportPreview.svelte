@@ -2,6 +2,7 @@
   import Export from "phosphor-svelte/lib/Export";
 
   import { canShareFile, editor } from "../../lib/editor.svelte";
+  import AltText from "./AltText.svelte";
 
   const isVideo = $derived(editor.exported?.file.type.startsWith("video/") ?? false);
 </script>
@@ -23,16 +24,20 @@
           muted
           playsinline
           src={editor.exported.url}
+          aria-label={editor.alt?.text || undefined}
         ></video>
       {:else}
         <img
           class="min-h-0 flex-1 object-contain"
-          alt="Your thread"
+          alt={editor.alt?.text || "Your thread"}
           src={editor.exported.url}
         />
         <p class="text-center text-sm text-ink-2">
           Press and hold the image to save it.
         </p>
+      {/if}
+      {#if editor.alt}
+        <AltText text={editor.alt.text} />
       {/if}
       {#if canShareFile(editor.exported.file)}
         <button class="btn btn-primary" onclick={editor.shareExported} type="button">

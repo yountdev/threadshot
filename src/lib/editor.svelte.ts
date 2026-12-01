@@ -1,6 +1,7 @@
 import { domToBlob, domToCanvas } from "modern-screenshot";
 
 import { account } from "./account.svelte";
+import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
 import { videoDuration } from "./videoDuration";
 import { captureOptions } from "./capture";
@@ -58,7 +59,6 @@ export interface OpenPost {
   title: string;
 }
 
-const FILE_NAME = "threadshot";
 const PREVIEW_ID = "reddit-preview";
 
 
@@ -134,6 +134,8 @@ class EditorState {
   // The finished image, shown in full when the share sheet could not open.
   exported = $state<{ file: File; url: string } | null>(null);
   post = $state<OpenPost | null>(null);
+  // Alt text for the card on screen, and the start of the export's file name.
+  alt = $state<AltResult | null>(null);
 
   constructor() {
     this.loadDefaults();
@@ -302,7 +304,7 @@ class EditorState {
   };
 
   private deliver = async (blob: Blob, extension: "png" | AnimatedKind) => {
-    const name = `${FILE_NAME}.${extension}`;
+    const name = exportFileName(this.alt?.slug ?? "", extension);
     const isDelivered = isTouchDevice()
       ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
       : this.saveFile(blob, name);

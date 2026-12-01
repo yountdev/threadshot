@@ -28,6 +28,7 @@
   import Select from "../ui/Select.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
+  import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
   import ExportPreview from "./ExportPreview.svelte";
 
@@ -381,6 +382,10 @@
       </div>
     </div>
   {/if}
+{/if}
+
+{#if canDownload && editor.alt}
+  <AltText class="mt-2" text={editor.alt.text} />
 {/if}
 
 <div class="box mt-6 flex flex-col px-4 lg:mt-4">

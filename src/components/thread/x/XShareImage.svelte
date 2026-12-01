@@ -5,6 +5,7 @@
 
   import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
+  import { shownXReplies } from "../../../lib/shownThread";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
   import SiteLogo from "../SiteLogo.svelte";
@@ -20,19 +21,9 @@
     replies,
   }: { id?: string; post: XPost; replies?: XPost[] } = $props();
 
-  // X's own order is "top"; the others sort a copy.
-  const shownReplies = $derived.by(() => {
-    if (!replies) {
-      return [];
-    }
-    const sorted =
-      editor.xReplySort === "likes"
-        ? replies.toSorted((a, b) => b.likes - a.likes)
-        : editor.xReplySort === "new"
-          ? replies.toSorted((a, b) => b.createdUtc - a.createdUtc)
-          : replies;
-    return sorted.slice(0, editor.xReplyCount);
-  });
+  const shownReplies = $derived(
+    shownXReplies(replies, editor.xReplySort, editor.xReplyCount)
+  );
 
   // Pictures would give people away, so they go with redacted names.
   const showAvatars = $derived(

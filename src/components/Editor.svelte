@@ -8,7 +8,9 @@
   } from "../lib/bookmarklet";
   import { countBotComments } from "../functions/util/isBot";
   import { credentials } from "../lib/credentials.svelte";
+  import { redditAltText, xAltText } from "../lib/altText";
   import { editor } from "../lib/editor.svelte";
+  import { shownComments, shownXReplies } from "../lib/shownThread";
   import {
     fetchRedditData,
     isRawThread,
@@ -235,6 +237,20 @@
       };
     } else {
       editor.post = null;
+    }
+  });
+
+  // Alt text and the file name follow the card as it changes.
+  $effect(() => {
+    if (xPost) {
+      const replies = editor.showXReplies
+        ? shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount)
+        : [];
+      editor.alt = xAltText(xPost, replies, editor);
+    } else if (data) {
+      editor.alt = redditAltText(data[0], shownComments(data[1], editor), media, editor);
+    } else {
+      editor.alt = null;
     }
   });
 
