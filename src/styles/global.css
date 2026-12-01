@@ -170,6 +170,15 @@
     @apply inline-flex h-9 max-w-56 cursor-pointer items-center truncate rounded-ui border border-ink px-3 text-sm font-semibold transition-colors duration-150 hover:bg-canvas active:bg-line pointer-coarse:h-11;
   }
 
+  /* A tag on a history entry, and the tag filters above the list. */
+  .tag-chip {
+    @apply inline-flex h-7 max-w-48 items-center gap-1 rounded-ui border border-line bg-canvas px-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:border-ink hover:text-ink pointer-coarse:h-9;
+  }
+
+  .tag-chip[aria-pressed="true"] {
+    @apply border-ink bg-ink text-white hover:text-white;
+  }
+
   /* The Reddit / X choice at the top of the home page. */
   .platform-option {
     @apply flex cursor-pointer flex-col items-start gap-1.5 border-2 border-ink px-4 py-3.5 text-left text-ink-2 transition-colors duration-150 hover:bg-canvas active:bg-line;
@@ -469,6 +478,7 @@
   .menu-link,
   .platform-option,
   .style-chip,
+  .tag-chip,
   .block-control,
   .field,
   .accordion-panel,

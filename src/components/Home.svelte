@@ -5,6 +5,7 @@
 
   import { account, errorMessage, type HistoryEntry } from "../lib/account.svelte";
   import { credentials } from "../lib/credentials.svelte";
+  import { orderEntries } from "../lib/historyList";
   import { HistoryRemoval } from "../lib/historyRemoval.svelte";
   import { editorTargetInText, mastodonTargetInText } from "../lib/links";
   import HistoryItem from "./account/HistoryItem.svelte";
@@ -22,6 +23,7 @@
   // A link no site claims may still be a post on a Mastodon server.
   let mastodonTry = $state<string | null>(null);
   let entries = $state<HistoryEntry[]>([]);
+  let knownTags = $state<string[]>([]);
   let hasMore = $state(false);
   let isLoaded = $state(false);
   let loadFailed = $state(false);
@@ -90,11 +92,23 @@
     loadFailed = false;
     await run(async () => {
       const page = await account.listExports(null);
-      entries = page.exports;
-      hasMore = page.exports.length > RECENT || page.next !== null;
+      entries = orderEntries([...(page.pinned ?? []), ...page.exports]);
+      knownTags = (page.tags ?? []).map((tag) => tag.name);
+      hasMore = entries.length > RECENT || page.next !== null;
       isLoaded = true;
     });
     loadFailed = !isLoaded;
+  };
+
+  const update = async (id: string, change: { pinned?: boolean; tags?: string[] }) => {
+    let saved = false;
+    await run(async () => {
+      const entry = await account.updateExport(id, change);
+      entries = orderEntries(entries.map((item) => (item.id === id ? entry : item)));
+      knownTags = [...new Set([...knownTags, ...entry.tags])];
+      saved = true;
+    });
+    return saved;
   };
 
   const removal = new HistoryRemoval({
@@ -250,7 +264,7 @@
     {:else}
       <ul class="panel">
         {#each entries.slice(0, RECENT) as entry (entry.id)}
-          <HistoryItem {entry} {isBusy} onremove={removal.remove} showDay />
+          <HistoryItem {entry} {isBusy} {knownTags} onremove={removal.remove} onupdate={update} showDay />
         {/each}
       </ul>
     {/if}

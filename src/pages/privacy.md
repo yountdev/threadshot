@@ -29,11 +29,15 @@ password. An account holds:
 - **Export history,** on by default (you can turn it off when you sign up or
   in your settings): each export's post link, title, type
   (PNG, GIF or MP4), time and the editor settings used. Never the full image or
-  video, and never the thread's comments. The latest 500 are kept, and
-  you can delete one entry or all of them on your history page. For posts sent
+  video, and never the thread's comments. The latest 500 are kept, plus up
+  to 50 you pin, and you can delete one entry or all of them on your history
+  page. For posts sent
   with the Shortcut, the bookmark or the Safari extension, this means the
   post's link and title reach the server when you export while signed in with
   history on.
+- **Pins and tags:** which history entries you pinned and when, and the tag
+  names you add to entries (up to 30 per account). A tag goes when no entry
+  has it any more, and clearing your history removes them all.
 - **Thumbnails,** on with history for new accounts: a small, low-quality JPEG
   of the top of each export (at most 48 KB), visible only to you. You can turn
   them off in your settings at any time. Deleting an entry, clearing your

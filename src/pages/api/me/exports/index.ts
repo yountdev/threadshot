@@ -5,7 +5,9 @@ import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
 import {
   cleanExportEntry,
+  cleanTagName,
   cursorFor,
+  EXPORT_COLUMNS,
   type ExportRow,
   HISTORY_DAILY_CAP,
   HISTORY_KEEP,
@@ -16,33 +18,68 @@ import {
 } from "../../../../server/historyCore";
 import { deleteAllThumbnails, deleteThumbnails, thumbnailStore } from "../../../../server/thumbnails";
 
-// History, newest first, a page at a time.
+// History, newest first, a page at a time. Pinned entries come apart from
+// the pages, with the first one, along with the tags in use.
 export const GET: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
   }
-  const cursor = parseCursor(context.url.searchParams.get("before"));
+  const params = context.url.searchParams;
+  const cursor = parseCursor(params.get("before"));
+  const tag = params.has("tag") ? cleanTagName(params.get("tag")) : null;
+  if (params.has("tag") && !tag) {
+    return fail(400, "That tag can't be found.");
+  }
+  const tagFilter = `(?1 IS NULL OR EXISTS (
+    SELECT 1 FROM export_tags JOIN tags ON tags.id = export_tags.tag_id
+    WHERE export_tags.export_id = exports.id AND tags.name = ?1))`;
+  const db = auth.db;
   try {
-    const { results } = await auth.db
+    const page = db
       .prepare(
-        `SELECT id, created_at, platform, source_url, title, kind, settings, has_thumbnail FROM exports
-         WHERE user_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))
-         ORDER BY created_at DESC, id DESC LIMIT ?`
+        `SELECT ${EXPORT_COLUMNS} FROM exports
+         WHERE user_id = ?2 AND pinned_at IS NULL AND ${tagFilter}
+           AND (created_at < ?3 OR (created_at = ?3 AND id < ?4))
+         ORDER BY created_at DESC, id DESC LIMIT ?5`
       )
       .bind(
+        tag,
         auth.userId,
-        cursor?.createdAt ?? Number.MAX_SAFE_INTEGER,
         cursor?.createdAt ?? Number.MAX_SAFE_INTEGER,
         cursor?.id ?? "",
         HISTORY_PAGE_SIZE + 1
-      )
-      .all<ExportRow>();
-    const page = results.slice(0, HISTORY_PAGE_SIZE);
-    const last = page.at(-1);
+      );
+    const first = cursor
+      ? []
+      : [
+          db
+            .prepare(
+              `SELECT ${EXPORT_COLUMNS} FROM exports
+               WHERE user_id = ?2 AND pinned_at IS NOT NULL AND ${tagFilter}
+               ORDER BY pinned_at DESC, id DESC`
+            )
+            .bind(tag, auth.userId),
+          db
+            .prepare(
+              `SELECT tags.name, COUNT(*) AS count FROM tags JOIN export_tags ON export_tags.tag_id = tags.id
+               WHERE tags.user_id = ? GROUP BY tags.id ORDER BY tags.name`
+            )
+            .bind(auth.userId),
+        ];
+    const [{ results }, pinned, tags] = await db.batch([page, ...first]);
+    const rows = results as unknown as ExportRow[];
+    const entries = rows.slice(0, HISTORY_PAGE_SIZE);
+    const last = entries.at(-1);
     return json({
-      exports: page.map(toExport),
-      next: results.length > HISTORY_PAGE_SIZE && last ? cursorFor(last) : null,
+      exports: entries.map(toExport),
+      next: rows.length > HISTORY_PAGE_SIZE && last ? cursorFor(last) : null,
+      ...(pinned && tags
+        ? {
+            pinned: (pinned.results as unknown as ExportRow[]).map(toExport),
+            tags: tags.results as { name: string; count: number }[],
+          }
+        : {}),
     });
   } catch {
     return unavailable();
@@ -89,11 +126,12 @@ export const POST: APIRoute = async (context) => {
   const thumbnails = auth.db
     .prepare("SELECT thumbnails_enabled FROM users WHERE id = ?")
     .bind(auth.userId);
-  // Trimming reads up to HISTORY_KEEP rows, so it runs on about one save in ten.
+  // Trimming reads up to HISTORY_KEEP rows, so it runs on about one save in
+  // ten. Pinned entries are never trimmed.
   const trim = auth.db
     .prepare(
       `DELETE FROM exports WHERE id IN (
-         SELECT id FROM exports WHERE user_id = ?
+         SELECT id FROM exports WHERE user_id = ? AND pinned_at IS NULL
          ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)
        RETURNING id, has_thumbnail`
     )
@@ -129,7 +167,10 @@ export const DELETE: APIRoute = async (context) => {
   }
   try {
     // Rows first, so a thumbnail upload in flight sees its row gone.
-    await auth.db.prepare("DELETE FROM exports WHERE user_id = ?").bind(auth.userId).run();
+    await auth.db.batch([
+      auth.db.prepare("DELETE FROM exports WHERE user_id = ?").bind(auth.userId),
+      auth.db.prepare("DELETE FROM tags WHERE user_id = ?").bind(auth.userId),
+    ]);
     context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
     return json({ cleared: true });
   } catch {

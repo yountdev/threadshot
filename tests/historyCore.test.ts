@@ -4,14 +4,19 @@ import { test } from "node:test";
 import {
   canonicalSourceUrl,
   cleanExportEntry,
+  cleanTagList,
+  cleanTagName,
   cleanTitle,
   cursorFor,
   isThumbnail,
   parseCursor,
   startOfUtcDay,
+  TAG_NAME_MAX,
+  TAGS_PER_ENTRY,
   THUMBNAIL_MAX_BYTES,
   thumbnailKey,
   thumbnailPrefix,
+  toExport,
 } from "../src/server/historyCore.ts";
 
 test("post links are rebuilt from their parts, and anything else is refused", () => {
@@ -96,4 +101,32 @@ test("thumbnails must be JPEGs under the cap", () => {
 test("thumbnail keys sit under the account's own prefix", () => {
   assert.equal(thumbnailKey("u1", "e1"), "thumbnails/u1/e1.jpg");
   assert.ok(thumbnailKey("u1", "e1").startsWith(thumbnailPrefix("u1")));
+});
+
+test("tag names are trimmed and checked, and an entry's list drops repeats", () => {
+  assert.equal(cleanTagName("  #Big   memes "), "Big memes");
+  assert.equal(cleanTagName(""), null);
+  assert.equal(cleanTagName("x".repeat(TAG_NAME_MAX + 1)), null);
+  assert.deepEqual(cleanTagList(["Work", "work", " later "]), ["Work", "later"]);
+  assert.equal(cleanTagList(Array.from({ length: TAGS_PER_ENTRY + 1 }, (_, i) => `t${i}`)), null);
+  assert.equal(cleanTagList("work"), null);
+  assert.deepEqual(cleanTagList([]), []);
+});
+
+test("entries carry their pin time and tags", () => {
+  const row = {
+    id: "a",
+    created_at: 1,
+    platform: "x",
+    source_url: "https://x.com/jack/status/20",
+    title: "t",
+    kind: "png",
+    settings: null,
+    has_thumbnail: 0,
+  };
+  assert.deepEqual(
+    [toExport({ ...row, pinned_at: 5, tags: '["memes"]' }).tags, toExport({ ...row, pinned_at: 5, tags: null }).pinnedAt],
+    [["memes"], 5]
+  );
+  assert.deepEqual(toExport({ ...row, pinned_at: null, tags: "[]" }).tags, []);
 });

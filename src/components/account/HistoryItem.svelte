@@ -1,5 +1,9 @@
 <script lang="ts">
+  import PushPin from "phosphor-svelte/lib/PushPin";
+  import Tag from "phosphor-svelte/lib/Tag";
   import Trash from "phosphor-svelte/lib/Trash";
+  import Close from "phosphor-svelte/lib/X";
+  import { tick } from "svelte";
 
   import type { HistoryEntry } from "../../lib/account.svelte";
   import { credentials } from "../../lib/credentials.svelte";
@@ -12,9 +16,57 @@
     // Shows the day as well as the time, for lists not grouped by day.
     showDay?: boolean;
     onremove: (id: string) => void;
+    onupdate: (id: string, change: { pinned?: boolean; tags?: string[] }) => Promise<boolean>;
+    // Tag names the account already uses, offered while typing.
+    knownTags?: string[];
+    // Filters the list by a tag; without it, tags link to /history.
+    ontag?: (name: string) => void;
   }
 
-  let { entry, isBusy, showDay = false, onremove }: Props = $props();
+  let { entry, isBusy, showDay = false, onremove, onupdate, knownTags = [], ontag }: Props = $props();
+
+  const MAX_TAGS = 5;
+  const MAX_TAG_LENGTH = 24;
+
+  let isEditingTags = $state(false);
+  let draft = $state("");
+  let tagInput = $state<HTMLInputElement>();
+  let tagButton = $state<HTMLButtonElement>();
+
+  const suggestions = $derived(
+    knownTags.filter((name) => !entry.tags.some((tag) => tag.toLowerCase() === name.toLowerCase()))
+  );
+
+  const editTags = async () => {
+    isEditingTags = true;
+    await tick();
+    tagInput?.focus();
+  };
+
+  const closeTags = async () => {
+    isEditingTags = false;
+    draft = "";
+    await tick();
+    tagButton?.focus();
+  };
+
+  const addTag = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const name = draft.replace(/\s+/g, " ").trim().replace(/^#+/, "");
+    if (!name) {
+      return;
+    }
+    if (entry.tags.some((tag) => tag.toLowerCase() === name.toLowerCase())) {
+      draft = "";
+      return;
+    }
+    if (await onupdate(entry.id, { tags: [...entry.tags, name] })) {
+      draft = "";
+      tagInput?.focus();
+    }
+  };
+
+  const removeTag = (name: string) => onupdate(entry.id, { tags: entry.tags.filter((tag) => tag !== name) });
 
   const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky", mastodon: "Mastodon" };
   const site = $derived(SITE_NAMES[entry.platform] ?? "Reddit");
@@ -72,10 +124,58 @@
     </button>
     <span class="text-sm text-ink-2 tabular-nums">
       {entry.kind.toUpperCase()} · {when} ·
-      <a class="link" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank"
+      <a class="link whitespace-nowrap" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank"
         >View on {site}<span class="sr-only"> (opens in a new tab)</span></a
       >
     </span>
+    {#if entry.tags.length > 0 || isEditingTags}
+      <ul class="flex flex-wrap items-center gap-1.5" aria-label="Tags">
+        {#each entry.tags as tag (tag)}
+          <li class="tag-chip">
+            {#if isEditingTags}
+              <span class="truncate">{tag}</span>
+              <button
+                class="-mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-ui hover:bg-line pointer-coarse:size-9"
+                aria-label="Remove tag {tag}"
+                disabled={isBusy}
+                onclick={() => removeTag(tag)}
+                type="button"
+              >
+                <Close size={14} aria-hidden="true" />
+              </button>
+            {:else if ontag}
+              <button class="truncate cursor-pointer" onclick={() => ontag(tag)} type="button">{tag}</button>
+            {:else}
+              <a class="truncate" href="/history?{new URLSearchParams({ tag })}">{tag}</a>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if isEditingTags}
+      <form class="flex flex-wrap items-center gap-2" onsubmit={addTag}>
+        <label class="sr-only" for="tag-{entry.id}">Add a tag</label>
+        <input
+          bind:this={tagInput}
+          bind:value={draft}
+          class="field h-9 w-44 text-sm pointer-coarse:h-11"
+          autocomplete="off"
+          disabled={entry.tags.length >= MAX_TAGS}
+          id="tag-{entry.id}"
+          list="tags-{entry.id}"
+          maxlength={MAX_TAG_LENGTH}
+          onkeydown={(event) => event.key === "Escape" && closeTags()}
+          placeholder={entry.tags.length >= MAX_TAGS ? "5 tags at most" : "Add a tag"}
+        />
+        <datalist id="tags-{entry.id}">
+          {#each suggestions as name (name)}
+            <option value={name}></option>
+          {/each}
+        </datalist>
+        <button class="btn btn-secondary btn-sm" disabled={isBusy || entry.tags.length >= MAX_TAGS} type="submit">Add</button>
+        <button class="btn-text min-h-9" onclick={closeTags} type="button">Done</button>
+      </form>
+    {/if}
     {#if isKeyHintShown}
       <p class="text-sm text-ink-2" role="status">
         Reddit posts open with a Reddit key. Send this post from Reddit again to reopen it.
@@ -86,6 +186,29 @@
   <div class="-mr-2 flex shrink-0 items-center gap-1">
     <!-- On phones the title opens the entry, which leaves room for it. -->
     <button class="btn btn-secondary btn-sm max-sm:hidden" aria-hidden="true" tabindex="-1" onclick={open} type="button">Open</button>
+    <button
+      class="btn-icon"
+      class:text-accent={entry.pinnedAt !== null}
+      aria-label="Pin {entry.title}"
+      aria-pressed={entry.pinnedAt !== null}
+      disabled={isBusy}
+      onclick={() => onupdate(entry.id, { pinned: entry.pinnedAt === null })}
+      title={entry.pinnedAt === null ? "Pin to the top" : "Unpin"}
+      type="button"
+    >
+      <PushPin size={20} weight={entry.pinnedAt === null ? "regular" : "fill"} aria-hidden="true" />
+    </button>
+    <button
+      bind:this={tagButton}
+      class="btn-icon"
+      aria-expanded={isEditingTags}
+      aria-label="Tags for {entry.title}"
+      onclick={() => (isEditingTags ? closeTags() : editTags())}
+      title="Tags"
+      type="button"
+    >
+      <Tag size={20} weight={entry.tags.length > 0 ? "fill" : "regular"} aria-hidden="true" />
+    </button>
     <button
       class="btn-icon"
       aria-label="Delete {entry.title}"

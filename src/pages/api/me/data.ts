@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 
 import { requireUser, unavailable } from "../../../server/accounts";
-import { type ExportRow, toExport } from "../../../server/historyCore";
+import { EXPORT_COLUMNS, type ExportRow, toExport } from "../../../server/historyCore";
 import { type StyleRow, toStyle } from "../../../server/stylesCore";
 
 // Everything the account holds, as a JSON download. Thumbnails stay out of
@@ -21,7 +21,7 @@ export const GET: APIRoute = async (context) => {
         .bind(auth.userId),
       auth.db
         .prepare(
-          `SELECT id, created_at, platform, source_url, title, kind, settings, has_thumbnail FROM exports
+          `SELECT ${EXPORT_COLUMNS} FROM exports
            WHERE user_id = ? ORDER BY created_at DESC, id DESC`
         )
         .bind(auth.userId),
@@ -54,6 +54,7 @@ export const GET: APIRoute = async (context) => {
       exports: (exports.results as unknown as ExportRow[]).map((row) => ({
         ...toExport(row),
         createdAt: iso(row.created_at),
+        pinnedAt: iso(row.pinned_at),
       })),
     };
     return new Response(JSON.stringify(data, null, 2), {

@@ -40,6 +40,21 @@ export interface HistoryEntry {
   kind: "png" | "gif" | "mp4";
   settings: Record<string, unknown> | null;
   hasThumbnail: boolean;
+  pinnedAt: number | null;
+  tags: string[];
+}
+
+export interface HistoryTag {
+  name: string;
+  count: number;
+}
+
+export interface HistoryPage {
+  exports: HistoryEntry[];
+  next: string | null;
+  // Only on the first page.
+  pinned?: HistoryEntry[];
+  tags?: HistoryTag[];
 }
 
 export interface ExportRecord {
@@ -327,11 +342,16 @@ class AccountStore {
     })().catch(() => undefined);
   };
 
-  listExports = (before: string | null = null) =>
-    send<{ exports: HistoryEntry[]; next: string | null }>(
-      before ? `/api/me/exports?${new URLSearchParams({ before })}` : "/api/me/exports",
-      "GET"
-    );
+  listExports = (before: string | null = null, tag: string | null = null) => {
+    const query = new URLSearchParams();
+    if (before) query.set("before", before);
+    if (tag) query.set("tag", tag);
+    const search = query.toString();
+    return send<HistoryPage>(search ? `/api/me/exports?${search}` : "/api/me/exports", "GET");
+  };
+
+  updateExport = async (id: string, change: { pinned?: boolean; tags?: string[] }) =>
+    (await send<{ entry: HistoryEntry }>(`/api/me/exports/${encodeURIComponent(id)}`, "PATCH", change)).entry;
 
   // An entry that's already gone counts as deleted.
   deleteExport = async (id: string, keepalive = false) => {

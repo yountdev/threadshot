@@ -128,7 +128,25 @@ export interface ExportRow {
   kind: string;
   settings: string | null;
   has_thumbnail: number;
+  pinned_at: number | null;
+  tags: string | null;
 }
+
+// The columns toExport reads, with the entry's tag names as a JSON array.
+export const EXPORT_COLUMNS = `exports.id, exports.created_at, exports.platform, exports.source_url,
+  exports.title, exports.kind, exports.settings, exports.has_thumbnail, exports.pinned_at,
+  (SELECT json_group_array(name) FROM (
+     SELECT tags.name FROM export_tags JOIN tags ON tags.id = export_tags.tag_id
+     WHERE export_tags.export_id = exports.id ORDER BY tags.name)) AS tags`;
+
+const parseTags = (input: string | null): string[] => {
+  try {
+    const parsed = input ? JSON.parse(input) : [];
+    return Array.isArray(parsed) ? parsed.filter((tag) => typeof tag === "string") : [];
+  } catch {
+    return [];
+  }
+};
 
 export const toExport = (row: ExportRow) => ({
   id: row.id,
@@ -139,7 +157,57 @@ export const toExport = (row: ExportRow) => ({
   kind: row.kind,
   settings: row.settings ? JSON.parse(row.settings) : null,
   hasThumbnail: row.has_thumbnail === 1,
+  pinnedAt: row.pinned_at ?? null,
+  tags: parseTags(row.tags),
 });
+
+// Pinned entries skip the HISTORY_KEEP trim, so they have a cap of their own.
+export const HISTORY_PINS_MAX = 50;
+export const TAGS_MAX = 30;
+export const TAGS_PER_ENTRY = 5;
+export const TAG_NAME_MAX = 24;
+// Pin and tag changes per account per UTC day, for D1's daily write limit.
+export const HISTORY_DAILY_EDITS = 200;
+
+export const cleanTagName = (input: unknown) => {
+  if (typeof input !== "string") {
+    return null;
+  }
+  // eslint-disable-next-line no-control-regex
+  const name = input.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().replace(/^#+/, "");
+  return name && Array.from(name).length <= TAG_NAME_MAX ? name : null;
+};
+
+// An entry's whole tag list, without repeats (ignoring case), or null when
+// any name is unusable or there are too many.
+export const cleanTagList = (input: unknown): string[] | null => {
+  if (!Array.isArray(input) || input.length > TAGS_PER_ENTRY * 2) {
+    return null;
+  }
+  const names = new Map<string, string>();
+  for (const item of input) {
+    const name = cleanTagName(item);
+    if (!name) {
+      return null;
+    }
+    if (!names.has(name.toLowerCase())) {
+      names.set(name.toLowerCase(), name);
+    }
+  }
+  return names.size <= TAGS_PER_ENTRY ? [...names.values()] : null;
+};
+
+export const historyEditDay = (now: number) => Math.floor(startOfUtcDay(now) / 86_400_000);
+
+// Counts one change and returns the new count. It stops one past the cap, so
+// a run of refused changes can't grow it.
+export const countEditSql = `UPDATE users SET
+  history_edits = CASE WHEN history_edits_day = ?1 THEN MIN(history_edits + 1, ${HISTORY_DAILY_EDITS + 1}) ELSE 1 END,
+  history_edits_day = ?1
+  WHERE id = ?2 RETURNING history_edits`;
+
+// True while the account is within today's changes, after countEditSql ran.
+export const withinEditsSql = `(SELECT history_edits FROM users WHERE id = ?) <= ${HISTORY_DAILY_EDITS}`;
 
 // Thumbnails are small JPEGs the browser makes from the export, kept in R2
 // only for accounts that turned them on.
