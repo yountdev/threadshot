@@ -8,9 +8,9 @@ export const MAX_SECONDS: Record<AnimatedKind, number> = { gif: 15, mp4: 60 };
 // short ones are offered. Longer ones play at a lower frame rate to stay
 // within a frame budget, and every GIF is made narrower to stay within a
 // budget of pixels encoded, which keeps them to a few MB.
-export const VIDEO_GIF_MAX_SECONDS = 15;
-export const VIDEO_GIF_MAX_FRAMES = 120;
-export const VIDEO_GIF_PIXEL_BUDGET = 30_000_000;
+export const VIDEO_GIF_MAX_SECONDS = 20;
+export const VIDEO_GIF_MAX_FRAMES = 150;
+export const VIDEO_GIF_PIXEL_BUDGET = 35_000_000;
 const VIDEO_GIF_MIN_WIDTH = 320;
 export const MAX_MP4_FPS = 30;
 // GIF delays are whole hundredths of a second, so 70ms plays evenly.
@@ -106,8 +106,8 @@ export const isTooLong = (kind: AnimatedKind, duration: number, fromVideo = fals
   duration > (fromVideo ? VIDEO_GIF_MAX_SECONDS : MAX_SECONDS[kind]) + 0.05;
 
 // The delay between frames of a GIF made from a video: 70ms (about 14 fps) up
-// to 8.4 seconds, stepping down to 100ms (10 fps) at 12 and 130ms (about
-// 7.7 fps) at 15. GIF delays are
+// to 10.5 seconds, stepping down to 100ms (10 fps) at 15 and 140ms (about
+// 7 fps) at 20. GIF delays are
 // whole hundredths of a second.
 export const videoGifFrameMs = (duration: number) =>
   Math.max(GIF_FRAME_MS, Math.ceil((duration * 1000) / VIDEO_GIF_MAX_FRAMES / 10) * 10);
