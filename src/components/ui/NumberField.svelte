@@ -27,7 +27,7 @@
 
 {#snippet stepper(amount: number, name: string, Icon: typeof Plus)}
   <button
-    class="flex w-7 cursor-pointer items-center justify-center text-ink transition-colors duration-150 -outline-offset-2 enabled:hover:bg-canvas enabled:active:bg-line disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:w-11"
+    class="flex w-7 cursor-pointer items-center justify-center text-ink transition-colors duration-150 -outline-offset-2 enabled:hover:bg-canvas enabled:active:bg-line disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:w-11"
     aria-label="{name} {label.toLowerCase()}"
     disabled={value + amount < min || value + amount > max}
     onclick={() => set(value + amount)}
@@ -42,7 +42,7 @@
   <!-- Touch browsers show no spin buttons on number inputs, so this draws its
        own and hides the desktop ones to keep one control everywhere. -->
   <div
-    class="option-control flex shrink-0 overflow-hidden rounded-ui border border-line bg-white"
+    class="option-control flex shrink-0 overflow-hidden rounded-ui border border-line bg-white transition-colors duration-150 hover:border-ink-2 focus-within:border-ink"
   >
     {@render stepper(-1, "Decrease", Minus)}
     <input

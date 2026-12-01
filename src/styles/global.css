@@ -134,6 +134,7 @@
 
   .btn-icon {
     @apply flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ui transition-colors duration-150 active:bg-line pointer-fine:hover:bg-line;
+    @apply disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-50;
   }
 
   /* Editor options sit close together, with more room to tap on touch screens. */

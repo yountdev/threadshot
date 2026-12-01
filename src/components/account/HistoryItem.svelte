@@ -83,7 +83,7 @@
     <!-- On phones the title opens the entry, which leaves room for it. -->
     <button class="btn btn-secondary btn-sm max-sm:hidden" aria-hidden="true" tabindex="-1" onclick={open} type="button">Open</button>
     <button
-      class="btn-icon disabled:cursor-not-allowed disabled:opacity-50"
+      class="btn-icon"
       aria-label="Delete {entry.title}"
       disabled={isBusy}
       onclick={() => onremove(entry.id)}
