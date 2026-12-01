@@ -6,6 +6,7 @@
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
 
   import { formatDate, type DateFormat } from "../../functions/util/format";
+  import { account } from "../../lib/account.svelte";
   import { animatedKind } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
   import { editor, isTouchDevice } from "../../lib/editor.svelte";
@@ -90,16 +91,20 @@
           : "MP4"
   );
   let isPickingAnimated = $state(false);
-  let hasCheckedAnimated = false;
+  const hasMoving = $derived(moving.length > 0);
+  // Checked again whenever someone signs in or out.
   $effect(() => {
-    if (moving.length && !hasCheckedAnimated) {
-      hasCheckedAnimated = true;
-      editor.checkAnimated();
+    if (hasMoving) {
+      return account.onChange(() => {
+        editor.checkAnimated();
+      });
     }
   });
 
   const exportAnimated = () => {
-    if (animatedItem) {
+    if (editor.animatedStatus === "signin") {
+      account.openSheet();
+    } else if (animatedItem) {
       editor.downloadAnimated(animatedKind(animatedItem));
     } else {
       isPickingAnimated = !isPickingAnimated;
@@ -253,13 +258,16 @@
   <button
     class="btn btn-secondary mt-2 w-full"
     aria-expanded={animatedItem ? undefined : isPickingAnimated}
-    disabled={!canDownload || editor.isDownloading || !editor.isAnimatedAvailable}
+    disabled={!canDownload || editor.isDownloading || editor.animatedStatus === "unavailable"}
     onclick={exportAnimated}
     type="button"
   >
-    {#if !editor.isAnimatedAvailable}
+    {#if editor.animatedStatus === "unavailable"}
       <FilmStrip size={20} weight="bold" />
       {animatedLabel} export isn't available right now
+    {:else if editor.animatedStatus === "signin"}
+      <FilmStrip size={20} weight="bold" />
+      Sign in to {isTouch ? "share" : "download"} {animatedLabel}
     {:else if editor.animatedProgress !== null}
       <Spinner />
       {progressText}
@@ -268,7 +276,7 @@
       {isTouch ? "Share" : "Download"} {animatedLabel}
     {/if}
   </button>
-  {#if isPickingAnimated && !animatedItem && editor.isAnimatedAvailable}
+  {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
     <div class="mt-2 border border-line bg-white p-3">
       <p class="text-sm text-ink-2">
         An animated export shows one GIF or video and no other pictures. Pick it:

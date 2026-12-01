@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   checkQuota,
   SITE_DAILY_LIMIT,
-  VISITOR_DAILY_LIMIT,
+  ACCOUNT_DAILY_LIMIT,
   type QuotaStore,
 } from "../src/server/exportQuota.ts";
 
@@ -21,14 +21,14 @@ const memoryStore = (): QuotaStore & { data: Map<string, string> } => {
 
 const now = new Date("2026-11-30T23:00:00Z");
 
-test("a visitor gets their daily exports, then waits until midnight UTC", async () => {
+test("an account gets their daily exports, then waits until midnight UTC", async () => {
   const store = memoryStore();
-  for (let i = 0; i < VISITOR_DAILY_LIMIT; i++) {
+  for (let i = 0; i < ACCOUNT_DAILY_LIMIT; i++) {
     assert.deepEqual(await checkQuota(store, "a", { spend: true, now }), { available: true });
   }
   assert.deepEqual(await checkQuota(store, "a", { spend: true, now }), {
     available: false,
-    reason: "visitor",
+    reason: "account",
     retryAfter: 3600,
   });
   assert.deepEqual(await checkQuota(store, "b", { now }), { available: true });

@@ -25,12 +25,19 @@ password. An account holds:
 - **Default settings:** the editor options you saved, so they follow you to
   other devices.
 - **Export history,** if you turn it on: each export's post link, title, type
-  (PNG, GIF or MP4), time and the editor settings used. Never the image or
-  video itself, and never the thread's comments. The latest 500 are kept, and
+  (PNG, GIF or MP4), time and the editor settings used. Never the full image or
+  video, and never the thread's comments. The latest 500 are kept, and
   you can delete one entry or all of them on your history page. For posts sent
   with the Shortcut, the bookmark or the Safari extension, this means the
   post's link and title reach the server when you export while signed in with
   history on.
+- **Thumbnails,** only if you turn them on as well: a small, low-quality JPEG
+  of the top of each export (at most 48 KB), visible only to you. Deleting an
+  entry, clearing your history, turning thumbnails off or deleting your
+  account deletes them.
+- **GIF and MP4 export counts:** GIF and MP4 exports need an account, and the
+  number each account makes per day is counted to keep within daily limits.
+  The counts expire after two days.
 
 Your Reddit API key, if you use one, stays in your browser and is never saved
 to your account.
@@ -38,13 +45,14 @@ to your account.
 ## Deleting your account
 
 **Download my data** on your account page gives you everything above as a
-JSON file. **Delete account** removes all of it at once.
+JSON file, except the thumbnails, which you can see on your history page. **Delete account** removes all of it at once.
 Cloudflare keeps database backups for up to 30 days, so deleted data leaves
 those backups within 30 days. Remove the passkey from your device or password
 manager afterwards too.
 
 ## Who else sees it
 
-threadshot.app runs on Cloudflare, which stores the account database. Nobody
+threadshot.app runs on Cloudflare, which stores the account database and
+thumbnails. Nobody
 else is involved in signing in: passkeys sync through your own iCloud Keychain,
 Google Password Manager or password app.

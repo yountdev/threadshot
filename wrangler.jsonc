@@ -55,6 +55,10 @@
       "database_id": "09da70eb-7e10-4961-ab8d-a30e155ec7d6"
     }
   ],
+  // Opt-in export history thumbnails (src/server/thumbnails.ts).
+  "r2_buckets": [
+    { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails" }
+  ],
   // Previews (dev.threadshot.app) get none of the above unless listed here.
   // Their own namespaces keep preview traffic off production's counts.
   "previews": {
@@ -75,6 +79,9 @@
         "database_name": "threadshot-accounts-preview",
         "database_id": "5ee1c39c-a952-46f8-82d2-f51d831fa49e"
       }
+    ],
+    "r2_buckets": [
+      { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails-preview" }
     ]
   }
 }

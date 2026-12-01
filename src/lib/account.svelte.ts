@@ -14,6 +14,9 @@ export interface Passkey {
 export interface AccountUser {
   createdAt: number;
   historyEnabled: boolean;
+  thumbnailsEnabled: boolean;
+  // False on a version of the site without thumbnail storage.
+  thumbnailsAvailable: boolean;
   settings: Record<string, unknown> | null;
   settingsVersion: number;
   passkeys: Passkey[];
@@ -28,6 +31,7 @@ export interface HistoryEntry {
   title: string;
   kind: "png" | "gif" | "mp4";
   settings: Record<string, unknown> | null;
+  hasThumbnail: boolean;
 }
 
 export interface ExportRecord {
@@ -250,17 +254,41 @@ class AccountStore {
     }
   };
 
-  // Fire and forget: a failure never gets in the way of the download.
-  recordExport = (record: ExportRecord) => {
+  setThumbnailsEnabled = async (thumbnailsEnabled: boolean) => {
+    await send("/api/me", "PATCH", { thumbnailsEnabled });
+    if (this.user) {
+      this.user.thumbnailsEnabled = thumbnailsEnabled;
+    }
+  };
+
+  // Fire and forget: a failure never gets in the way of the download. The
+  // thumbnail is only made when the server says it will keep it.
+  recordExport = (record: ExportRecord, makeThumbnail?: () => Promise<Blob | null>) => {
     if (!this.user?.historyEnabled) {
       return;
     }
-    fetch("/api/me/exports", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(record),
-      keepalive: true,
-    }).catch(() => undefined);
+    const wantsThumbnail = this.user.thumbnailsEnabled && makeThumbnail;
+    (async () => {
+      const res = await fetch("/api/me/exports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(record),
+        keepalive: !wantsThumbnail,
+      });
+      if (!wantsThumbnail || !res.ok) {
+        return;
+      }
+      const { id, thumbnail } = (await res.json()) as { id: string | null; thumbnail?: boolean };
+      const blob = id && thumbnail ? await makeThumbnail() : null;
+      if (id && blob) {
+        await fetch(`/api/me/exports/${encodeURIComponent(id)}/thumbnail`, {
+          method: "PUT",
+          headers: { "Content-Type": "image/jpeg" },
+          body: blob,
+          keepalive: true,
+        });
+      }
+    })().catch(() => undefined);
   };
 
   listExports = (before: string | null = null) =>

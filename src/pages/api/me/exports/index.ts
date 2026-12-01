@@ -14,6 +14,7 @@ import {
   startOfUtcDay,
   toExport,
 } from "../../../../server/historyCore";
+import { deleteAllThumbnails, deleteThumbnails, thumbnailStore } from "../../../../server/thumbnails";
 
 // History, newest first, a page at a time.
 export const GET: APIRoute = async (context) => {
@@ -25,7 +26,7 @@ export const GET: APIRoute = async (context) => {
   try {
     const { results } = await auth.db
       .prepare(
-        `SELECT id, created_at, platform, source_url, title, kind, settings FROM exports
+        `SELECT id, created_at, platform, source_url, title, kind, settings, has_thumbnail FROM exports
          WHERE user_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))
          ORDER BY created_at DESC, id DESC LIMIT ?`
       )
@@ -63,6 +64,7 @@ export const POST: APIRoute = async (context) => {
     return fail(400, "That export can't be saved.");
   }
   const now = nowMs();
+  const id = randomToken(12);
   const insert = auth.db
     .prepare(
       `INSERT INTO exports (id, user_id, created_at, platform, source_url, title, kind, settings)
@@ -71,7 +73,7 @@ export const POST: APIRoute = async (context) => {
          AND (SELECT COUNT(*) FROM exports WHERE user_id = ? AND created_at >= ?) < ?`
     )
     .bind(
-      randomToken(12),
+      id,
       auth.userId,
       now,
       entry.platform,
@@ -84,29 +86,49 @@ export const POST: APIRoute = async (context) => {
       startOfUtcDay(now),
       HISTORY_DAILY_CAP
     );
+  const thumbnails = auth.db
+    .prepare("SELECT thumbnails_enabled FROM users WHERE id = ?")
+    .bind(auth.userId);
   // Trimming reads up to HISTORY_KEEP rows, so it runs on about one save in ten.
   const trim = auth.db
     .prepare(
       `DELETE FROM exports WHERE id IN (
          SELECT id FROM exports WHERE user_id = ?
-         ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)`
+         ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)
+       RETURNING id, has_thumbnail`
     )
     .bind(auth.userId, HISTORY_KEEP);
   try {
-    const [result] = await auth.db.batch(Math.random() < 0.1 ? [insert, trim] : [insert]);
-    return json({ recorded: result.meta.changes > 0 });
+    const [result, user, trimmed] = await auth.db.batch(
+      Math.random() < 0.1 ? [insert, thumbnails, trim] : [insert, thumbnails]
+    );
+    const recorded = result.meta.changes > 0;
+    if (trimmed) {
+      const gone = (trimmed.results as { id: string; has_thumbnail: number }[])
+        .filter((row) => row.has_thumbnail === 1)
+        .map((row) => row.id);
+      context.locals.cfContext.waitUntil(deleteThumbnails(auth.userId, gone).catch(() => undefined));
+    }
+    const wantsThumbnail =
+      (user.results[0] as { thumbnails_enabled: number } | undefined)?.thumbnails_enabled === 1;
+    return json({
+      recorded,
+      id: recorded ? id : null,
+      thumbnail: recorded && wantsThumbnail && thumbnailStore() !== null,
+    });
   } catch {
     return unavailable();
   }
 };
 
-// Clears the whole history.
+// Clears the whole history, thumbnails included.
 export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
   }
   try {
+    await deleteAllThumbnails(auth.userId);
     await auth.db.prepare("DELETE FROM exports WHERE user_id = ?").bind(auth.userId).run();
     return json({ cleared: true });
   } catch {

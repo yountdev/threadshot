@@ -104,6 +104,7 @@ export interface ExportRow {
   title: string;
   kind: string;
   settings: string | null;
+  has_thumbnail: number;
 }
 
 export const toExport = (row: ExportRow) => ({
@@ -114,4 +115,23 @@ export const toExport = (row: ExportRow) => ({
   title: row.title,
   kind: row.kind,
   settings: row.settings ? JSON.parse(row.settings) : null,
+  hasThumbnail: row.has_thumbnail === 1,
 });
+
+// Thumbnails are small JPEGs the browser makes from the export, kept in R2
+// only for accounts that turned them on.
+export const THUMBNAIL_MAX_BYTES = 48 * 1024;
+// A thumbnail can only be added this soon after its entry was recorded.
+export const THUMBNAIL_WINDOW_MS = 10 * 60 * 1000;
+
+export const thumbnailPrefix = (userId: string) => `thumbnails/${userId}/`;
+export const thumbnailKey = (userId: string, exportId: string) =>
+  `${thumbnailPrefix(userId)}${exportId}.jpg`;
+
+// A baseline or progressive JPEG under the size cap.
+export const isThumbnail = (bytes: Uint8Array) =>
+  bytes.length > 3 &&
+  bytes.length <= THUMBNAIL_MAX_BYTES &&
+  bytes[0] === 0xff &&
+  bytes[1] === 0xd8 &&
+  bytes[2] === 0xff;

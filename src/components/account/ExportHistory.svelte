@@ -14,6 +14,7 @@
   let isConfirmingClear = $state(false);
   let error = $state("");
   let historyEnabled = $state(true);
+  let thumbnailsEnabled = $state(false);
 
   const run = async (task: () => Promise<unknown>) => {
     isBusy = true;
@@ -39,6 +40,7 @@
     const stop = account.onChange((user) => {
       if (user) {
         historyEnabled = user.historyEnabled;
+        thumbnailsEnabled = user.thumbnailsEnabled;
         if (!isLoaded) {
           loadPage(null);
         }
@@ -53,6 +55,15 @@
   const toggleHistory = (value: boolean) =>
     run(() => account.setHistoryEnabled(value)).then(() => {
       historyEnabled = account.user?.historyEnabled ?? historyEnabled;
+    });
+
+  // Turning thumbnails off deletes them, so the list drops them too.
+  const toggleThumbnails = (value: boolean) =>
+    run(() => account.setThumbnailsEnabled(value)).then(() => {
+      thumbnailsEnabled = account.user?.thumbnailsEnabled ?? thumbnailsEnabled;
+      if (!thumbnailsEnabled) {
+        entries = entries.map((entry) => ({ ...entry, hasThumbnail: false }));
+      }
     });
 
   const remove = (id: string) =>
@@ -132,9 +143,16 @@
     <section class="flex flex-col gap-2">
       <Switch label="Keep a history of my exports" bind:checked={() => historyEnabled, toggleHistory} />
       <p class="text-sm text-ink-2">
-        Only each post's link, title, type, time and the settings used, never the
-        image. Turning this off stops new entries and keeps the ones below.
+        Each post's link, title, type, time and the settings used. Turning this
+        off stops new entries and keeps the ones below.
       </p>
+      {#if account.user.thumbnailsAvailable && historyEnabled}
+        <Switch label="Keep a small thumbnail of each export" bind:checked={() => thumbnailsEnabled, toggleThumbnails} />
+        <p class="text-sm text-ink-2">
+          Off unless you turn it on. A small, low-quality copy of the top of the
+          image, only visible to you. Turning this off deletes the ones kept.
+        </p>
+      {/if}
     </section>
 
     {#if !isLoaded}
@@ -158,7 +176,15 @@
           <ul class="flex flex-col divide-y divide-line border border-line">
             {#each group.entries as entry (entry.id)}
               <li class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div class="flex min-w-0 flex-col gap-1">
+                {#if entry.hasThumbnail}
+                  <img
+                    class="h-24 w-16 shrink-0 border border-line bg-canvas object-cover object-top"
+                    alt=""
+                    loading="lazy"
+                    src="/api/me/exports/{encodeURIComponent(entry.id)}/thumbnail"
+                  />
+                {/if}
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
                   <span class="line-clamp-2 font-semibold break-words">{entry.title}</span>
                   <span class="text-sm text-ink-2">
                     {entry.platform === "x" ? "X" : "Reddit"} · {entry.kind.toUpperCase()} · {time(entry.createdAt)}

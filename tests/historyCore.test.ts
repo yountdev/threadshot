@@ -6,8 +6,12 @@ import {
   cleanExportEntry,
   cleanTitle,
   cursorFor,
+  isThumbnail,
   parseCursor,
   startOfUtcDay,
+  THUMBNAIL_MAX_BYTES,
+  thumbnailKey,
+  thumbnailPrefix,
 } from "../src/server/historyCore.ts";
 
 test("post links are rebuilt from their parts, and anything else is refused", () => {
@@ -71,4 +75,22 @@ test("cursors round-trip and junk is ignored", () => {
 
 test("the daily cap starts over at midnight UTC", () => {
   assert.equal(startOfUtcDay(Date.UTC(2026, 11, 1, 0, 34)), Date.UTC(2026, 11, 1));
+});
+
+test("thumbnails must be JPEGs under the cap", () => {
+  const jpeg = (size: number) => {
+    const bytes = new Uint8Array(size);
+    bytes.set([0xff, 0xd8, 0xff]);
+    return bytes;
+  };
+  assert.equal(isThumbnail(jpeg(1000)), true);
+  assert.equal(isThumbnail(jpeg(THUMBNAIL_MAX_BYTES)), true);
+  assert.equal(isThumbnail(jpeg(THUMBNAIL_MAX_BYTES + 1)), false);
+  assert.equal(isThumbnail(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0])), false);
+  assert.equal(isThumbnail(new Uint8Array(0)), false);
+});
+
+test("thumbnail keys sit under the account's own prefix", () => {
+  assert.equal(thumbnailKey("u1", "e1"), "thumbnails/u1/e1.jpg");
+  assert.ok(thumbnailKey("u1", "e1").startsWith(thumbnailPrefix("u1")));
 });

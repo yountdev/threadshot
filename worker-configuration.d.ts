@@ -3,6 +3,7 @@
 interface __BaseEnv_Env {
 	LIMITS: KVNamespace;
 	DB: D1Database;
+	THUMBNAILS: R2Bucket;
 	X_POST_LIMIT: RateLimit;
 	X_REPLIES_LIMIT: RateLimit;
 	REDDIT_API_LIMIT: RateLimit;

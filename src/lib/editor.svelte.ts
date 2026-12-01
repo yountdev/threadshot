@@ -1,8 +1,9 @@
-import { domToBlob } from "modern-screenshot";
+import { domToBlob, domToCanvas } from "modern-screenshot";
 
 import { account } from "./account.svelte";
 import type { AnimatedKind } from "./animated";
 import { captureOptions } from "./capture";
+import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
 
 import type { RedactStyle } from "../functions/util/censorText";
 import {
@@ -24,6 +25,7 @@ import {
 
 export type ScreenshotTheme = "light" | "dark";
 export type PostBodyMode = "full" | "snippet" | "off";
+export type AnimatedStatus = "available" | "signin" | "unavailable";
 
 // A crop is the part of the picture kept, as fractions of its full width and
 // height, with the shape that part has in pixels (width over height).
@@ -125,9 +127,9 @@ class EditorState {
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
-  // False once the server says no more animated exports for now, either for
-  // this visitor or for the whole site.
-  isAnimatedAvailable = $state(true);
+  // Animated exports need an account. "unavailable" once the server says no
+  // more for now, either for this account or for the whole site.
+  animatedStatus = $state<AnimatedStatus>("available");
   // The finished image, shown in full when the share sheet could not open.
   exported = $state<{ file: File; url: string } | null>(null);
   post = $state<OpenPost | null>(null);
@@ -295,8 +297,20 @@ class EditorState {
       ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
       : this.saveFile(blob, name);
     if (isDelivered && this.post) {
-      account.recordExport({ ...this.post, kind: extension, settings: this.defaultsSnapshot() });
+      account.recordExport(
+        { ...this.post, kind: extension, settings: this.defaultsSnapshot() },
+        () => this.makeThumbnail(blob, extension)
+      );
     }
+  };
+
+  // A PNG shrinks itself; GIFs and videos use a small still of the card.
+  private makeThumbnail = async (blob: Blob, extension: "png" | AnimatedKind) => {
+    if (extension === "png") {
+      return thumbnailFromBlob(blob);
+    }
+    const node = this.findPreview();
+    return thumbnailFrom(await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth)));
   };
 
   private saveFile = (blob: Blob, name: string) => {
@@ -329,19 +343,23 @@ class EditorState {
     }
   };
 
-  // Any answer but a yes, including the site being down or over its own
-  // Cloudflare limits, turns the feature off.
-  private askAnimated = async (method: "GET" | "POST") => {
+  // Any answer but a yes or "sign in", including the site being down or over
+  // its own Cloudflare limits, turns the feature off.
+  private askAnimated = async (method: "GET" | "POST"): Promise<AnimatedStatus> => {
     try {
       const res = await fetch("/api/animated", { method });
-      return res.ok && (await res.json()).available === true;
+      const body = await res.json();
+      if (res.ok && body.available === true) {
+        return "available";
+      }
+      return body.reason === "signin" ? "signin" : "unavailable";
     } catch {
-      return false;
+      return "unavailable";
     }
   };
 
   checkAnimated = async () => {
-    this.isAnimatedAvailable = await this.askAnimated("GET");
+    this.animatedStatus = await this.askAnimated("GET");
   };
 
   // The card with its GIFs and videos playing. The encoders are large, so
@@ -350,10 +368,13 @@ class EditorState {
     this.isDownloading = true;
     this.animatedProgress = 0;
     try {
-      if (!(await this.askAnimated("POST"))) {
-        this.isAnimatedAvailable = false;
-        // A per-minute limit passes; the daily caps keep it off.
-        setTimeout(this.checkAnimated, 60_000);
+      const status = await this.askAnimated("POST");
+      if (status !== "available") {
+        this.animatedStatus = status;
+        if (status === "unavailable") {
+          // A per-minute limit passes; the daily caps keep it off.
+          setTimeout(this.checkAnimated, 60_000);
+        }
         return;
       }
       const node = this.findPreview();

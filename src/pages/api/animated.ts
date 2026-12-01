@@ -1,14 +1,14 @@
-import type { APIRoute } from "astro";
+import type { APIContext, APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
+import { requireUser } from "../../server/accounts";
 import { limitVisitor } from "../../server/edge";
 import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota";
 import { createRateLimit } from "../../server/rateLimit";
-import { isAllowedXClient, visitorOf } from "../../server/xAccess";
 
-// Animated exports are rendered in the browser; this only hands out permission
-// for one. This isolate-local limit backs up the rate-limit binding, which a
-// Worker version can be missing.
+// Animated exports are rendered in the browser and only for signed-in
+// accounts; this hands out permission for one. This isolate-local limit backs
+// up the rate-limit binding, which a Worker version can be missing.
 const isLimited = createRateLimit({ limit: 2, windowMs: 60_000 });
 
 const json = (body: QuotaResult, status = 200) =>
@@ -16,47 +16,59 @@ const json = (body: QuotaResult, status = 200) =>
     status,
     headers: {
       "Cache-Control": "no-store",
-      ...(body.available ? {} : { "Retry-After": String(body.retryAfter) }),
+      ...(body.available || body.reason === "signin" ? {} : { "Retry-After": String(body.retryAfter) }),
     },
   });
 
 // Without its store the feature stays off rather than going unlimited.
 const unavailable: QuotaResult = { available: false, reason: "site", retryAfter: 3600 };
+const signIn: QuotaResult = { available: false, reason: "signin", retryAfter: 0 };
 
-const quota = async (request: Request, address: () => string, spend: boolean) => {
+const quota = async (userId: string, spend: boolean) => {
   const store = env.LIMITS as QuotaStore | undefined;
   if (!store) {
     return unavailable;
   }
   try {
-    return await checkQuota(store, visitorOf(request, address), { spend });
+    return await checkQuota(store, userId, { spend });
   } catch {
     return unavailable;
   }
 };
 
+// The signed-in user's id, or the reply to send.
+const userOf = async (context: APIContext) => {
+  const auth = await requireUser(context);
+  if (!(auth instanceof Response)) {
+    return auth.userId;
+  }
+  if (auth.status === 401) {
+    return json(signIn, 401);
+  }
+  return auth.status === 403 ? auth : json(unavailable, 503);
+};
+
 // Whether an animated export is available now, without spending one.
 export const GET: APIRoute = async (context) => {
-  const { request, url } = context;
-  if (!isAllowedXClient(request, url)) {
-    return new Response("Cross-site requests are not allowed.", { status: 403 });
+  const userId = await userOf(context);
+  if (userId instanceof Response) {
+    return userId;
   }
-  const result = await quota(request, () => context.clientAddress, false);
+  const result = await quota(userId, false);
   return json(result, result.available ? 200 : 429);
 };
 
 // Spends one of today's animated exports.
 export const POST: APIRoute = async (context) => {
-  const { request, url } = context;
-  if (!isAllowedXClient(request, url)) {
-    return new Response("Cross-site requests are not allowed.", { status: 403 });
+  const userId = await userOf(context);
+  if (userId instanceof Response) {
+    return userId;
   }
-  const visitor = visitorOf(request, () => context.clientAddress);
   const retryAfter =
-    isLimited(visitor) || (await limitVisitor("ANIMATED_EXPORT_LIMIT", context));
+    isLimited(userId) || (await limitVisitor("ANIMATED_EXPORT_LIMIT", context, userId));
   if (retryAfter) {
-    return json({ available: false, reason: "visitor", retryAfter }, 429);
+    return json({ available: false, reason: "account", retryAfter }, 429);
   }
-  const result = await quota(request, () => context.clientAddress, true);
+  const result = await quota(userId, true);
   return json(result, result.available ? 200 : 429);
 };

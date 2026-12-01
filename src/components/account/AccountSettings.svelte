@@ -13,6 +13,7 @@
   let newCodes = $state<string[] | null>(null);
   let isConfirmingDelete = $state(false);
   let historyEnabled = $state(true);
+  let thumbnailsEnabled = $state(false);
 
   onMount(() => {
     account.load();
@@ -21,6 +22,7 @@
   $effect(() => {
     if (account.user) {
       historyEnabled = account.user.historyEnabled;
+      thumbnailsEnabled = account.user.thumbnailsEnabled;
     }
   });
 
@@ -51,6 +53,11 @@
       renaming = null;
     });
   };
+
+  const toggleThumbnails = (value: boolean) =>
+    run(() => account.setThumbnailsEnabled(value)).then(() => {
+      thumbnailsEnabled = account.user?.thumbnailsEnabled ?? thumbnailsEnabled;
+    });
 
   const toggleHistory = (value: boolean) =>
     run(() => account.setHistoryEnabled(value)).then(() => {
@@ -172,9 +179,16 @@
       <h2 class="heading text-2xl">Export history</h2>
       <Switch label="Keep a history of my exports" bind:checked={() => historyEnabled, toggleHistory} />
       <p class="text-sm text-ink-2">
-        Only each post's link, title, type, time and the settings used, never the
-        image. The latest 500 are kept.
+        Each post's link, title, type, time and the settings used. The latest 500
+        are kept.
       </p>
+      {#if account.user?.thumbnailsAvailable && historyEnabled}
+        <Switch label="Keep a small thumbnail of each export" bind:checked={() => thumbnailsEnabled, toggleThumbnails} />
+        <p class="text-sm text-ink-2">
+          Off unless you turn it on. A small, low-quality copy of the top of the
+          image, only visible to you. Turning this off deletes the ones kept.
+        </p>
+      {/if}
       <a class="link self-start text-sm" href="/history">See your export history</a>
     </section>
 

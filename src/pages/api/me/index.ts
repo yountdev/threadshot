@@ -12,6 +12,7 @@ import {
   unavailable,
 } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
+import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
 
 interface PasskeyRow {
   id: string;
@@ -36,7 +37,7 @@ export const GET: APIRoute = async (context) => {
       return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
     }
     const [user, settings, passkeys, codes] = await db.batch([
-      db.prepare("SELECT created_at, history_enabled FROM users WHERE id = ?").bind(userId),
+      db.prepare("SELECT created_at, history_enabled, thumbnails_enabled FROM users WHERE id = ?").bind(userId),
       db.prepare("SELECT settings, version FROM user_settings WHERE user_id = ?").bind(userId),
       db
         .prepare(
@@ -49,7 +50,9 @@ export const GET: APIRoute = async (context) => {
         )
         .bind(userId),
     ]);
-    const userRow = user.results[0] as { created_at: number; history_enabled: number } | undefined;
+    const userRow = user.results[0] as
+      | { created_at: number; history_enabled: number; thumbnails_enabled: number }
+      | undefined;
     if (!userRow) {
       return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
     }
@@ -59,6 +62,8 @@ export const GET: APIRoute = async (context) => {
       user: {
         createdAt: userRow.created_at,
         historyEnabled: userRow.history_enabled === 1,
+        thumbnailsEnabled: userRow.thumbnails_enabled === 1,
+        thumbnailsAvailable: thumbnailStore() !== null,
         settings: settingsRow ? JSON.parse(settingsRow.settings) : null,
         settingsVersion: settingsRow?.version ?? 0,
         passkeys: (passkeys.results as unknown as PasskeyRow[]).map((row) => ({
@@ -82,27 +87,49 @@ export const PATCH: APIRoute = async (context) => {
     return auth;
   }
   const body = await readJson(context.request);
-  if (typeof body.historyEnabled !== "boolean") {
-    return fail(400, "Nothing to change.");
+  if (typeof body.historyEnabled === "boolean") {
+    try {
+      await auth.db
+        .prepare("UPDATE users SET history_enabled = ? WHERE id = ?")
+        .bind(body.historyEnabled ? 1 : 0, auth.userId)
+        .run();
+      return json({ historyEnabled: body.historyEnabled });
+    } catch {
+      return unavailable();
+    }
   }
-  try {
-    await auth.db
-      .prepare("UPDATE users SET history_enabled = ? WHERE id = ?")
-      .bind(body.historyEnabled ? 1 : 0, auth.userId)
-      .run();
-    return json({ historyEnabled: body.historyEnabled });
-  } catch {
-    return unavailable();
+  if (typeof body.thumbnailsEnabled === "boolean") {
+    try {
+      if (body.thumbnailsEnabled) {
+        await auth.db.prepare("UPDATE users SET thumbnails_enabled = 1 WHERE id = ?").bind(auth.userId).run();
+      } else {
+        // Turning them off deletes the ones already kept.
+        await auth.db.batch([
+          auth.db.prepare("UPDATE users SET thumbnails_enabled = 0 WHERE id = ?").bind(auth.userId),
+          auth.db
+            .prepare("UPDATE exports SET has_thumbnail = 0 WHERE user_id = ? AND has_thumbnail = 1")
+            .bind(auth.userId),
+        ]);
+        await deleteAllThumbnails(auth.userId);
+      }
+      return json({ thumbnailsEnabled: body.thumbnailsEnabled });
+    } catch {
+      return unavailable();
+    }
   }
+  return fail(400, "Nothing to change.");
 };
 
-// Deletes the account and, through the foreign keys, everything tied to it.
+// Deletes the account, its thumbnails and, through the foreign keys,
+// everything else tied to it.
 export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
   }
   try {
+    // Thumbnails first: once the account row is gone nothing points at them.
+    await deleteAllThumbnails(auth.userId);
     await auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId).run();
     context.cookies.delete(SESSION_COOKIE, { path: "/" });
     return json({ deleted: true });
