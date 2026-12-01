@@ -8,11 +8,12 @@ import {
   json,
   nowMs,
   readJson,
+  recoveryCodeLookupHashes,
   sessionStatements,
   setSessionCookie,
   unavailable,
 } from "../../../server/accounts";
-import { normalizeRecoveryCode, sha256Hex } from "../../../server/authCore";
+import { normalizeRecoveryCode } from "../../../server/authCore";
 
 // One recovery code signs in once, so its owner can add a new passkey. Every
 // other session on the account ends.
@@ -33,14 +34,21 @@ export const POST: APIRoute = async (context) => {
     if (!code) {
       return fail(400, "That isn't a recovery code. They look like ABCDE-23456.");
     }
-    const codeHash = await sha256Hex(code);
     const usedAt = nowMs();
-    const row = await db
-      .prepare(
-        "UPDATE recovery_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL RETURNING user_id"
-      )
-      .bind(usedAt, codeHash)
-      .first<{ user_id: string }>();
+    let row: { user_id: string } | null = null;
+    let codeHash = "";
+    for (const hash of await recoveryCodeLookupHashes(code)) {
+      codeHash = hash;
+      row = await db
+        .prepare(
+          "UPDATE recovery_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL RETURNING user_id"
+        )
+        .bind(usedAt, hash)
+        .first<{ user_id: string }>();
+      if (row) {
+        break;
+      }
+    }
     if (!row) {
       return fail(400, "That code is wrong or has already been used.");
     }

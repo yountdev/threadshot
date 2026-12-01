@@ -37,17 +37,30 @@ export const DELETE: APIRoute = async (context) => {
     return auth;
   }
   try {
-    const result = await auth.db
+    const counts = await auth.db
       .prepare(
-        `DELETE FROM passkeys WHERE id = ? AND user_id = ?
-         AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1`
+        `SELECT COUNT(*) AS total, SUM(id = ?) AS mine FROM passkeys WHERE user_id = ?`
       )
-      .bind(context.params.id, auth.userId, auth.userId)
-      .run();
+      .bind(context.params.id, auth.userId)
+      .first<{ total: number; mine: number | null }>();
+    if (!counts?.mine) {
+      return fail(404, "That passkey isn't on your account.");
+    }
+    if (counts.total <= 1) {
+      return fail(400, "Add another passkey before removing this one.");
+    }
+    const [result] = await auth.db.batch([
+      auth.db
+        .prepare(
+          `DELETE FROM passkeys WHERE id = ? AND user_id = ?
+           AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1`
+        )
+        .bind(context.params.id, auth.userId, auth.userId),
+      await otherSessionsStatement(auth.db, context, auth.userId),
+    ]);
     if (!result.meta.changes) {
       return fail(400, "Add another passkey before removing this one.");
     }
-    await (await otherSessionsStatement(auth.db, context, auth.userId)).run();
     return json({ removed: true });
   } catch {
     return unavailable();

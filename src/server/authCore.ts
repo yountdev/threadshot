@@ -24,6 +24,23 @@ export const sha256Hex = async (text: string) => {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
+export const hmacSha256Hex = async (key: string, text: string) => {
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(key),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(text));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+// Hashes to look a recovery code up by, newest scheme first. With a key, codes
+// are stored as HMACs; plain SHA-256 stays as a fallback for codes made before.
+export const recoveryCodeHashes = async (code: string, key?: string | null) =>
+  key ? [await hmacSha256Hex(key, code), await sha256Hex(code)] : [await sha256Hex(code)];
+
 // No 0, 1, I or O, so a code read off paper can't be mistyped between them.
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 10;

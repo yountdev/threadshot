@@ -5,7 +5,9 @@ import {
   cleanPasskeyName,
   defaultPasskeyName,
   generateRecoveryCodes,
+  hmacSha256Hex,
   normalizeRecoveryCode,
+  recoveryCodeHashes,
   relyingParty,
   sanitizeSettings,
   sha256Hex,
@@ -68,4 +70,20 @@ test("new passkeys get a name from the device or the key type", () => {
   assert.equal(defaultPasskeyName("Mozilla/5.0 (Macintosh; Intel Mac OS X)", ["usb", "nfc"]), "Security key");
   assert.equal(defaultPasskeyName("Mozilla/5.0 (Windows NT 10.0)"), "Windows");
   assert.equal(defaultPasskeyName("curl/8"), "Passkey");
+});
+
+test("recovery code hashes: HMAC first with a key, plain SHA-256 without", async () => {
+  const code = "ABCDE-23456";
+  assert.deepEqual(await recoveryCodeHashes(code), [await sha256Hex(code)]);
+  assert.deepEqual(await recoveryCodeHashes(code, null), [await sha256Hex(code)]);
+  const keyed = await recoveryCodeHashes(code, "secret-key");
+  assert.equal(keyed.length, 2);
+  assert.equal(keyed[1], await sha256Hex(code));
+  assert.notEqual(keyed[0], keyed[1]);
+  assert.notEqual(keyed[0], (await recoveryCodeHashes(code, "other-key"))[0]);
+  // RFC 4231 test case 2.
+  assert.equal(
+    await hmacSha256Hex("Jefe", "what do ya want for nothing?"),
+    "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+  );
 });

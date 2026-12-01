@@ -144,6 +144,12 @@ and run `npm run deploy`.
   as long as their `s-maxage` says (`src/server/edge.ts`), so repeat requests
   never reach X or Reddit. The cache only works on a custom domain, not on
   `*.workers.dev`.
+- **Secrets.** All optional, set with `npx wrangler secret put <NAME>`.
+  `TURNSTILE_SECRET_KEY` turns on Turnstile checks at sign-up (the public
+  `TURNSTILE_SITE_KEY` is only sent to browsers when the secret is set).
+  `RECOVERY_CODE_KEY` (a long random string) stores new recovery codes as
+  HMAC-SHA-256 hashes keyed by it; codes made before it was set keep working.
+  Changing or removing it later breaks codes made while it was set.
 - **Types.** After changing `wrangler.jsonc`, run `npm run types` to update the
   binding types in `worker-configuration.d.ts`.
 

@@ -38,7 +38,9 @@ password. An account holds:
   history, turning thumbnails off or deleting your account deletes them.
 - **GIF and MP4 export counts:** GIF and MP4 exports need an account, and the
   number each account makes per day is counted to keep within daily limits.
-  The counts expire after two days.
+  The counts expire after two days. A one-way hash of your network address is
+  also counted per day, to limit exports from one place, and expires after two
+  days.
 
 Your Reddit API key, if you use one, stays in your browser and is never saved
 to your account.

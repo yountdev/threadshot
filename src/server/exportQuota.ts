@@ -25,6 +25,14 @@ const untilTomorrow = (now: Date) => {
   return Math.max(1, Math.ceil((next - now.getTime()) / 1000));
 };
 
+// IP addresses are counted by a truncated one-way hash, never stored as-is.
+export const visitorHash = async (visitor: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(visitor));
+  return [...new Uint8Array(digest).slice(0, 16)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+};
+
 const count = async (store: QuotaStore, key: string) =>
   Number(await store.get(key)) || 0;
 
@@ -41,7 +49,7 @@ export const checkQuota = async (
 ): Promise<QuotaResult> => {
   const siteKey = `animated:${day(now)}`;
   const accountKey = `animated:${day(now)}:user:${account}`;
-  const visitorKey = visitor ? `animated:${day(now)}:ip:${visitor}` : null;
+  const visitorKey = visitor ? `animated:${day(now)}:ip:${await visitorHash(visitor)}` : null;
   const [site, mine, here] = await Promise.all([
     count(store, siteKey),
     count(store, accountKey),

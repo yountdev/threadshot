@@ -106,6 +106,11 @@ export const PUT: APIRoute = async (context) => {
         .first();
     } catch {
       await store.delete(key);
+      await auth.db
+        .prepare("UPDATE exports SET has_thumbnail = 0 WHERE id = ? AND user_id = ?")
+        .bind(id, auth.userId)
+        .run()
+        .catch(() => {});
       return unavailable();
     }
     if (!kept) {

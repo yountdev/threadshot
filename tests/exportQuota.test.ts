@@ -6,6 +6,7 @@ import {
   SITE_DAILY_LIMIT,
   ACCOUNT_DAILY_LIMIT,
   type QuotaStore,
+  visitorHash,
 } from "../src/server/exportQuota.ts";
 
 const memoryStore = (): QuotaStore & { data: Map<string, string> } => {
@@ -50,4 +51,13 @@ test("the site cap turns the feature off for everyone", async () => {
   });
   const tomorrow = new Date("2026-12-01T00:00:01Z");
   assert.deepEqual(await checkQuota(store, "new", { now: tomorrow }), { available: true });
+});
+
+test("per-IP counts are keyed by a hash, never the raw address", async () => {
+  const store = memoryStore();
+  await checkQuota(store, "a", { spend: true, now, visitor: "203.0.113.7" });
+  const keys = [...store.data.keys()];
+  assert.ok(keys.every((key) => !key.includes("203.0.113.7")));
+  assert.ok(keys.includes(`animated:2026-11-30:ip:${await visitorHash("203.0.113.7")}`));
+  assert.match(await visitorHash("203.0.113.7"), /^[0-9a-f]{32}$/);
 });
