@@ -24,6 +24,9 @@
   } from "../lib/redditData";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
+  import { fetchHnThread, hnItemUrl } from "../lib/hnData";
+  import { sampleHnThread } from "../lib/sampleHnThread";
+  import type { HnThread } from "../types/hn";
   import { fetchXPost, fetchXReplies } from "../lib/xData";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
@@ -35,6 +38,7 @@
   import PasteHint from "./PasteHint.svelte";
   import ShareImage from "./thread/ShareImage.svelte";
   import XShareImage from "./thread/x/XShareImage.svelte";
+  import HnShareImage from "./thread/hn/HnShareImage.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
   const params = new URLSearchParams(window.location.search);
@@ -51,6 +55,11 @@
   // X posts load without a key, so an id is all they need.
   const xPostId = params.get("x");
   const isX = xPostId !== null || isXSample;
+  // Hacker News items load without a key too.
+  const hnId = params.get("hn");
+  const isHnSample = params.get("sample") === "hn";
+  const isHn = hnId !== null || isHnSample;
+  const platform = isX ? "x" : isHn ? "hn" : "reddit";
 
   const hasTarget = Boolean(subreddit && (postId || shareCode));
   // A post to load from Reddit needs the visitor's own credentials.
@@ -70,6 +79,7 @@
   let data = $state<RedditData>();
   let xPost = $state<XPost>();
   let xReplies = $state<XPost[]>();
+  let hnThread = $state<HnThread>();
   let isReplyError = $state(false);
   const replyStatus = $derived(
     xReplies ? (xReplies.length ? "ready" : "empty") : isReplyError ? "error" : "loading"
@@ -218,6 +228,30 @@
     return () => controller.abort();
   });
 
+  $effect(() => {
+    if (isHnSample) {
+      hnThread = sampleHnThread();
+      isLoading = false;
+      return;
+    }
+    if (!hnId) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchHnThread(hnId, controller.signal)
+      .then((thread) => {
+        hnThread = thread;
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
+  });
+
   // What export history records. Samples aren't real posts, so they have none.
   const textOf = (html: string) =>
     new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
@@ -228,6 +262,11 @@
       editor.post = {
         sourceUrl: `https://x.com/${xPost.author.handle}/status/${xPost.id}`,
         title: text ? `${xPost.author.name}: ${text}` : `Post by @${xPost.author.handle}`,
+      };
+    } else if (hnThread && !isHnSample) {
+      editor.post = {
+        sourceUrl: hnItemUrl(hnThread.focus ?? hnThread.story.id),
+        title: hnThread.story.title,
       };
     } else if (data && !isSample) {
       const comment = commentId && !isFromBookmark ? `${commentId}/` : "";
@@ -276,7 +315,7 @@
   });
 
   $effect(() => {
-    if (isFromBookmark || isX) {
+    if (isFromBookmark || isX || isHn) {
       return;
     }
     if (isSample) {
@@ -328,6 +367,12 @@
   {/if}
 {/snippet}
 
+{#snippet hnCard(id?: string)}
+  {#if hnThread}
+    <HnShareImage {id} thread={hnThread} />
+  {/if}
+{/snippet}
+
 {#snippet redditCard(id?: string)}
   {#if data}
     <ShareImage {id} comments={data[1]} submission={data[0]} />
@@ -345,7 +390,7 @@
   {/if}
 {/snippet}
 
-{#if !isSample && !isFromBookmark && !hasTarget && !isX}
+{#if !isSample && !isFromBookmark && !hasTarget && !isX && !isHn}
   <div class="mx-auto w-full max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
     <div class="max-w-xl">
       <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">
@@ -353,7 +398,7 @@
       </h1>
       <p class="mt-3 text-ink-2">
         Send a post here from Reddit with the iOS Shortcut, Safari extension or
-        bookmark, or paste a link to a post on X.
+        bookmark, or paste a link to a post on X or Hacker News.
       </p>
       <PasteHint class="mt-2" />
       <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -381,13 +426,13 @@
   >
     <aside class="order-2 lg:sticky lg:top-6 lg:order-1">
       <Controls
-        canDownload={Boolean(data ?? xPost) && !errorMessage}
-        platform={isX ? "x" : "reddit"}
+        canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
+        {platform}
         hasParent={Boolean(xPost?.parent)}
         hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
         hasCommunityNote={Boolean(xPost?.communityNote)}
         botCount={data ? countBotComments(data[1]) : 0}
-        hasBody={Boolean(data?.[0].selftext_html || xPost?.html)}
+        hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
         {replyStatus}
         isAlbum={data?.[0].linkType === "album"}
         {media}
@@ -402,6 +447,12 @@
         <div bind:clientWidth={frameWidth}>
           <div class="mx-auto w-fit" style:zoom={zoom}>
             {@render framed(xCard)}
+          </div>
+        </div>
+      {:else if hnThread}
+        <div bind:clientWidth={frameWidth}>
+          <div class="mx-auto w-fit" style:zoom={zoom}>
+            {@render framed(hnCard)}
           </div>
         </div>
       {:else if data}
@@ -435,7 +486,7 @@
             <div class="mt-6"><Connect editing /></div>
           {/if}
           <p class="mt-4">
-            {#if isX}
+            {#if isX || isHn}
               <a class="link" href="/">Try another link</a>
             {:else}
               <a class="link" href="/#no-key">Send the post from Reddit instead</a>

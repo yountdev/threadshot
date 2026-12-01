@@ -1,0 +1,303 @@
+import type { HnComment, HnStory, HnThread } from "../types/hn";
+
+// Hacker News's own API has every item in its ranked order, one item per
+// request. Workers Free allows 50 requests out per visit, so a big thread's
+// tree comes from Algolia's HN search API in one request, and the items
+// fetched from HN only put it in HN's order.
+const FIREBASE_URL = "https://hacker-news.firebaseio.com/v0/item/";
+const ALGOLIA_URL = "https://hn.algolia.com/api/v1/items/";
+const TIMEOUT_MS = 5000;
+
+const HEADERS = {
+  Accept: "application/json",
+  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
+};
+
+export const HN_ITEM_ID = /^\d{1,10}$/;
+// Items read from HN's API for one thread, leaving room under the 50.
+export const MAX_FIREBASE_ITEMS = 40;
+// The editor shows at most 50 top-level comments with 50 replies each.
+export const MAX_COMMENTS = 1500;
+// How far up a comment link walks to find its story without Algolia.
+const MAX_PARENT_HOPS = 10;
+
+export class HnApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface FirebaseItem {
+  id: number;
+  type?: string;
+  by?: string;
+  time?: number;
+  text?: string;
+  title?: string;
+  url?: string;
+  score?: number;
+  descendants?: number;
+  kids?: number[];
+  parent?: number;
+  deleted?: boolean;
+  dead?: boolean;
+}
+
+interface AlgoliaItem {
+  id: number;
+  type?: string;
+  author?: string | null;
+  created_at_i?: number;
+  text?: string | null;
+  story_id?: number | null;
+  children?: AlgoliaItem[];
+}
+
+const getJson = async <T>(url: string): Promise<T | null> => {
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch {
+    throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
+  }
+  if (res.status === 404) {
+    return null;
+  }
+  if (!res.ok) {
+    throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
+  }
+  return (await res.json()) as T | null;
+};
+
+const algoliaItem = (id: number) =>
+  getJson<AlgoliaItem>(`${ALGOLIA_URL}${id}`).catch(() => null);
+
+// HN separates paragraphs with a bare <p> and leaves the first unwrapped. Its
+// italics are <i>, which the browser's cleaner doesn't keep.
+export const hnHtml = (text: string | null | undefined): string => {
+  if (!text) {
+    return "";
+  }
+  const html = text.replace(/<(\/?)i>/g, "<$1em>");
+  return html.startsWith("<p>") || html.startsWith("<pre>") ? html : `<p>${html}`;
+};
+
+class ItemReader {
+  private left = MAX_FIREBASE_ITEMS;
+  readonly items = new Map<number, FirebaseItem>();
+
+  get hasBudget() {
+    return this.left > 0;
+  }
+
+  read = async (id: number): Promise<FirebaseItem | null> => {
+    const known = this.items.get(id);
+    if (known) {
+      return known;
+    }
+    if (this.left <= 0) {
+      return null;
+    }
+    this.left -= 1;
+    const item = await getJson<FirebaseItem>(`${FIREBASE_URL}${id}.json`);
+    if (item && typeof item.id === "number") {
+      this.items.set(id, item);
+      return item;
+    }
+    return null;
+  };
+
+  // Reads comments level by level in HN's order until the budget runs out.
+  // True when every comment under `kids` was read.
+  readTree = async (kids: number[]): Promise<boolean> => {
+    let level = kids;
+    while (level.length) {
+      const batch = level.slice(0, this.left);
+      const read = await Promise.all(batch.map(this.read));
+      const next = read.flatMap((item) => item?.kids ?? []);
+      if (batch.length < level.length) {
+        return false;
+      }
+      level = next;
+    }
+    return true;
+  };
+}
+
+// Children in HN's ranked order where the parent was read from HN, otherwise
+// oldest first, as Algolia lists them.
+const ranked = <T extends { id: number }>(children: T[], kids?: number[]) => {
+  if (!kids) {
+    return children;
+  }
+  const rank = new Map(kids.map((id, index) => [id, index]));
+  return children.toSorted(
+    (a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id
+  );
+};
+
+// A deleted or flagged comment stays only to hold up its replies.
+const commentOf = (
+  id: number,
+  by: string | null | undefined,
+  time: number | undefined,
+  text: string | null | undefined,
+  isGone: boolean,
+  replies: HnComment[]
+): HnComment | null => {
+  if (isGone || !by) {
+    return replies.length ? { id, time: time ?? 0, html: "", replies } : null;
+  }
+  return { id, by, time: time ?? 0, html: hnHtml(text), replies };
+};
+
+class TreeBuilder {
+  private count = 0;
+  private readonly items: Map<number, FirebaseItem>;
+
+  constructor(items: Map<number, FirebaseItem>) {
+    this.items = items;
+  }
+
+  private get isFull() {
+    return this.count >= MAX_COMMENTS;
+  }
+
+  fromFirebase = (ids: number[]): HnComment[] => {
+    const out: HnComment[] = [];
+    for (const id of ids) {
+      const item = this.items.get(id);
+      if (this.isFull || !item || (item.type && item.type !== "comment")) {
+        continue;
+      }
+      this.count += 1;
+      const comment = commentOf(
+        item.id,
+        item.by,
+        item.time,
+        item.text,
+        Boolean(item.deleted || item.dead),
+        this.fromFirebase(item.kids ?? [])
+      );
+      if (comment) {
+        out.push(comment);
+      }
+    }
+    return out;
+  };
+
+  fromAlgolia = (nodes: AlgoliaItem[], kids?: number[]): HnComment[] => {
+    const out: HnComment[] = [];
+    for (const node of ranked(nodes, kids)) {
+      if (this.isFull || typeof node.id !== "number" || node.type !== "comment") {
+        continue;
+      }
+      this.count += 1;
+      const comment = commentOf(
+        node.id,
+        node.author,
+        node.created_at_i,
+        node.text,
+        false,
+        this.fromAlgolia(node.children ?? [], this.items.get(node.id)?.kids)
+      );
+      if (comment) {
+        out.push(comment);
+      }
+    }
+    return out;
+  };
+}
+
+const STORY_TYPES = new Set(["story", "job", "poll"]);
+
+const storyOf = (item: FirebaseItem): HnStory => ({
+  id: item.id,
+  type: item.type as HnStory["type"],
+  title: item.title ?? "",
+  by: item.dead ? undefined : item.by,
+  time: item.time ?? 0,
+  score: item.score ?? 0,
+  comments: item.descendants ?? 0,
+  url: item.url?.startsWith("http") ? item.url : undefined,
+  html: hnHtml(item.text) || undefined,
+});
+
+const NOT_FOUND = "That Hacker News post doesn't exist or was deleted.";
+
+// The story a comment belongs to: Algolia knows it at once, HN's API only by
+// walking up the parents.
+const storyIdFor = async (
+  comment: FirebaseItem,
+  algolia: AlgoliaItem | null,
+  reader: ItemReader
+): Promise<number | null> => {
+  if (typeof algolia?.story_id === "number") {
+    return algolia.story_id;
+  }
+  let item: FirebaseItem | null = comment;
+  for (let hop = 0; hop < MAX_PARENT_HOPS && item?.type === "comment" && item.parent; hop += 1) {
+    item = await reader.read(item.parent);
+  }
+  return item && STORY_TYPES.has(item.type ?? "") ? item.id : null;
+};
+
+export const fetchHnThread = async (id: number): Promise<HnThread> => {
+  const reader = new ItemReader();
+  const item = await reader.read(id);
+  if (!item || item.deleted || !item.type) {
+    throw new HnApiError(404, NOT_FOUND);
+  }
+
+  let story: FirebaseItem | null = item;
+  let root = item;
+  let algolia: AlgoliaItem | null = null;
+  let isAlgoliaRead = false;
+
+  if (item.type === "comment") {
+    algolia = await algoliaItem(id);
+    isAlgoliaRead = true;
+    const storyId = await storyIdFor(item, algolia, reader);
+    story = storyId === null ? null : await reader.read(storyId);
+    root = item;
+  } else if (!STORY_TYPES.has(item.type)) {
+    throw new HnApiError(404, NOT_FOUND);
+  }
+  if (!story || story.deleted || !STORY_TYPES.has(story.type ?? "")) {
+    throw new HnApiError(404, NOT_FOUND);
+  }
+
+  const isWholeTree = await reader.readTree(root.kids ?? []);
+  const builder = new TreeBuilder(reader.items);
+  let replies: HnComment[];
+  if (isWholeTree) {
+    replies = builder.fromFirebase(root.kids ?? []);
+  } else {
+    if (!isAlgoliaRead) {
+      algolia = await algoliaItem(root.id);
+    }
+    replies = algolia?.children
+      ? builder.fromAlgolia(algolia.children, root.kids)
+      : builder.fromFirebase(root.kids ?? []);
+  }
+
+  if (root === story) {
+    return { story: storyOf(story), comments: replies };
+  }
+  const focused = commentOf(
+    root.id,
+    root.by,
+    root.time,
+    root.text,
+    Boolean(root.dead),
+    replies
+  );
+  return {
+    story: storyOf(story),
+    comments: focused ? [focused] : [],
+    focus: root.id,
+  };
+};

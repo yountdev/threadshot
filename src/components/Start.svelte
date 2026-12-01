@@ -11,7 +11,7 @@
   import { bookmarkletHref } from "../lib/bookmarklet";
   import { credentials } from "../lib/credentials.svelte";
   import { detectDevice, methodsFor, type SendMethod } from "../lib/device";
-  import { editorTargetInText } from "../lib/links";
+  import { editorTargetInText, type Platform } from "../lib/links";
   import Connect from "./Connect.svelte";
   import PasteHint from "./PasteHint.svelte";
   import Segmented from "./ui/Segmented.svelte";
@@ -45,14 +45,15 @@
   let isUsingKey = $state(credentials.value !== null);
 
   // Which site the visitor is sending from. The home page preview follows it.
-  type Platform = "reddit" | "x";
   const PLATFORMS: Array<{ value: Platform; name: string; detail: string }> = [
     { value: "x", name: "X", detail: "Posts and the replies they answer" },
     { value: "reddit", name: "Reddit", detail: "Posts and comment threads" },
+    { value: "hn", name: "Hacker News", detail: "Stories and comment threads" },
   ];
+  const SITE_NAMES: Record<Platform, string> = { x: "X", reddit: "Reddit", hn: "Hacker News" };
   // X comes first, unless a saved Reddit key says this visitor uses Reddit.
   let platform = $state<Platform>(credentials.value ? "reddit" : "x");
-  const site = $derived(platform === "x" ? "X" : "Reddit");
+  const site = $derived(SITE_NAMES[platform]);
   // The key form closes the methods on the Reddit side only.
   const showMethods = $derived(platform === "x" || !isUsingKey);
 
@@ -65,8 +66,8 @@
 
   const readHash = () => {
     const hash = window.location.hash.slice(1);
-    if (hash === "x") {
-      platform = "x";
+    if (hash === "x" || hash === "hn") {
+      platform = hash;
       return;
     }
     if (hash === "key") {
@@ -128,7 +129,7 @@
     copyTimer = setTimeout(() => (copyState = null), 2000);
   };
 
-  const NOT_A_LINK = "That does not look like a Reddit or X post link.";
+  const NOT_A_LINK = "That does not look like a link to a post on X, Reddit or Hacker News.";
 
   // Where a pasted link opens in the editor, or an error to show.
   const editorUrlFor = (value: string): { url: string } | { error: string } => {
@@ -141,7 +142,7 @@
     error = "";
     const value = link.trim();
     if (!value) {
-      error = "Paste a Reddit or X link first.";
+      error = "Paste a link to a post first.";
       return;
     }
     const result = editorUrlFor(value);
@@ -152,13 +153,14 @@
     window.location.href = result.url;
   };
 
-  // X posts need no key, so their link field is always there.
+  // X and Hacker News posts need no key, so their link field is always there.
+  // Any post link works in it, whichever site is picked.
   let xLink = $state("");
   let xError = $state("");
 
   const xPathIn = (text: string) => {
     const target = editorTargetInText(text, window.location.host);
-    return target?.platform === "x" ? target.path : null;
+    return target && target.platform !== "reddit" ? target.path : null;
   };
 
   const goToX = (event: SubmitEvent) => {
@@ -167,8 +169,8 @@
     const path = xPathIn(xLink);
     if (!path) {
       xError = xLink.trim()
-        ? "That does not look like a link to a post on X."
-        : "Paste a link to a post on X first.";
+        ? `That does not look like a link to a post on ${site}.`
+        : `Paste a link to a post on ${site} first.`;
       return;
     }
     window.location.href = path;
@@ -198,7 +200,7 @@
     if (path) {
       window.location.href = path;
     } else {
-      xError = "The clipboard does not hold a link to a post on X. Copy one first.";
+      xError = `The clipboard does not hold a link to a post on ${site}. Copy one first.`;
     }
   };
 </script>
@@ -433,7 +435,7 @@
 {#snippet xLinkSection()}
   <section class="panel p-4 sm:p-5">
     <form class="flex flex-col gap-3" onsubmit={goToX} novalidate>
-      <label class="heading text-2xl" for="x-url-input">Paste a link from X</label>
+      <label class="heading text-2xl" for="x-url-input">Paste a link from {site}</label>
       <p class="-mt-1 text-sm text-ink-2">
         Any public post works, with no key or account. Pasting a link opens it.
       </p>
@@ -448,7 +450,9 @@
           autocomplete="off"
           bind:value={xLink}
           inputmode="url"
-          placeholder="https://x.com/username/status/…"
+          placeholder={platform === "hn"
+            ? "https://news.ycombinator.com/item?id=…"
+            : "https://x.com/username/status/…"}
           spellcheck="false"
           type="text"
         />
@@ -472,7 +476,7 @@
       <PasteHint />
     </form>
     <p class="mt-4 text-sm text-ink-2">
-      Or <a class="link" href="/generate?sample=x">try a sample post from X</a>.
+      Or <a class="link" href="/generate?sample={platform}">try a sample post from {site}</a>.
     </p>
   </section>
 {/snippet}
@@ -518,7 +522,7 @@
 {/snippet}
 
 <div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
-  <div class="grid grid-cols-2 gap-3" aria-label="Send from" role="group">
+  <div class="grid grid-cols-3 gap-3" aria-label="Send from" role="group">
     {#each PLATFORMS as option (option.value)}
       <button
         class="platform-option"
@@ -527,12 +531,20 @@
         type="button"
       >
         <span class="heading text-2xl leading-none">{option.name}</span>
-        <span class="text-sm">{option.detail}</span>
+        <span class="text-sm max-sm:hidden">{option.detail}</span>
       </button>
     {/each}
   </div>
 
-  {#if platform === "x"}
+  {#if platform === "hn"}
+    {#if !isSetupOnly}
+      {@render xLinkSection()}
+    {/if}
+    <p class="text-sm text-ink-2">
+      The browser bookmark set up under X or Reddit sends Hacker News stories
+      and comments here too.
+    </p>
+  {:else if platform === "x"}
     {#if !isSetupOnly}
       {@render xLinkSection()}
       <p class="mt-2 font-semibold">Or send posts from X in one tap</p>

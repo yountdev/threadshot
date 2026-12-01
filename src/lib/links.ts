@@ -1,4 +1,5 @@
-// Turns a link to a post on X or Reddit into the editor address that loads it.
+// Turns a link to a post on X, Reddit or Hacker News into the editor address
+// that loads it.
 // Shared by the home page's link fields and /open (the share target).
 
 const X_HOSTS =
@@ -6,6 +7,9 @@ const X_HOSTS =
 // This site, so an X link with its host swapped for threadshot.app works too.
 const OWN_HOSTS = /(?:^|\.)threadshot\.app$/i;
 const X_STATUS_PATH = /^\/(?:\w+|i(?:\/web)?)\/status(?:es)?\/(\d{1,25})(?:\/|$)/;
+
+const HN_HOSTS = /^(?:news\.)?ycombinator\.com$/i;
+const HN_ITEM_ID = /^\d{1,10}$/;
 
 const REDDIT_POST_PATH = /^\/r\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
 const REDDIT_SHARE_PATH = /^\/r\/([\w-]+)\/s\/([\w-]+)/;
@@ -19,9 +23,23 @@ export const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
     ? (X_STATUS_PATH.exec(url.pathname)?.[1] ?? null)
     : null;
 
-export type LinkTarget =
-  | { platform: "x"; path: string }
-  | { platform: "reddit"; path: string };
+// The item id in a news.ycombinator.com/item?id= link, or null. A story and a
+// comment both use it.
+export const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
+  const isHnHost =
+    HN_HOSTS.test(url.hostname) ||
+    OWN_HOSTS.test(url.hostname) ||
+    (ownHost !== undefined && url.host === ownHost);
+  const id = url.searchParams.get("id") ?? "";
+  return isHnHost && url.pathname === "/item" && HN_ITEM_ID.test(id) ? id : null;
+};
+
+export type Platform = "x" | "reddit" | "hn";
+
+export interface LinkTarget {
+  platform: Platform;
+  path: string;
+}
 
 export const editorTargetFor = (
   url: URL,
@@ -32,6 +50,13 @@ export const editorTargetFor = (
     return {
       platform: "x",
       path: `/generate?${new URLSearchParams({ x: xPostId })}`,
+    };
+  }
+  const hnId = hnItemIdFrom(url, ownHost);
+  if (hnId) {
+    return {
+      platform: "hn",
+      path: `/generate?${new URLSearchParams({ hn: hnId })}`,
     };
   }
   // Any host, so reddit links with the host swapped for this site work too.

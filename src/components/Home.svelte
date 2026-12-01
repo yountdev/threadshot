@@ -106,8 +106,8 @@
     const target = editorTargetInText(text, location.host);
     if (!target) {
       linkError = text.trim()
-        ? "That does not look like a Reddit or X post link."
-        : "Paste a Reddit or X post link first.";
+        ? "That does not look like a link to a post on X, Reddit or Hacker News."
+        : "Paste a link to a post on X, Reddit or Hacker News first.";
       return false;
     }
     if (target.platform === "reddit" && credentials.value === null) {
@@ -149,7 +149,7 @@
   <section class="flex min-w-0 flex-col gap-6" aria-labelledby="new-image">
     <h1 id="new-image" class="heading text-4xl leading-[1.02] sm:text-5xl">New image</h1>
     <form class="panel flex flex-col gap-3 p-4 sm:p-5" onsubmit={submit} novalidate>
-      <label class="font-semibold" for="home-link">Paste a link from X or Reddit</label>
+      <label class="font-semibold" for="home-link">Paste a link from X, Reddit or Hacker News</label>
       <input
         id="home-link"
         class="field"

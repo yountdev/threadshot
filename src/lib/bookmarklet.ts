@@ -1,5 +1,6 @@
-// A bookmark that runs on a post page on X or Reddit. Posts on X load on this
-// app's server with no key, so on X it only opens the editor with the post's id.
+// A bookmark that runs on a post page on X, Reddit or Hacker News. Posts on X
+// and HN load on this app's server with no key, so there it only opens the
+// editor with the post's id.
 //
 // On a reddit.com post page Because it runs on reddit.com
 // itself, the request for the post's JSON is an ordinary same-origin load with
@@ -34,8 +35,18 @@ export const bookmarkletHref = (appOrigin: string): string => {
     if (!window.open(url, "threadshot")) location.href = url;
     return;
   }
+  if (/(^|\\.)ycombinator\\.com$/.test(location.hostname)) {
+    const item = location.pathname === "/item" && /^\\d+$/.exec(new URLSearchParams(location.search).get("id") || "");
+    if (!item) {
+      alert("Open a story or comment on Hacker News first, then click this bookmark again.");
+      return;
+    }
+    const url = origin + "/generate?hn=" + item[0];
+    if (!window.open(url, "threadshot")) location.href = url;
+    return;
+  }
   if (!/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
-    alert("Open a Reddit or X post first, then click this bookmark again.");
+    alert("Open a post on Reddit, X or Hacker News first, then click this bookmark again.");
     return;
   }
   const nonce = Math.random().toString(36).slice(2);

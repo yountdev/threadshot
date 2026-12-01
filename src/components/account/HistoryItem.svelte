@@ -16,7 +16,8 @@
 
   let { entry, isBusy, showDay = false, onremove }: Props = $props();
 
-  const site = $derived(entry.platform === "x" ? "X" : "Reddit");
+  const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News" };
+  const site = $derived(SITE_NAMES[entry.platform] ?? "Reddit");
 
   const when = $derived.by(() => {
     const date = new Date(entry.createdAt);

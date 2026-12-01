@@ -14,7 +14,7 @@ interface Place {
   search: string;
 }
 
-const POST_PARAMS = ["x", "sub", "postId", "commentId", "share", "sample"];
+const POST_PARAMS = ["x", "hn", "sub", "postId", "commentId", "share", "sample"];
 
 const postKey = (search: string) => {
   const params = new URLSearchParams(search);
@@ -53,5 +53,6 @@ export const textOfDrop = (getData: (type: string) => string) => {
   return [...links, getData("text/plain")].join(" ").trim();
 };
 
-export const platformName = (target: LinkTarget) =>
-  target.platform === "x" ? "X post" : "Reddit post";
+const PLATFORM_NAMES = { x: "X post", reddit: "Reddit post", hn: "Hacker News post" };
+
+export const platformName = (target: LinkTarget) => PLATFORM_NAMES[target.platform];

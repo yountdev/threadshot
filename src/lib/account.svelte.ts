@@ -26,7 +26,7 @@ export interface AccountUser {
 export interface HistoryEntry {
   id: string;
   createdAt: number;
-  platform: "x" | "reddit";
+  platform: "x" | "reddit" | "hn";
   sourceUrl: string;
   title: string;
   kind: "png" | "gif" | "mp4";

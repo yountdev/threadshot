@@ -49,7 +49,7 @@
     hasBody: boolean;
     isAlbum: boolean;
     botCount: number;
-    platform?: "reddit" | "x";
+    platform?: "reddit" | "x" | "hn";
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
@@ -192,6 +192,8 @@
   };
 
   const isX = $derived(platform === "x");
+  const isReddit = $derived(platform === "reddit");
+  const LOGO_NAMES = { reddit: "Reddit logo", x: "X logo", hn: "Hacker News logo" };
 
   const isTouch = isTouchDevice();
 
@@ -229,6 +231,11 @@
     value,
     text: value.charAt(0).toUpperCase() + value.slice(1),
   }));
+  // Hacker News has no comment scores, so only its own order and oldest first.
+  const hnSortOptions = [
+    { value: "best", text: "Best" },
+    { value: "old", text: "Old" },
+  ] as const;
 
   // Each format is shown as it would look, using today's date.
   const today = new Date();
@@ -558,12 +565,22 @@
         {@render heading("Comments")}
         <Switch label="Show comments" bind:checked={editor.showComments} />
         {#if editor.showComments}
-          {#if isAdvanced}
+          {#if isAdvanced && isReddit}
             <Select
               class="w-30 pointer-coarse:w-36"
               label="Sort"
               options={sortOptions}
               bind:value={editor.commentSort}
+            />
+          {:else if isAdvanced}
+            <Select
+              class="w-30 pointer-coarse:w-36"
+              label="Sort"
+              options={hnSortOptions}
+              bind:value={
+                () => (editor.commentSort === "old" ? "old" : "best"),
+                (value) => (editor.commentSort = value)
+              }
             />
           {/if}
           <NumberField
@@ -585,10 +602,12 @@
               min={0}
               bind:value={editor.replyDepth}
             />
-            <Switch
-              label={botCount ? `Hide bot comments (${botCount} found)` : "Hide bot comments (none found)"}
-              bind:checked={editor.hideBots}
-            />
+            {#if isReddit}
+              <Switch
+                label={botCount ? `Hide bot comments (${botCount} found)` : "Hide bot comments (none found)"}
+                bind:checked={editor.hideBots}
+              />
+            {/if}
           {/if}
         {/if}
       </div>
@@ -627,10 +646,10 @@
     <div class="py-2">
       {@render heading("Privacy")}
       <Switch label="Redact usernames" bind:checked={editor.isCensorUsernames} />
-      {#if !isX}
+      {#if isReddit}
         <Switch label="Redact subreddit" bind:checked={editor.isCensorSubreddits} />
       {/if}
-      {#if isAdvanced && (editor.isCensorUsernames || (!isX && editor.isCensorSubreddits))}
+      {#if isAdvanced && (editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits))}
         <Segmented
           label="Redact with"
           options={redactStyles}
@@ -745,7 +764,7 @@
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
       {#if isAdvanced}
-        <Switch label={isX ? "X logo" : "Reddit logo"} bind:checked={editor.showLogo} />
+        <Switch label={LOGO_NAMES[platform]} bind:checked={editor.showLogo} />
         {#if isX}
           <Switch label="Profile pictures" bind:checked={editor.showXProfileIcons} />
           <Segmented
@@ -753,7 +772,7 @@
             options={inlineNames}
             bind:value={editor.xInlineNames}
           />
-        {:else}
+        {:else if isReddit}
           <Switch label="Subreddit icon" bind:checked={editor.showSubredditIcon} />
           <Switch label="Profile pictures" bind:checked={editor.showProfileIcons} />
           <Switch label="Hide post tags" bind:checked={editor.hidePostTags} />

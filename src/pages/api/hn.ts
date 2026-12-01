@@ -1,0 +1,52 @@
+import type { APIContext, APIRoute } from "astro";
+
+import { edgeCached } from "../../server/edge";
+import { fetchHnThread, HN_ITEM_ID, HnApiError } from "../../server/hn";
+import {
+  json,
+  NOT_CACHED,
+  NOT_FOUND_CACHE,
+  refuseXClient,
+  refuseXRateLimit,
+} from "../../server/xApi";
+
+// Threads on Hacker News grow faster than posts on X, so a thread is kept in
+// Cloudflare's cache for ten minutes rather than an hour.
+const CACHED = { "Cache-Control": "public, max-age=120, s-maxage=600" };
+
+export const GET: APIRoute = async (context) => {
+  const refused = refuseXClient(context);
+  if (refused) {
+    return refused;
+  }
+
+  const id = context.url.searchParams.get("id") ?? "";
+  if (!HN_ITEM_ID.test(id)) {
+    return json({ error: "Invalid item id" }, 400, NOT_CACHED);
+  }
+
+  return edgeCached(context, () => load(Number(id), context));
+};
+
+// Only requests the cache can't answer count towards the visitor's limit.
+const load = async (id: number, context: APIContext) => {
+  const refused = await refuseXRateLimit(
+    context,
+    "HN_API_LIMIT",
+    "Too many posts loaded at once. Wait a minute and try again."
+  );
+  if (refused) {
+    return refused;
+  }
+
+  try {
+    return json(await fetchHnThread(id), 200, CACHED);
+  } catch (error) {
+    const status = error instanceof HnApiError ? error.status : 502;
+    return json(
+      { error: status === 502 ? "Hacker News did not answer. Try again in a moment." : (error as Error).message },
+      status,
+      status === 404 ? NOT_FOUND_CACHE : NOT_CACHED
+    );
+  }
+};
