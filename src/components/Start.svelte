@@ -522,10 +522,15 @@
 {/snippet}
 
 <div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
-  <div class="grid grid-cols-3 gap-3" aria-label="Send from" role="group">
+  <div
+    class="grid grid-cols-3 gap-3 sm:grid-rows-[auto_auto] sm:gap-y-1.5"
+    aria-label="Send from"
+    role="group"
+  >
     {#each PLATFORMS as option (option.value)}
+      <!-- A subgrid keeps the details level when "Hacker News" wraps. -->
       <button
-        class="platform-option"
+        class="platform-option sm:row-span-2 sm:grid sm:grid-rows-subgrid"
         aria-pressed={platform === option.value}
         onclick={() => choosePlatform(option.value)}
         type="button"
@@ -539,11 +544,13 @@
   {#if platform === "hn"}
     {#if !isSetupOnly}
       {@render xLinkSection()}
+      <p class="mt-2 font-semibold">Or send stories from Hacker News in one tap</p>
     {/if}
-    <p class="text-sm text-ink-2">
-      The browser bookmark set up under X or Reddit sends Hacker News stories
-      and comments here too.
-    </p>
+    <!-- Only the bookmark runs on Hacker News; the extension and Shortcut don't. -->
+    <section class="panel flex flex-col gap-4 p-4 sm:p-5">
+      <h2 class="heading text-2xl">{METHODS.bookmark.title}</h2>
+      {@render bookmarkSteps()}
+    </section>
   {:else if platform === "x"}
     {#if !isSetupOnly}
       {@render xLinkSection()}
