@@ -21,6 +21,11 @@
   let tags = $state<HistoryTag[]>([]);
   // The tag the list is filtered by, kept in the address as ?tag=.
   let activeTag = $state<string | null>(new URLSearchParams(location.search).get("tag"));
+  let search = $state("");
+  let shownSearch = $state("");
+  let hasAny = $state(false);
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let pageRequest = 0;
 
   const focusOnMount = (node: HTMLElement) => {
     node.focus();
@@ -45,17 +50,49 @@
   };
 
   const loadPage = async (before: string | null) => {
+    const request = ++pageRequest;
+    const query = search.trim();
+    const tag = activeTag;
     loadFailed = false;
     isLoadingOlder = before !== null;
     await run(async () => {
-      const page = await account.listExports(before, activeTag);
+      const page = await account.listExports(before, { tag, search: query });
+      if (request !== pageRequest) return;
       entries = before ? appendEntries(entries, page.exports) : orderEntries([...(page.pinned ?? []), ...page.exports]);
       tags = page.tags ?? tags;
       next = page.next;
+      shownSearch = query;
+      if (!query && !tag) hasAny = entries.length > 0;
       isLoaded = true;
     });
     loadFailed = !isLoaded;
     isLoadingOlder = false;
+  };
+
+  const onSearchInput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if (search.trim() !== shownSearch) loadPage(null);
+    }, 250);
+  };
+
+  const submitSearch = (event: SubmitEvent) => {
+    event.preventDefault();
+    clearTimeout(searchTimer);
+    loadPage(null);
+  };
+
+  const escapeSearch = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && search) {
+      event.preventDefault();
+      clearSearch();
+    }
+  };
+
+  const clearSearch = () => {
+    search = "";
+    clearTimeout(searchTimer);
+    if (shownSearch) loadPage(null);
   };
 
   onMount(() => {
@@ -70,6 +107,7 @@
     account.load();
     const stopListening = removal.listen();
     return () => {
+      clearTimeout(searchTimer);
       stop();
       stopListening();
     };
@@ -120,6 +158,9 @@
       entries = [];
       tags = [];
       next = null;
+      hasAny = false;
+      search = "";
+      shownSearch = "";
       isConfirmingClear = false;
     });
 
@@ -184,6 +225,31 @@
     {:else if !isLoaded}
       <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading…</p>
     {:else}
+      {#if hasAny || shownSearch || activeTag}
+        <form class="flex flex-col gap-2" role="search" onsubmit={submitSearch}>
+          <label class="font-semibold" for="history-search">Search history</label>
+          <div class="flex gap-2">
+            <input
+              class="field min-w-0 flex-1 [&::-webkit-search-cancel-button]:appearance-none"
+              id="history-search"
+              type="search"
+              autocomplete="off"
+              enterkeyhint="search"
+              placeholder="Words, @handle or r/subreddit"
+              bind:value={search}
+              oninput={onSearchInput}
+              onkeydown={escapeSearch}
+            />
+            {#if search}
+              <button class="btn btn-secondary" onclick={clearSearch} type="button">Clear</button>
+            {/if}
+          </div>
+        </form>
+      {/if}
+      <p class="sr-only" role="status">
+        {shownSearch && entries.length > 0 ? `${entries.length}${next ? " or more" : ""} found` : ""}
+      </p>
+
       {#if tags.length > 0}
         <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Show entries tagged">
           <button class="tag-chip cursor-pointer" aria-pressed={activeTag === null} onclick={() => filterBy(null)} type="button">
@@ -203,9 +269,17 @@
         </div>
       {/if}
 
-      {#if entries.length === 0 && activeTag}
-        <div class="panel flex flex-col items-start gap-4 p-4 sm:p-5">
-          <p>Nothing tagged “{activeTag}” yet.</p>
+      {#if entries.length === 0 && shownSearch && !activeTag}
+        <p class="panel p-4 sm:p-5" role="status">Nothing in your history matches “{shownSearch}”.</p>
+      {:else if entries.length === 0 && activeTag}
+        <div class="panel flex flex-col items-start gap-4 p-4 sm:p-5" role="status">
+          <p>
+            {#if shownSearch}
+              Nothing tagged “{activeTag}” matches “{shownSearch}”.
+            {:else}
+              Nothing tagged “{activeTag}” yet.
+            {/if}
+          </p>
           <button class="btn btn-secondary btn-sm" onclick={() => filterBy(null)} type="button">Show everything</button>
         </div>
       {:else if entries.length === 0}
@@ -249,7 +323,7 @@
           </button>
         {/if}
 
-        {#if !activeTag}
+        {#if !activeTag && !shownSearch}
           <div class="flex flex-col items-start gap-1 border-t border-line pt-6 text-sm text-ink-2">
             {#if isConfirmingClear}
               <p class="font-semibold text-ink" id="clear-warning">This removes every entry right away.</p>

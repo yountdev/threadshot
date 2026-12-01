@@ -29,9 +29,10 @@ password. An account holds:
 - **Export history,** on by default (you can turn it off when you sign up or
   in your settings): each export's post link, title, type
   (PNG, GIF or MP4), time and the editor settings used. Never the full image or
-  video, and never the thread's comments. The latest 500 are kept, plus up
-  to 50 you pin, and you can delete one entry or all of them on your history
-  page. For posts sent
+  video, and never the thread's comments. A search index of each entry's
+  title, site and X handle or subreddit (taken from the link) is kept with it
+  and deleted with it. The latest 500 are kept, plus up to 50 you pin, and
+  you can delete one entry or all of them on your history page. For posts sent
   with the Shortcut, the bookmark or the Safari extension, this means the
   post's link and title reach the server when you export while signed in with
   history on.

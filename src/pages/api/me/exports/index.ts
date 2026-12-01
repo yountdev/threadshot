@@ -7,19 +7,22 @@ import {
   cleanExportEntry,
   cleanTagName,
   cursorFor,
-  EXPORT_COLUMNS,
   type ExportRow,
   HISTORY_DAILY_CAP,
   HISTORY_KEEP,
   HISTORY_PAGE_SIZE,
+  historyListQuery,
   parseCursor,
+  searchTerms,
   startOfUtcDay,
   toExport,
+  TRIM_EXPORTS_SQL,
 } from "../../../../server/historyCore";
 import { deleteAllThumbnails, deleteThumbnails, thumbnailStore } from "../../../../server/thumbnails";
 
 // History, newest first, a page at a time. Pinned entries come apart from
-// the pages, with the first one, along with the tags in use.
+// the pages, with the first one, along with the tags in use. "tag" and "q"
+// (every word of the title, handle, subreddit or site) narrow both.
 export const GET: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
@@ -31,35 +34,15 @@ export const GET: APIRoute = async (context) => {
   if (params.has("tag") && !tag) {
     return fail(400, "That tag can't be found.");
   }
-  const tagFilter = `(?1 IS NULL OR EXISTS (
-    SELECT 1 FROM export_tags JOIN tags ON tags.id = export_tags.tag_id
-    WHERE export_tags.export_id = exports.id AND tags.name = ?1))`;
+  const filter = { userId: auth.userId, tag, terms: searchTerms(params.get("q")) };
   const db = auth.db;
+  const prepare = ({ sql, binds }: { sql: string; binds: (string | number)[] }) => db.prepare(sql).bind(...binds);
   try {
-    const page = db
-      .prepare(
-        `SELECT ${EXPORT_COLUMNS} FROM exports
-         WHERE user_id = ?2 AND pinned_at IS NULL AND ${tagFilter}
-           AND (created_at < ?3 OR (created_at = ?3 AND id < ?4))
-         ORDER BY created_at DESC, id DESC LIMIT ?5`
-      )
-      .bind(
-        tag,
-        auth.userId,
-        cursor?.createdAt ?? Number.MAX_SAFE_INTEGER,
-        cursor?.id ?? "",
-        HISTORY_PAGE_SIZE + 1
-      );
+    const page = prepare(historyListQuery(filter, { pinned: false, cursor, limit: HISTORY_PAGE_SIZE + 1 }));
     const first = cursor
       ? []
       : [
-          db
-            .prepare(
-              `SELECT ${EXPORT_COLUMNS} FROM exports
-               WHERE user_id = ?2 AND pinned_at IS NOT NULL AND ${tagFilter}
-               ORDER BY pinned_at DESC, id DESC`
-            )
-            .bind(tag, auth.userId),
+          prepare(historyListQuery(filter, { pinned: true })),
           db
             .prepare(
               `SELECT tags.name, COUNT(*) AS count FROM tags JOIN export_tags ON export_tags.tag_id = tags.id
@@ -128,14 +111,7 @@ export const POST: APIRoute = async (context) => {
     .bind(auth.userId);
   // Trimming reads up to HISTORY_KEEP rows, so it runs on about one save in
   // ten. Pinned entries are never trimmed.
-  const trim = auth.db
-    .prepare(
-      `DELETE FROM exports WHERE id IN (
-         SELECT id FROM exports WHERE user_id = ? AND pinned_at IS NULL
-         ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)
-       RETURNING id, has_thumbnail`
-    )
-    .bind(auth.userId, HISTORY_KEEP);
+  const trim = auth.db.prepare(TRIM_EXPORTS_SQL).bind(auth.userId, HISTORY_KEEP);
   try {
     const [result, user, trimmed] = await auth.db.batch(
       Math.random() < 0.1 ? [insert, thumbnails, trim] : [insert, thumbnails]

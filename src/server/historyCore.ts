@@ -226,3 +226,78 @@ export const isThumbnail = (bytes: Uint8Array) =>
   bytes[0] === 0xff &&
   bytes[1] === 0xd8 &&
   bytes[2] === 0xff;
+
+const MAX_SEARCH_TERMS = 8;
+
+// The words of a history search, lowercased, with "@" and "r/" dropped so
+// "@jack" and "r/pics" find the handle and subreddit.
+export const searchTerms = (input: unknown): string[] => {
+  if (typeof input !== "string") {
+    return [];
+  }
+  const words = input
+    .slice(0, 200)
+    .toLowerCase()
+    .replace(/(^|\s)r\//g, "$1")
+    .match(/[\p{L}\p{N}]+/gu);
+  return [...new Set(words ?? [])].slice(0, MAX_SEARCH_TERMS);
+};
+
+// An FTS5 query that matches every term as a word prefix, within one account.
+// Terms are only letters and digits, so quoting them is enough.
+export const searchMatch = (terms: string[], ownerHex: string) =>
+  `owner : "${ownerHex}" AND {title source} : (${terms.map((term) => `"${term}"*`).join(" AND ")})`;
+
+// What SQLite's hex() gives for the user id, so the owner column matches.
+export const ownerHex = (userId: string) =>
+  [...new TextEncoder().encode(userId)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+
+export interface HistoryFilter {
+  userId: string;
+  tag: string | null;
+  terms: string[];
+}
+
+// One account's entries that have the tag and match every search term:
+// either all pinned ones, by pin time, or a page of the rest after the cursor.
+export const historyListQuery = (
+  filter: HistoryFilter,
+  part: { pinned: true } | { pinned: false; cursor: { createdAt: number; id: string } | null; limit: number }
+): { sql: string; binds: (string | number)[] } => {
+  const where = ["exports.user_id = ?"];
+  const binds: (string | number)[] = [filter.userId];
+  if (filter.tag) {
+    where.push(`EXISTS (SELECT 1 FROM export_tags JOIN tags ON tags.id = export_tags.tag_id
+      WHERE export_tags.export_id = exports.id AND tags.name = ?)`);
+    binds.push(filter.tag);
+  }
+  if (filter.terms.length > 0) {
+    where.push("exports.rowid IN (SELECT rowid FROM exports_search WHERE exports_search MATCH ?)");
+    binds.push(searchMatch(filter.terms, ownerHex(filter.userId)));
+  }
+  if (part.pinned) {
+    where.push("exports.pinned_at IS NOT NULL");
+    return {
+      sql: `SELECT ${EXPORT_COLUMNS} FROM exports WHERE ${where.join(" AND ")} ORDER BY exports.pinned_at DESC, exports.id DESC`,
+      binds,
+    };
+  }
+  const createdAt = part.cursor?.createdAt ?? Number.MAX_SAFE_INTEGER;
+  where.push(
+    "exports.pinned_at IS NULL",
+    "(exports.created_at < ? OR (exports.created_at = ? AND exports.id < ?))"
+  );
+  binds.push(createdAt, createdAt, part.cursor?.id ?? "", part.limit);
+  return {
+    sql: `SELECT ${EXPORT_COLUMNS} FROM exports WHERE ${where.join(" AND ")}
+      ORDER BY exports.created_at DESC, exports.id DESC LIMIT ?`,
+    binds,
+  };
+};
+
+// Deletes an account's unpinned entries past the newest HISTORY_KEEP. The
+// search index follows through its delete trigger.
+export const TRIM_EXPORTS_SQL = `DELETE FROM exports WHERE id IN (
+    SELECT id FROM exports WHERE user_id = ? AND pinned_at IS NULL
+    ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)
+  RETURNING id, has_thumbnail`;
