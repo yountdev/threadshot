@@ -33,13 +33,13 @@ const siteKey = turnstileSiteKey();
       open ? (
         <form id="report-form" class="flex flex-col gap-5" data-share={id} novalidate>
           <p class="text-lg leading-relaxed text-ink-2">
-            Tell us what's wrong with <a class="link" href={`/s/${id}`}>threadshot.app/s/{id}</a>.
-            Reports are read by a person. A report about a child's safety hides the image straight away.
+            Tell us what's wrong with{" "}
+            <a class="link" href={`/s/${id}`}>threadshot.app/s/{id}</a>. Reports are read by a person. A report about a child's safety hides the image straight away.
           </p>
           <fieldset class="flex flex-col gap-2">
             <legend class="mb-2 font-semibold">What's the problem?</legend>
             {Object.entries(REPORT_REASONS).map(([value, label]) => (
-              <label class="option-row cursor-pointer gap-3">
+              <label class="option-row cursor-pointer justify-start">
                 <input type="radio" name="reason" value={value} required class="size-4 accent-accent" />
                 <span>{label}</span>
               </label>
@@ -62,8 +62,8 @@ const siteKey = turnstileSiteKey();
             <a class="btn btn-secondary" href={`/s/${id}`}>Cancel</a>
           </div>
           <p class="text-sm text-ink-2">
-            If you think a child is in danger, also contact the police or report it to the
-            <a class="link" href="https://report.cybertip.org/" rel="noopener">NCMEC CyberTipline</a>
+            If you think a child is in danger, also contact the police or report it to the{" "}
+            <a class="link" href="https://report.cybertip.org/" rel="noopener">NCMEC CyberTipline</a>{" "}
             (US) or the <a class="link" href="https://report.iwf.org.uk/" rel="noopener">IWF</a> (UK).
           </p>
         </form>
@@ -95,6 +95,10 @@ const siteKey = turnstileSiteKey();
     const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
     if (!data.get("reason")) {
       if (status) status.textContent = "Choose what the problem is.";
+      return;
+    }
+    if (form.querySelector(".cf-turnstile") && !data.get("token")) {
+      if (status) status.textContent = "Finish the check that you're a person first.";
       return;
     }
     if (button) button.disabled = true;
