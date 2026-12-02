@@ -103,10 +103,16 @@
   };
 </script>
 
-<li class="setting-row items-center" data-history-id={entry.id}>
+<!-- Phones stack the actions under the title so it gets the full width. -->
+<li
+  class="setting-row grid items-start gap-x-3 gap-y-1 sm:items-center sm:gap-x-4 {entry.hasThumbnail
+    ? 'grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto]'
+    : 'grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_auto]'}"
+  data-history-id={entry.id}
+>
   {#if entry.hasThumbnail}
     <img
-      class="h-20 w-14 shrink-0 border border-line bg-canvas object-cover object-top"
+      class="row-span-2 h-16 w-12 border border-line bg-canvas object-cover object-top sm:row-span-1 sm:h-20 sm:w-14"
       width="56"
       height="80"
       alt=""
@@ -114,13 +120,14 @@
       src="/api/me/exports/{encodeURIComponent(entry.id)}/thumbnail"
     />
   {/if}
-  <div class="flex min-w-0 flex-1 flex-col gap-1">
+  <div class="flex min-w-0 flex-col gap-1">
+    <!-- Safari ignores line-clamp on a button itself, so it sits on the span. -->
     <button
-      class="line-clamp-2 cursor-pointer text-left font-semibold break-words underline-offset-2 hover:underline"
+      class="block w-full cursor-pointer text-left font-semibold underline-offset-2 hover:underline"
       onclick={open}
       type="button"
     >
-      {entry.title}
+      <span class="line-clamp-2 break-words">{entry.title}</span>
     </button>
     <span class="text-sm text-ink-2 tabular-nums">
       {entry.kind.toUpperCase()} · {when} ·
@@ -183,7 +190,11 @@
       </p>
     {/if}
   </div>
-  <div class="-mr-2 flex shrink-0 items-center gap-1">
+  <div
+    class="-mb-2 -ml-2.5 flex items-center gap-1 sm:row-start-1 sm:mb-0 sm:ml-0 sm:-mr-2 {entry.hasThumbnail
+      ? 'col-start-2 sm:col-start-3'
+      : 'col-start-1 sm:col-start-2'}"
+  >
     <!-- On phones the title opens the entry, which leaves room for it. -->
     <button class="btn btn-secondary btn-sm max-sm:hidden" aria-hidden="true" tabindex="-1" onclick={open} type="button">Open</button>
     <button
