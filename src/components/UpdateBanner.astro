@@ -1,0 +1,62 @@
+---
+// Hidden until the inline script below confirms it wasn't dismissed, so it never flashes.
+const VERSION = 3;
+const KEY = `whatsnew-dismissed-${VERSION}`;
+---
+
+<div
+  id="update-banner"
+  hidden
+  class="border-b border-line bg-canvas"
+  data-key={KEY}
+>
+  <div
+    class="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-4 lg:px-8"
+  >
+    <p class="min-w-0 py-2 text-sm">
+      <span class="font-semibold">Threadshot {VERSION} is out.</span>{" "}
+      <a class="link whitespace-nowrap" href="/whats-new">See what's new</a>
+    </p>
+    <button
+      type="button"
+      class="btn-icon shrink-0"
+      aria-label="Dismiss update notice"
+      data-dismiss
+    >
+      <svg class="size-5" viewBox="0 0 256 256" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31l-66.34 66.35a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66a8 8 0 0 1 11.32-11.32L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"
+        ></path>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script is:inline>
+  (() => {
+    const banner = document.getElementById("update-banner");
+    if (!banner) {
+      return;
+    }
+    const key = banner.dataset.key;
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(key) === "1";
+    } catch {
+      // Storage is blocked, so the banner shows each visit.
+    }
+    if (dismissed) {
+      return;
+    }
+    banner.hidden = false;
+    banner.querySelector("[data-dismiss]").addEventListener("click", () => {
+      banner.hidden = true;
+      try {
+        localStorage.setItem(key, "1");
+      } catch {
+        // Storage is blocked, so the dismissal lasts until the next visit.
+      }
+    });
+  })();
+</script>
