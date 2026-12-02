@@ -82,6 +82,18 @@
       "name": "STATS_LIMIT",
       "namespace_id": "1011",
       "simple": { "limit": 60, "period": 60 }
+    },
+    // Per account: making a public link and sending its image are one each.
+    {
+      "name": "SHARE_LIMIT",
+      "namespace_id": "1012",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    // Per visitor: reports on public links.
+    {
+      "name": "REPORT_LIMIT",
+      "namespace_id": "1013",
+      "simple": { "limit": 5, "period": 60 }
     }
   ],
   // Anonymous usage counts (src/lib/statsEvent.ts), kept by Cloudflare for
@@ -103,9 +115,13 @@
       "database_id": "09da70eb-7e10-4961-ab8d-a30e155ec7d6"
     }
   ],
-  // Opt-in export history thumbnails (src/server/thumbnails.ts).
+  // Opt-in export history thumbnails (src/server/thumbnails.ts), and the
+  // images behind public links (/s/<id>, src/server/shares.ts). The shares
+  // bucket has a lifecycle rule that deletes shares/ after 32 days, in case
+  // the cron misses one.
   "r2_buckets": [
-    { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails" }
+    { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails" },
+    { "binding": "SHARES", "bucket_name": "threadshot-shares" }
   ],
   // Previews (dev.threadshot.app) get none of the above unless listed here.
   // Their own namespaces keep preview traffic off production's counts.
@@ -130,7 +146,9 @@
       { "name": "BSKY_API_LIMIT", "namespace_id": "2008", "simple": { "limit": 30, "period": 60 } },
       { "name": "MASTODON_API_LIMIT", "namespace_id": "2009", "simple": { "limit": 30, "period": 60 } },
       { "name": "MASTODON_LOOKUP_LIMIT", "namespace_id": "2010", "simple": { "limit": 10, "period": 60 } },
-      { "name": "STATS_LIMIT", "namespace_id": "2011", "simple": { "limit": 60, "period": 60 } }
+      { "name": "STATS_LIMIT", "namespace_id": "2011", "simple": { "limit": 60, "period": 60 } },
+      { "name": "SHARE_LIMIT", "namespace_id": "2012", "simple": { "limit": 10, "period": 60 } },
+      { "name": "REPORT_LIMIT", "namespace_id": "2013", "simple": { "limit": 5, "period": 60 } }
     ],
     "analytics_engine_datasets": [
       { "binding": "EVENTS", "dataset": "threadshot_events_preview" }
@@ -146,7 +164,8 @@
       }
     ],
     "r2_buckets": [
-      { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails-preview" }
+      { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails-preview" },
+      { "binding": "SHARES", "bucket_name": "threadshot-shares-preview" }
     ]
   }
 }

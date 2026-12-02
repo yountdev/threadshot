@@ -5,7 +5,7 @@
   import Close from "phosphor-svelte/lib/X";
   import { tick } from "svelte";
 
-  import type { HistoryEntry } from "../../lib/account.svelte";
+  import { account, errorMessage, type HistoryEntry } from "../../lib/account.svelte";
   import { credentials } from "../../lib/credentials.svelte";
   import { editorTargetFor, mastodonTargetFor } from "../../lib/links";
   import { storeReopenSettings } from "../../lib/savedOptions";
@@ -81,6 +81,61 @@
   });
 
   let isKeyHintShown = $state(false);
+
+  let isShareDeleted = $state(false);
+  let isConfirmingShare = $state(false);
+  let isShareBusy = $state(false);
+  let isCopied = $state(false);
+  let shareError = $state("");
+  let shareDeleteButton = $state<HTMLButtonElement>();
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const share = $derived(
+    entry.share && !isShareDeleted && entry.share.expiresAt > Date.now() ? entry.share : null
+  );
+  const shareUrl = $derived(share ? `${location.origin}/s/${share.id}` : "");
+  const expiry = $derived(
+    share
+      ? share.held
+        ? "Under review"
+        : `Expires ${new Date(share.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
+      : ""
+  );
+
+  const copyShare = async () => {
+    shareError = "";
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      isCopied = true;
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => (isCopied = false), 2000);
+    } catch {
+      shareError = "Couldn't copy the link. Select it and copy it by hand.";
+    }
+  };
+
+  const cancelShareDelete = async () => {
+    isConfirmingShare = false;
+    await tick();
+    shareDeleteButton?.focus();
+  };
+
+  const deleteShare = async () => {
+    if (!share) {
+      return;
+    }
+    isShareBusy = true;
+    shareError = "";
+    try {
+      await account.deleteShare(share.id);
+      isShareDeleted = true;
+      isConfirmingShare = false;
+    } catch (problem) {
+      shareError = errorMessage(problem);
+    } finally {
+      isShareBusy = false;
+    }
+  };
 
   // Reopening applies the settings used for this export once. Without a Reddit
   // key the editor can't load the post, so explain instead of navigating.
@@ -182,6 +237,54 @@
         <button class="btn btn-secondary btn-sm" disabled={isBusy || entry.tags.length >= MAX_TAGS} type="submit">Add</button>
         <button class="btn-text min-h-9" onclick={closeTags} type="button">Done</button>
       </form>
+    {/if}
+    {#if share}
+      <div class="flex flex-col gap-1 text-sm" role="group" aria-label="Public link">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="font-semibold">Public link</span>
+          <a class="link break-all" href={shareUrl}>{location.host}/s/{share.id}</a>
+          <span class="text-ink-2">· {expiry}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          {#if isConfirmingShare}
+            <span class="text-ink-2" id="share-warning-{entry.id}">Anyone with the link will lose access.</span>
+            <button
+              class="btn btn-primary btn-sm"
+              aria-describedby="share-warning-{entry.id}"
+              disabled={isShareBusy}
+              onclick={deleteShare}
+              type="button"
+            >
+              Yes, delete link
+            </button>
+            <button
+              class="btn btn-secondary btn-sm"
+              aria-describedby="share-warning-{entry.id}"
+              onclick={cancelShareDelete}
+              type="button"
+            >
+              Keep link
+            </button>
+          {:else}
+            <button class="btn btn-secondary btn-sm" onclick={copyShare} type="button">
+              {isCopied ? "Copied" : "Copy link"}
+            </button>
+            <a class="btn btn-secondary btn-sm" href={shareUrl}>Open link</a>
+            <button
+              bind:this={shareDeleteButton}
+              class="btn btn-secondary btn-sm"
+              onclick={() => (isConfirmingShare = true)}
+              type="button"
+            >
+              Delete link
+            </button>
+          {/if}
+        </div>
+        <span class="sr-only" role="status">{isCopied ? "Link copied" : ""}</span>
+        {#if shareError}
+          <p class="text-ink-2" role="alert">{shareError}</p>
+        {/if}
+      </div>
     {/if}
     {#if isKeyHintShown}
       <p class="text-sm text-ink-2" role="status">

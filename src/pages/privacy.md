@@ -63,8 +63,38 @@ password. An account holds:
   also counted per day, to limit exports from one place, and expires after two
   days.
 
+- **Public links,** only when you press **Get a link**: the image, its alt
+  text, the post's title and link, and when the link was made. Anyone with the
+  link can see the image and alt text at threadshot.app/s/…, and the page asks
+  search engines not to list it. A link stops working after 30 days, or as
+  soon as you delete it from your history or account page, and its image is
+  deleted. A short record that the link existed (without the image) is kept for
+  another 30 days, so the page can say it expired or was deleted, and so
+  deleted links still count towards the day's limit. Deleting the history
+  entry or clearing your history deletes the link too; deleting your account
+  deletes the links and their records at once. You can make up to 10 links a
+  day and have 50 up at once. A link someone has reported is kept, hidden from
+  the public, until it has been reviewed, even if you delete it.
+
 Your Reddit API key, if you use one, stays in your browser and is never saved
 to your account.
+
+## Reports and takedowns
+
+Anyone can report a public link from its page. A report holds the reason you
+pick, anything you write, the time, and a one-way, keyed hash of your network
+address and the link, so the same person only counts once per link. Nothing
+else about you is kept, and you don't need an account. Reports are deleted
+with the link's record.
+
+A link that several people report, or that is reported as harming a child, is
+hidden until it has been reviewed. If a link is removed for breaking the
+rules, a record of the removal (without the image) and a fingerprint of the
+image, so it can't be shared again, are kept for a year, along with the
+account it came from, even if that account is deleted. If an image appears
+to show child sexual abuse, it is kept out of public view for a year and
+reported to the US National Center for Missing & Exploited Children, as US
+law requires.
 
 ## Deleting your account
 
@@ -77,6 +107,8 @@ manager afterwards too.
 ## Who else sees it
 
 threadshot.app runs on Cloudflare, which stores the account database, the
-thumbnails and the usage counts. Nobody
+thumbnails, public link images and the usage counts. Sites you post a public
+link to (such as iMessage, Slack, Discord or X) may keep their own copy of
+the preview image, which deleting the link can't remove. Nobody
 else is involved in signing in: passkeys sync through your own iCloud Keychain,
 Google Password Manager or password app.

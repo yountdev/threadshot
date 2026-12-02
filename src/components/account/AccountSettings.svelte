@@ -5,6 +5,7 @@
   import { passkeyRemovalBlock, passkeyRemovalWarning } from "../../lib/passkeyRemoval";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
+  import PublicLinks from "./PublicLinks.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
 
   let error = $state("");
@@ -330,6 +331,8 @@
         {/if}
       </div>
     </section>
+
+    <PublicLinks />
 
     <section class="flex flex-col gap-3">
       <h2 class="heading text-2xl">Your data</h2>

@@ -15,6 +15,7 @@ import {
   toExport,
   withinEditsSql,
 } from "../../../../server/historyCore";
+import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
 import { deleteThumbnails } from "../../../../server/thumbnails";
 
 // Pins or unpins an entry, or replaces its tags.
@@ -132,10 +133,20 @@ export const DELETE: APIRoute = async (context) => {
     return fail(404, "That entry isn't in your history.");
   }
   try {
-    const row = await auth.db
-      .prepare("DELETE FROM exports WHERE id = ? AND user_id = ? RETURNING has_thumbnail")
-      .bind(id, auth.userId)
-      .first<{ has_thumbnail: number }>();
+    // The entry's public link goes with it.
+    const [shares, deleted] = await auth.db.batch([
+      auth.db
+        .prepare(deleteSharesSql("export_id = ? AND user_id = ?"))
+        .bind(id, auth.userId),
+      auth.db
+        .prepare("DELETE FROM exports WHERE id = ? AND user_id = ? RETURNING has_thumbnail")
+        .bind(id, auth.userId),
+    ]);
+    const row = deleted.results[0] as { has_thumbnail: number } | undefined;
+    const shareIds = (shares.results as { id: string }[]).map((share) => share.id);
+    if (shareIds.length > 0) {
+      context.locals.cfContext.waitUntil(deleteShareImages(shareIds).catch(() => undefined));
+    }
     if (!row) {
       return fail(404, "That entry isn't in your history.");
     }

@@ -4,6 +4,7 @@
   import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
+  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
   import GifFrames from "../icons/GifFrames.svelte";
   import { untrack } from "svelte";
 
@@ -32,6 +33,7 @@
   import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
   import ExportPreview from "./ExportPreview.svelte";
+  import ShareLinkDialog from "./ShareLinkDialog.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import StyleActions from "./StyleActions.svelte";
   import StylePicker from "./StylePicker.svelte";
@@ -440,6 +442,23 @@
       </div>
     </div>
   {/if}
+{/if}
+
+{#if editor.post && editor.alt}
+  <button
+    class="btn btn-secondary mt-2 w-full"
+    disabled={!canDownload || editor.isDownloading || editor.isSharing}
+    onclick={editor.getLink}
+    type="button"
+  >
+    {#if editor.isSharing}
+      <Spinner />
+      Making your link…
+    {:else}
+      <LinkSimple size={20} weight="bold" aria-hidden="true" />
+      {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
+    {/if}
+  </button>
 {/if}
 
 {#if canDownload && editor.alt}
@@ -869,6 +888,7 @@
 </div>
 
 <ExportPreview />
+<ShareLinkDialog />
 {#if editor.cropping}
   {#key editor.cropping}
     <CropDialog target={editor.cropping} />

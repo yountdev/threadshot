@@ -1,0 +1,125 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { database, nowMs, turnstileSiteKey } from "../../../server/accounts";
+import { isShareId, REPORT_DETAILS_MAX, REPORT_REASONS, shareView } from "../../../server/sharesCore";
+
+const id = Astro.params.id;
+const db = database();
+let open = false;
+if (isShareId(id) && db) {
+  try {
+    const row = await db
+      .prepare("SELECT status, expires_at FROM shares WHERE id = ?")
+      .bind(id)
+      .first<{ status: string; expires_at: number }>();
+    const state = shareView(row, nowMs()).state;
+    open = state === "live" || state === "held";
+  } catch {
+    open = false;
+  }
+}
+Astro.response.headers.set("X-Robots-Tag", "noindex");
+Astro.response.headers.set("Cache-Control", "no-store");
+if (!open) {
+  Astro.response.status = 404;
+}
+const siteKey = turnstileSiteKey();
+---
+
+<Base title="Report an image | Threadshot" description="Report a threadshot.app link." noindex hasCanonical={false}>
+  <div class="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 md:py-12">
+    <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Report an image</h1>
+    {
+      open ? (
+        <form id="report-form" class="flex flex-col gap-5" data-share={id} novalidate>
+          <p class="text-lg leading-relaxed text-ink-2">
+            Tell us what's wrong with <a class="link" href={`/s/${id}`}>threadshot.app/s/{id}</a>.
+            Reports are read by a person. A report about a child's safety hides the image straight away.
+          </p>
+          <fieldset class="flex flex-col gap-2">
+            <legend class="mb-2 font-semibold">What's the problem?</legend>
+            {Object.entries(REPORT_REASONS).map(([value, label]) => (
+              <label class="option-row cursor-pointer gap-3">
+                <input type="radio" name="reason" value={value} required class="size-4 accent-accent" />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <label class="flex flex-col gap-2">
+            <span class="font-semibold">Anything else we should know? (optional)</span>
+            <textarea
+              name="details"
+              rows="4"
+              maxlength={REPORT_DETAILS_MAX}
+              class="field min-h-28 p-3"
+              placeholder="For copyright, say what you own. Please don't include your own personal details."
+            />
+          </label>
+          {siteKey && <div class="cf-turnstile" data-sitekey={siteKey} data-response-field-name="token" />}
+          <p id="report-status" class="text-sm font-medium text-accent" role="status" aria-live="polite" />
+          <div class="flex flex-wrap gap-3">
+            <button class="btn btn-primary" type="submit">Send report</button>
+            <a class="btn btn-secondary" href={`/s/${id}`}>Cancel</a>
+          </div>
+          <p class="text-sm text-ink-2">
+            If you think a child is in danger, also contact the police or report it to the
+            <a class="link" href="https://report.cybertip.org/" rel="noopener">NCMEC CyberTipline</a>
+            (US) or the <a class="link" href="https://report.iwf.org.uk/" rel="noopener">IWF</a> (UK).
+          </p>
+        </form>
+        <div id="report-done" class="hidden flex-col items-start gap-4">
+          <p class="text-lg leading-relaxed text-ink-2">Thanks. Your report was sent and will be reviewed.</p>
+          <a class="btn btn-primary" href="/">Go to the home page</a>
+        </div>
+      ) : (
+        <>
+          <p class="max-w-2xl text-lg leading-relaxed text-ink-2">
+            That link isn't up any more, so there's nothing left to report.
+          </p>
+          <a class="btn btn-primary" href="/">Go to the home page</a>
+        </>
+      )
+    }
+  </div>
+  {siteKey && open && <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>}
+</Base>
+
+<script>
+  const form = document.getElementById("report-form") as HTMLFormElement | null;
+  const status = document.getElementById("report-status");
+  const done = document.getElementById("report-done");
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (!data.get("reason")) {
+      if (status) status.textContent = "Choose what the problem is.";
+      return;
+    }
+    if (button) button.disabled = true;
+    if (status) status.textContent = "";
+    try {
+      const res = await fetch(`/api/shares/${encodeURIComponent(form.dataset.share ?? "")}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reason: data.get("reason"),
+          details: data.get("details") ?? "",
+          token: data.get("token") ?? "",
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "That report couldn't be sent. Try again.");
+      }
+      form.classList.add("hidden");
+      done?.classList.replace("hidden", "flex");
+    } catch (error) {
+      if (status) status.textContent = error instanceof Error ? error.message : "That report couldn't be sent.";
+      (window as { turnstile?: { reset(): void } }).turnstile?.reset();
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+</script>

@@ -1,5 +1,6 @@
 import { handle } from "@astrojs/cloudflare/handler";
 
+import { cleanupShares } from "./server/shareCleanup.ts";
 import {
   cleanupThumbnails,
   type CleanupBucket,
@@ -10,6 +11,7 @@ import {
 // Astro's request handler plus the nightly cron (triggers in wrangler.jsonc).
 interface CronEnv {
   THUMBNAILS?: CleanupBucket;
+  SHARES?: CleanupBucket;
   DB?: CleanupDb;
   LIMITS?: CleanupCursor;
 }
@@ -17,10 +19,21 @@ interface CronEnv {
 export default {
   fetch: handle,
   async scheduled(_controller: unknown, env: CronEnv) {
-    if (!env.THUMBNAILS || !env.DB) {
+    if (!env.DB) {
       return;
     }
-    const result = await cleanupThumbnails(env.THUMBNAILS, env.DB, env.LIMITS ?? null, Date.now());
-    console.log("thumbnail cleanup", JSON.stringify(result));
+    // Expired links come first: they are public, thumbnails are not.
+    if (env.SHARES) {
+      try {
+        const shares = await cleanupShares(env.SHARES, env.DB, env.LIMITS ?? null, Date.now());
+        console.log("share cleanup", JSON.stringify(shares));
+      } catch (error) {
+        console.error("share cleanup failed", error);
+      }
+    }
+    if (env.THUMBNAILS) {
+      const result = await cleanupThumbnails(env.THUMBNAILS, env.DB, env.LIMITS ?? null, Date.now());
+      console.log("thumbnail cleanup", JSON.stringify(result));
+    }
   },
 };

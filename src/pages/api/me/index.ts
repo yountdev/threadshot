@@ -13,6 +13,7 @@ import {
 } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
+import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL } from "../../../server/shares";
 
 interface PasskeyRow {
   id: string;
@@ -131,8 +132,16 @@ export const DELETE: APIRoute = async (context) => {
     // A first pass that can fail while the account still exists to retry;
     // a second after the row is gone catches an upload that raced the first.
     await deleteAllThumbnails(auth.userId);
-    await auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId).run();
+    // Links have no foreign key (removal records outlive the account), so
+    // they're erased here. Reported ones are taken down but kept for review.
+    const [erased, closed] = await auth.db.batch([
+      auth.db.prepare(ERASE_SHARES_SQL).bind(auth.userId),
+      auth.db.prepare(deleteSharesSql("user_id = ?")).bind(auth.userId),
+      auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId),
+    ]);
     await deleteAllThumbnails(auth.userId).catch(() => undefined);
+    const shareIds = [...erased.results, ...closed.results].map((share) => (share as { id: string }).id);
+    await deleteShareImages(shareIds).catch(() => undefined);
     context.cookies.delete(SESSION_COOKIE, { path: "/" });
     return json({ deleted: true });
   } catch {

@@ -42,6 +42,25 @@ export interface HistoryEntry {
   hasThumbnail: boolean;
   pinnedAt: number | null;
   tags: string[];
+  // The entry's public link while it's up.
+  share: { id: string; expiresAt: number; held: boolean } | null;
+}
+
+export interface PublicLink {
+  id: string;
+  createdAt: number;
+  expiresAt: number;
+  status: "live" | "held";
+  title: string;
+  sourceUrl: string;
+  platform: string;
+}
+
+export interface NewShare {
+  sourceUrl: string;
+  title: string;
+  altText: string;
+  exportId: string | null;
 }
 
 export interface HistoryTag {
@@ -314,33 +333,75 @@ class AccountStore {
   // Fire and forget: a failure never gets in the way of the download. The
   // thumbnail is captured early to match the exported card, and uploaded only
   // if the server says it will keep it.
-  recordExport = (record: ExportRecord, makeThumbnail?: () => Promise<Blob | null>) => {
+  // Resolves to the new entry's id (null when history skipped it), as soon
+  // as it's recorded; the thumbnail follows on its own.
+  recordExport = (record: ExportRecord, makeThumbnail?: () => Promise<Blob | null>): Promise<string | null> => {
     if (!this.user?.historyEnabled) {
-      return;
+      return Promise.resolve(null);
     }
     const wantsThumbnail = this.user.thumbnailsEnabled && makeThumbnail;
-    (async () => {
+    const recorded = (async () => {
       const res = await fetch("/api/me/exports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(record),
         keepalive: !wantsThumbnail,
       });
-      if (!wantsThumbnail || !res.ok) {
-        return;
+      if (!res.ok) {
+        return { id: null, thumbnail: false };
       }
-      const { id, thumbnail } = (await res.json()) as { id: string | null; thumbnail?: boolean };
-      const blob = id && thumbnail ? await makeThumbnail() : null;
-      if (id && blob) {
-        await fetch(`/api/me/exports/${encodeURIComponent(id)}/thumbnail`, {
-          method: "PUT",
-          headers: { "Content-Type": "image/jpeg" },
-          body: blob,
-          keepalive: true,
-        });
-      }
-    })().catch(() => undefined);
+      return (await res.json()) as { id: string | null; thumbnail?: boolean };
+    })().catch(() => ({ id: null, thumbnail: false }));
+    recorded
+      .then(async ({ id, thumbnail }) => {
+        const blob = wantsThumbnail && id && thumbnail ? await makeThumbnail() : null;
+        if (id && blob) {
+          await fetch(`/api/me/exports/${encodeURIComponent(id)}/thumbnail`, {
+            method: "PUT",
+            headers: { "Content-Type": "image/jpeg" },
+            body: blob,
+            keepalive: true,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return recorded.then(({ id }) => id);
   };
+
+  // Makes a public link in two steps: the link, then its image.
+  createShare = async (share: NewShare, image: Blob) => {
+    const { id } = await send<{ id: string; expiresAt: number }>("/api/me/shares", "POST", share);
+    let res: Response;
+    try {
+      res = await fetch(`/api/me/shares/${encodeURIComponent(id)}/image`, {
+        method: "PUT",
+        headers: { "Content-Type": image.type },
+        body: image,
+      });
+    } catch {
+      throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
+    }
+    const data = (await res.json().catch(() => ({}))) as { expiresAt?: number; error?: string };
+    if (!res.ok) {
+      throw new AccountError(data.error ?? "Something went wrong. Please try again.", res.status);
+    }
+    return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? 0 };
+  };
+
+  listShares = () => send<{ shares: PublicLink[]; available: boolean }>("/api/me/shares", "GET");
+
+  // A link that's already gone counts as deleted.
+  deleteShare = async (id: string) => {
+    try {
+      await send(`/api/me/shares/${encodeURIComponent(id)}`, "DELETE");
+    } catch (problem) {
+      if (!(problem instanceof AccountError && problem.status === 404)) {
+        throw problem;
+      }
+    }
+  };
+
+  deleteAllShares = () => send<{ deleted: number }>("/api/me/shares", "DELETE");
 
   listExports = (before: string | null = null, filter: { tag?: string | null; search?: string } = {}) => {
     const query = new URLSearchParams();

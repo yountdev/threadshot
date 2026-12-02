@@ -130,6 +130,7 @@ export interface ExportRow {
   has_thumbnail: number;
   pinned_at: number | null;
   tags: string | null;
+  share?: string | null;
 }
 
 // The columns toExport reads, with the entry's tag names as a JSON array.
@@ -137,7 +138,10 @@ export const EXPORT_COLUMNS = `exports.id, exports.created_at, exports.platform,
   exports.title, exports.kind, exports.settings, exports.has_thumbnail, exports.pinned_at,
   (SELECT json_group_array(name) FROM (
      SELECT tags.name FROM export_tags JOIN tags ON tags.id = export_tags.tag_id
-     WHERE export_tags.export_id = exports.id ORDER BY tags.name)) AS tags`;
+     WHERE export_tags.export_id = exports.id ORDER BY tags.name)) AS tags,
+  (SELECT json_object('id', shares.id, 'expiresAt', shares.expires_at, 'status', shares.status)
+     FROM shares WHERE shares.export_id = exports.id AND shares.status IN ('live', 'held')
+     ORDER BY shares.created_at DESC LIMIT 1) AS share`;
 
 const parseTags = (input: string | null): string[] => {
   try {
@@ -145,6 +149,18 @@ const parseTags = (input: string | null): string[] => {
     return Array.isArray(parsed) ? parsed.filter((tag) => typeof tag === "string") : [];
   } catch {
     return [];
+  }
+};
+
+// The entry's public link while it's up, as /s/<id>.
+const parseShare = (input: string | null): { id: string; expiresAt: number; held: boolean } | null => {
+  try {
+    const parsed = input ? (JSON.parse(input) as { id?: unknown; expiresAt?: unknown; status?: unknown }) : null;
+    return parsed && typeof parsed.id === "string" && typeof parsed.expiresAt === "number"
+      ? { id: parsed.id, expiresAt: parsed.expiresAt, held: parsed.status === "held" }
+      : null;
+  } catch {
+    return null;
   }
 };
 
@@ -159,6 +175,7 @@ export const toExport = (row: ExportRow) => ({
   hasThumbnail: row.has_thumbnail === 1,
   pinnedAt: row.pinned_at ?? null,
   tags: parseTags(row.tags),
+  share: parseShare(row.share ?? null),
 });
 
 // Pinned entries skip the HISTORY_KEEP trim, so they have a cap of their own.

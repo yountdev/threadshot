@@ -1,0 +1,145 @@
+---
+import Base from "../../layouts/Base.astro";
+import { database, nowMs } from "../../server/accounts";
+import { shareStore } from "../../server/shares";
+import { isShareId, PLATFORM_NAMES, SHARE_DAYS, shareView, type ShareView } from "../../server/sharesCore";
+
+interface Row {
+  id: string;
+  status: string;
+  created_at: number;
+  expires_at: number;
+  platform: string;
+  source_url: string;
+  title: string;
+  alt_text: string;
+  content_type: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+const id = Astro.params.id;
+const db = database();
+let row: Row | null = null;
+let view: ShareView = { state: "missing" };
+let broken = false;
+if (isShareId(id) && db && shareStore()) {
+  try {
+    row = await db
+      .prepare(
+        `SELECT id, status, created_at, expires_at, platform, source_url, title, alt_text, content_type, width, height
+         FROM shares WHERE id = ?`
+      )
+      .bind(id)
+      .first<Row>();
+    view = shareView(row, nowMs());
+  } catch {
+    broken = true;
+  }
+}
+
+Astro.response.headers.set("X-Robots-Tag", "noindex, noimageindex");
+Astro.response.headers.set("Cache-Control", view.state === "live" ? "private, max-age=60" : "no-store");
+if (broken) {
+  Astro.response.status = 503;
+} else if (view.state === "missing") {
+  Astro.response.status = 404;
+} else if (view.state !== "live") {
+  Astro.response.status = 410;
+}
+
+const live = view.state === "live" && row ? row : null;
+const site = live ? (PLATFORM_NAMES[live.platform] ?? "the web") : "";
+const sourceHost = live ? new URL(live.source_url).hostname.replace(/^www\./, "") : "";
+const imageUrl = live ? new URL(`/s/${live.id}/image`, Astro.url).href : undefined;
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
+const pageTitle = live ? `${live.title} | Post on ${site} | Threadshot` : "Link not available | Threadshot";
+const description = live
+  ? live.alt_text
+  : "This threadshot.app link isn't available.";
+
+const MESSAGES: Record<Exclude<ShareView["state"], "live">, { heading: string; body: string }> = {
+  held: {
+    heading: "This link is being reviewed",
+    body: "Someone reported this image, so it's hidden until we've looked at it.",
+  },
+  expired: {
+    heading: "This link has expired",
+    body: `Links to threadshot.app images last ${SHARE_DAYS} days, then the image is deleted.`,
+  },
+  deleted: {
+    heading: "This link was deleted",
+    body: "The person who shared this image took it down.",
+  },
+  removed: {
+    heading: "This link was removed",
+    body: "This image was taken down because it broke the rules for public links.",
+  },
+  missing: {
+    heading: "That link isn't here",
+    body: "The link may be mistyped, or it was never finished.",
+  },
+};
+const message = broken
+  ? { heading: "Links aren't working right now", body: "Try again in a few minutes." }
+  : view.state === "live"
+    ? null
+    : MESSAGES[view.state];
+---
+
+<Base
+  title={pageTitle}
+  description={description}
+  image={imageUrl}
+  imageAlt={live?.alt_text}
+  imageSize={live?.width && live.height
+    ? { width: live.width, height: live.height, type: live.content_type ?? "image/png" }
+    : undefined}
+  noindex
+  hasCanonical={!!live}
+>
+  {
+    live ? (
+      <article class="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-8 md:py-12">
+        <header class="flex flex-col gap-2">
+          <p class="text-sm font-medium text-ink-2">A post on {site}, shared with threadshot.app</p>
+          <h1 class="heading text-2xl break-words sm:text-3xl">{live.title}</h1>
+        </header>
+        <figure class="flex flex-col gap-3">
+          <img
+            class="mx-auto h-auto w-full max-w-[480px] rounded-[6px] border border-line bg-canvas"
+            src={`/s/${live.id}/image`}
+            alt={live.alt_text}
+            width={live.width ?? undefined}
+            height={live.height ?? undefined}
+            decoding="async"
+          />
+          <figcaption class="sr-only">{live.alt_text}</figcaption>
+        </figure>
+        <details class="panel">
+          <summary class="cursor-pointer text-sm font-semibold">Image description</summary>
+          <p class="mt-2 text-sm leading-relaxed break-words whitespace-pre-line text-ink-2">{live.alt_text}</p>
+        </details>
+        <div class="flex flex-wrap gap-3">
+          <a class="btn btn-primary" href={live.source_url} rel="noopener noreferrer nofollow ugc">
+            View on {sourceHost}
+          </a>
+          <a class="btn btn-secondary" href="/">Make your own</a>
+        </div>
+        <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-2">
+          <span>
+            Shared <time datetime={new Date(live.created_at).toISOString()}>{dateFormat.format(live.created_at)}</time>.
+            The link stops working on <time datetime={new Date(live.expires_at).toISOString()}>{dateFormat.format(live.expires_at)}</time>.
+          </span>
+          <a class="link" href={`/s/${live.id}/report`} rel="nofollow">Report this image</a>
+        </p>
+      </article>
+    ) : (
+      <div class="mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-4 py-10 md:py-16 lg:px-8">
+        <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">{message?.heading}</h1>
+        <p class="max-w-2xl text-lg leading-relaxed text-ink-2">{message?.body}</p>
+        <a class="btn btn-primary" href="/">Go to the home page</a>
+      </div>
+    )
+  }
+</Base>

@@ -3,6 +3,7 @@
 interface __BaseEnv_Env {
 	LIMITS: KVNamespace;
 	THUMBNAILS: R2Bucket;
+	SHARES: R2Bucket;
 	DB: D1Database;
 	X_POST_LIMIT: RateLimit;
 	X_REPLIES_LIMIT: RateLimit;
@@ -15,6 +16,8 @@ interface __BaseEnv_Env {
 	MASTODON_API_LIMIT: RateLimit;
 	MASTODON_LOOKUP_LIMIT: RateLimit;
 	STATS_LIMIT: RateLimit;
+	SHARE_LIMIT: RateLimit;
+	REPORT_LIMIT: RateLimit;
 	EVENTS: AnalyticsEngineDataset;
 	ASSETS: Fetcher;
 	TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30";
@@ -24,6 +27,7 @@ interface __BaseEnv_Env {
 	CF_ACCOUNT_ID: "9b6bbef38c855e664e4db4a0a46039d6";
 	ADMIN_USER_IDS?: string;
 	ANALYTICS_READ_TOKEN?: string;
+	SHARE_REPORT_KEY?: string;
 }
 declare namespace Cloudflare {
 	interface Env extends __BaseEnv_Env {}

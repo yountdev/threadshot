@@ -48,6 +48,9 @@ interface D1Database {
 interface R2Object {
   key: string;
   uploaded: Date;
+  size?: number;
+  checksums?: { md5?: ArrayBuffer };
+  httpMetadata?: { contentType?: string };
 }
 
 interface R2ObjectBody extends R2Object {

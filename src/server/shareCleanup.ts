@@ -1,0 +1,142 @@
+// Nightly upkeep for public links, run by the same cron as the thumbnail
+// sweep. Sized for Workers Free (50 subrequests, 10 ms CPU): each step is a
+// handful of D1 queries and R2 calls, and anything left over is picked up
+// the next night.
+
+import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
+import {
+  DELETED_KEEP_MS,
+  isShareId,
+  preservedKey,
+  UNDER_CHILD_SAFETY_SQL,
+  REMOVED_KEEP_MS,
+  shareKey,
+  SHARE_UPLOAD_WINDOW_MS,
+} from "./sharesCore.ts";
+
+export const BATCH = 1000;
+export const SWEEP_PAGES = 2;
+// Leaves keys alone while an upload may still be in flight.
+export const SWEEP_GRACE_MS = 60 * 60 * 1000;
+export const SWEEP_CURSOR_KEY = "share-cleanup:after";
+
+export interface ShareCleanupResult {
+  expired: number;
+  abandoned: number;
+  purged: number;
+  orphans: number;
+}
+
+const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+
+// R2 deletes at most 1000 keys at a time.
+const deleteKeys = async (bucket: CleanupBucket, keys: string[]) => {
+  for (let at = 0; at < keys.length; at += BATCH) {
+    await bucket.delete(keys.slice(at, at + BATCH));
+  }
+};
+
+export const cleanupShares = async (
+  bucket: CleanupBucket,
+  db: CleanupDb,
+  cursor: CleanupCursor | null,
+  now: number
+): Promise<ShareCleanupResult> => {
+  // Links past their 30 days: the image goes, the row stays a while so the
+  // page can say it expired.
+  const expired = ids(
+    (
+      await db
+        .prepare(
+          `UPDATE shares SET status = 'expired' WHERE id IN (
+             SELECT id FROM shares WHERE status IN ('live', 'held') AND expires_at <= ?
+               AND NOT ${UNDER_CHILD_SAFETY_SQL} LIMIT ?)
+           RETURNING id`
+        )
+        .bind(now, BATCH)
+        .all<{ id: string }>()
+    ).results
+  );
+  // Links whose image never arrived.
+  const abandoned = ids(
+    (
+      await db
+        .prepare(
+          `UPDATE shares SET status = 'deleted' WHERE id IN (
+             SELECT id FROM shares WHERE status IN ('pending', 'uploading') AND created_at <= ? LIMIT ?)
+           RETURNING id`
+        )
+        .bind(now - SHARE_UPLOAD_WINDOW_MS - SWEEP_GRACE_MS, BATCH)
+        .all<{ id: string }>()
+    ).results
+  );
+  const gone = [...expired, ...abandoned];
+  await deleteKeys(bucket, gone.map(shareKey));
+
+  // Removal records and preserved images are kept for a year; everything
+  // else for 30 days after it would have expired.
+  const preserved = ids(
+    (
+      await db
+        .prepare("SELECT id FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?")
+        .bind(now - REMOVED_KEEP_MS, BATCH)
+        .all<{ id: string }>()
+    ).results
+  );
+  await deleteKeys(bucket, preserved.map(preservedKey));
+  let purged = (
+    await db
+      .prepare("DELETE FROM shares WHERE id IN (SELECT value FROM json_each(?)) RETURNING id")
+      .bind(JSON.stringify(preserved))
+      .all<{ id: string }>()
+  ).results.length;
+  purged += (
+    await db
+      .prepare(
+        `DELETE FROM shares WHERE id IN (
+           SELECT id FROM shares WHERE
+             (status IN ('expired', 'deleted') AND expires_at <= ? AND reports = 0)
+             OR (status = 'removed' AND preserved = 0 AND removed_at <= ?)
+           LIMIT ?)
+         RETURNING id`
+      )
+      .bind(now - DELETED_KEEP_MS, now - REMOVED_KEEP_MS, BATCH)
+      .all<{ id: string }>()
+  ).results.length;
+
+  // Images with no live row, e.g. when a delete in the background failed.
+  let orphans = 0;
+  let startAfter = (await cursor?.get(SWEEP_CURSOR_KEY)) ?? undefined;
+  let finished = false;
+  for (let page = 0; page < SWEEP_PAGES && !finished; page++) {
+    const listing = await bucket.list({ prefix: "shares/", startAfter, limit: BATCH });
+    const candidates = listing.objects
+      .filter((object) => now - object.uploaded.getTime() >= SWEEP_GRACE_MS)
+      .map((object) => object.key.slice("shares/".length))
+      .filter(isShareId);
+    if (candidates.length > 0) {
+      const { results } = await db
+        .prepare(
+          `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
+             AND status IN ('pending', 'uploading', 'live', 'held') AND (expires_at > ? OR status = 'held')`
+        )
+        .bind(JSON.stringify(candidates), now)
+        .all<{ id: string }>();
+      const kept = new Set(ids(results));
+      const stale = candidates.filter((id) => !kept.has(id));
+      if (stale.length > 0) {
+        await bucket.delete(stale.map(shareKey));
+        orphans += stale.length;
+      }
+    }
+    finished = !listing.truncated || listing.objects.length === 0;
+    startAfter = listing.objects.at(-1)?.key ?? startAfter;
+  }
+  if (finished) {
+    await cursor?.delete(SWEEP_CURSOR_KEY);
+  } else if (startAfter) {
+    await cursor?.put(SWEEP_CURSOR_KEY, startAfter);
+  }
+
+  return { expired: expired.length, abandoned: abandoned.length, purged, orphans };
+};

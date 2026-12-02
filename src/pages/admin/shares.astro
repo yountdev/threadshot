@@ -1,0 +1,332 @@
+---
+import Base from "../../layouts/Base.astro";
+import Card from "../../components/admin/Card.astro";
+import { env } from "cloudflare:workers";
+import { currentUserId, database, nowMs } from "../../server/accounts";
+import { isAdmin } from "../../server/adminStats";
+import { startOfUtcDay } from "../../server/historyCore";
+import {
+  isShareId,
+  PLATFORM_NAMES,
+  REPORT_REASONS,
+  SHARE_STORAGE_BUDGET,
+  UP_STATUSES,
+} from "../../server/sharesCore";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex");
+
+const db = database();
+let userId: string | null;
+try {
+  userId = db ? await currentUserId(db, Astro) : null;
+} catch {
+  userId = null;
+}
+if (!isAdmin(userId, env.ADMIN_USER_IDS) || !db) {
+  const notFound = await Astro.rewrite("/404");
+  notFound.headers.set("Cache-Control", "private, no-store");
+  return notFound;
+}
+
+interface ShareRow {
+  id: string;
+  user_id: string;
+  status: string;
+  created_at: number;
+  expires_at: number;
+  platform: string;
+  source_url: string;
+  title: string;
+  alt_text: string;
+  bytes: number | null;
+  reports: number;
+  removed_at: number | null;
+  removed_reason: string | null;
+  preserved: number;
+  owner_up: number;
+  owner_removed: number;
+  owner_blocked: number;
+}
+interface ReportRow {
+  share_id: string;
+  created_at: number;
+  reason: string;
+  details: string | null;
+  resolved_at: number | null;
+}
+
+const now = nowMs();
+// Accepts an id or a whole link pasted from a takedown request.
+const lookupInput = (Astro.url.searchParams.get("id") ?? "").trim();
+const lookupId = /([a-z0-9]{8})\/?(?:image|report)?\/?$/.exec(lookupInput)?.[1] ?? "";
+
+const SHARE_COLUMNS = `shares.id, shares.user_id, shares.status, shares.created_at, shares.expires_at,
+  shares.platform, shares.source_url, shares.title, shares.alt_text, shares.bytes, shares.reports,
+  shares.removed_at, shares.removed_reason, shares.preserved,
+  (SELECT COUNT(*) FROM shares AS mine WHERE mine.user_id = shares.user_id AND mine.status IN ${UP_STATUSES}) AS owner_up,
+  (SELECT COUNT(*) FROM shares AS mine WHERE mine.user_id = shares.user_id AND mine.status = 'removed') AS owner_removed,
+  EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = shares.user_id) AS owner_blocked`;
+
+let review: ShareRow[] = [];
+let lookup: ShareRow | null = null;
+let removals: ShareRow[] = [];
+let reports: ReportRow[] = [];
+let totals = { up: 0, today: 0, stored: 0, blocked: 0 };
+let loadError = false;
+try {
+  const [reviewRows, lookupRows, removedRows, totalRows] = await db.batch([
+    db
+      .prepare(
+        `SELECT ${SHARE_COLUMNS} FROM shares WHERE reports > 0 OR status = 'held'
+         ORDER BY status = 'held' DESC, reports DESC, created_at LIMIT 50`
+      )
+      .bind(),
+    db.prepare(`SELECT ${SHARE_COLUMNS} FROM shares WHERE id = ?`).bind(isShareId(lookupId) ? lookupId : ""),
+    db
+      .prepare(`SELECT ${SHARE_COLUMNS} FROM shares WHERE status = 'removed' ORDER BY removed_at DESC LIMIT 20`)
+      .bind(),
+    db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM shares WHERE status IN ('live', 'held') AND expires_at > ?1) AS up,
+           (SELECT COUNT(*) FROM shares WHERE created_at >= ?2) AS today,
+           (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE status IN ${UP_STATUSES} OR preserved = 1) AS stored,
+           (SELECT COUNT(*) FROM share_blocks WHERE kind = 'user') AS blocked`
+      )
+      .bind(now, startOfUtcDay(now)),
+  ]);
+  review = reviewRows.results as unknown as ShareRow[];
+  lookup = (lookupRows.results[0] as unknown as ShareRow | undefined) ?? null;
+  removals = removedRows.results as unknown as ShareRow[];
+  totals = totalRows.results[0] as typeof totals;
+  const ids = [...review.map((row) => row.id), ...(lookup ? [lookup.id] : [])];
+  if (ids.length > 0) {
+    reports = (
+      await db
+        .prepare(
+          `SELECT share_id, created_at, reason, details, resolved_at FROM share_reports
+           WHERE share_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC LIMIT 500`
+        )
+        .bind(JSON.stringify(ids))
+        .all<ReportRow>()
+    ).results;
+  }
+} catch {
+  loadError = true;
+}
+
+const reportsFor = (id: string) => reports.filter((report) => report.share_id === id);
+const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const reasonLabel = (reason: string) => REPORT_REASONS[reason as keyof typeof REPORT_REASONS] ?? reason;
+const statusLabel = (row: ShareRow) =>
+  row.status === "live" && row.expires_at <= now ? "expired" : row.status;
+const hasImage = (row: ShareRow) => row.status === "live" || row.status === "held";
+// Never loaded into the reviewer's browser while a child-safety report is open.
+const childSafety = (row: ShareRow) =>
+  reportsFor(row.id).some((report) => report.reason === "child-safety" && report.resolved_at === null);
+const cards = [...(lookup ? [{ row: lookup, heading: "Lookup" }] : [])];
+
+const tiles = [
+  { label: "Links up", value: String(totals.up) },
+  { label: "Made today (UTC)", value: String(totals.today) },
+  { label: "Storage", value: `${mb(totals.stored)} of ${mb(SHARE_STORAGE_BUDGET)}` },
+  { label: "Blocked accounts", value: String(totals.blocked) },
+];
+---
+
+<Base title="Public links | Threadshot" noindex hasCanonical={false}>
+  <div class="account-page">
+    <div>
+      <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Public links</h1>
+      <p class="mt-3 max-w-2xl text-ink-2">
+        Reported and held links, newest removals, and a lookup for takedown requests. Images load
+        only when you click them, blurred until a second click.
+      </p>
+    </div>
+
+    <div class="panel grid max-w-none grid-cols-2 gap-px bg-line lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <div class="flex min-w-0 flex-col gap-1 bg-white p-4 sm:p-5">
+          <span class="text-sm text-ink-2">{tile.label}</span>
+          <span class="heading text-2xl tabular-nums sm:text-3xl">{tile.value}</span>
+        </div>
+      ))}
+    </div>
+
+    {loadError && (
+      <section class="panel max-w-none p-4 sm:p-5" role="alert">
+        <h2 class="heading text-xl">Could not read the links</h2>
+        <p class="mt-2 text-accent">The database didn't answer. Run migration 0007 if this is new.</p>
+      </section>
+    )}
+
+    <Card class="max-w-none" title="Look up a link" note="Paste a threadshot.app/s/… link or its id.">
+      <form method="get" class="flex flex-wrap gap-3">
+        <label class="sr-only" for="lookup">Link or id</label>
+        <input id="lookup" name="id" value={lookupInput} class="field min-w-0 flex-1 px-3" autocomplete="off" />
+        <button class="btn btn-secondary" type="submit">Look up</button>
+      </form>
+      {lookupInput && !lookup && !loadError && <p class="mt-3 text-accent">No link with that id.</p>}
+    </Card>
+
+    <p id="admin-status" class="text-sm font-medium text-accent" role="status" aria-live="polite"></p>
+
+    {review.length === 0 && !loadError && (
+      <section class="panel max-w-none p-4 sm:p-5">
+        <h2 class="heading text-xl">Nothing to review</h2>
+        <p class="mt-2 text-ink-2">No open reports.</p>
+      </section>
+    )}
+
+    {[...cards, ...review.map((row) => ({ row, heading: "Needs review" }))].map(({ row, heading }) => (
+      <section class="panel max-w-none p-4 sm:p-5" data-share-card={row.id}>
+        <p class="text-sm font-medium text-ink-2">{heading}</p>
+        <div class="mt-2 flex flex-col gap-4 md:flex-row">
+          {hasImage(row) && childSafety(row) ? (
+            <div class="flex h-24 w-full max-w-[240px] shrink-0 items-center justify-center rounded-ui bg-canvas p-3 text-center text-sm text-ink-2">
+              Not shown: reported as harming a child
+            </div>
+          ) : hasImage(row) ? (
+            <button
+              type="button"
+              class="reveal max-h-96 w-full max-w-[240px] shrink-0 self-start overflow-hidden rounded-ui border border-line"
+              aria-label="Show the image"
+              data-src={`/api/admin/shares/${row.id}/image`}
+            >
+              <span class="flex h-24 items-center justify-center p-3 text-sm text-ink-2">Click to show the image</span>
+            </button>
+          ) : (
+            <div class="flex h-24 w-full max-w-[240px] shrink-0 items-center justify-center rounded-ui bg-canvas text-sm text-ink-2">
+              {row.preserved ? "Preserved, not shown" : "No image"}
+            </div>
+          )}
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <h2 class="heading text-xl break-words">{row.title}</h2>
+            <p class="text-sm break-words text-ink-2">
+              <a class="link" href={`/s/${row.id}`}>/s/{row.id}</a> · <strong class="text-ink">{statusLabel(row)}</strong>
+              {row.removed_reason && <> ({row.removed_reason})</>} · {PLATFORM_NAMES[row.platform] ?? row.platform} ·{" "}
+              <a class="link" href={row.source_url} rel="noopener nofollow">original</a> · made {when.format(row.created_at)} UTC ·{" "}
+              {row.bytes ? mb(row.bytes) : "no image"}
+            </p>
+            <p class="text-sm break-words text-ink-2">
+              Owner <code class="rounded-ui bg-canvas px-1.5 py-0.5 text-ink">{row.user_id}</code>: {row.owner_up} up,{" "}
+              {row.owner_removed} removed{row.owner_blocked ? ", blocked" : ""}
+            </p>
+            <details>
+              <summary class="cursor-pointer text-sm font-semibold">Alt text</summary>
+              <p class="mt-1 text-sm break-words whitespace-pre-line text-ink-2">{row.alt_text}</p>
+            </details>
+            {reportsFor(row.id).length > 0 && (
+              <ul class="flex flex-col gap-2 border-t border-line pt-2 text-sm">
+                {reportsFor(row.id).map((report) => (
+                  <li class:list={[report.resolved_at && "text-ink-2"]}>
+                    <strong>{reasonLabel(report.reason)}</strong> · {when.format(report.created_at)} UTC
+                    {report.resolved_at && " · closed"}
+                    {report.details && <p class="break-words whitespace-pre-line text-ink-2">{report.details}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div class="flex flex-wrap gap-2 pt-1">
+              {row.status === "held" && (
+                <button class="btn btn-secondary btn-sm" data-action="restore" data-id={row.id}>Restore</button>
+              )}
+              {row.reports > 0 && row.status !== "held" && (
+                <button class="btn btn-secondary btn-sm" data-action="dismiss" data-id={row.id}>Close reports</button>
+              )}
+              {row.status !== "removed" && (
+                <button class="btn btn-primary btn-sm" data-action="remove" data-id={row.id}
+                  data-confirm="Remove this link and block the image from being shared again?">Remove</button>
+              )}
+              {row.status !== "removed" && (
+                <button class="btn btn-secondary btn-sm" data-action="remove-csam" data-id={row.id}
+                  data-confirm="Remove as child sexual abuse material? The image is preserved privately for a year, the account is blocked, and you must file a CyberTipline report.">
+                  Remove as child abuse
+                </button>
+              )}
+              {row.owner_blocked ? (
+                <button class="btn btn-secondary btn-sm" data-action="unblock-user" data-id={row.id}>Unblock account</button>
+              ) : (
+                <button class="btn btn-secondary btn-sm" data-action="block-user" data-id={row.id}
+                  data-confirm="Block this account from making links and take all its links down?">Block account</button>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    ))}
+
+    <Card class="max-w-none" title="If it's child sexual abuse material">
+      <ol class="list-decimal space-y-1 pl-5 text-ink-2">
+        <li>Use <strong class="text-ink">Remove as child abuse</strong>. It keeps a private copy for a year and blocks the account.</li>
+        <li>
+          File a report at <a class="link" href="https://report.cybertip.org/" rel="noopener">report.cybertip.org</a>{" "}
+          with the link id, the time it was made and the owner id above. Don't download or forward the image.
+        </li>
+        <li>Turn on Cloudflare's CSAM Scanning Tool for the zone if it isn't on yet.</li>
+      </ol>
+    </Card>
+
+    {removals.length > 0 && (
+      <Card class="max-w-none" title="Recent removals">
+        <ul class="flex flex-col gap-1 text-sm">
+          {removals.map((row) => (
+            <li class="break-words">
+              <a class="link" href={`?id=${row.id}`}>{row.id}</a> · {row.removed_reason} ·{" "}
+              {row.removed_at ? `${when.format(row.removed_at)} UTC` : ""} · {row.title}
+              {row.preserved ? " · preserved" : ""}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    )}
+  </div>
+</Base>
+
+<script>
+  const status = document.getElementById("admin-status");
+  // Images load only when asked for, and start blurred.
+  document.querySelectorAll<HTMLButtonElement>(".reveal").forEach((button) => {
+    button.addEventListener("click", () => {
+      const image = button.querySelector("img");
+      if (image) {
+        image.classList.toggle("blur-xl");
+        return;
+      }
+      const img = document.createElement("img");
+      img.className = "h-auto w-full blur-xl transition-[filter]";
+      img.alt = "";
+      img.src = button.dataset.src ?? "";
+      button.replaceChildren(img);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("button[data-action]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const { action, id, confirm: question } = button.dataset;
+      if (question && !window.confirm(question)) {
+        return;
+      }
+      button.disabled = true;
+      try {
+        const res = await fetch(`/api/admin/shares/${encodeURIComponent(id ?? "")}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+        if (!res.ok) {
+          throw new Error(body.error ?? "That didn't work.");
+        }
+        if (status) status.textContent = body.message ?? "Done.";
+        setTimeout(() => window.location.reload(), 800);
+      } catch (error) {
+        if (status) status.textContent = error instanceof Error ? error.message : "That didn't work.";
+        button.disabled = false;
+      }
+    });
+  });
+</script>

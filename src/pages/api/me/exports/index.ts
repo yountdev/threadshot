@@ -18,6 +18,7 @@ import {
   toExport,
   TRIM_EXPORTS_SQL,
 } from "../../../../server/historyCore";
+import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
 import { deleteAllThumbnails, deleteThumbnails, thumbnailStore } from "../../../../server/thumbnails";
 
 // History, newest first, a page at a time. Pinned entries come apart from
@@ -142,12 +143,17 @@ export const DELETE: APIRoute = async (context) => {
     return auth;
   }
   try {
-    // Rows first, so a thumbnail upload in flight sees its row gone.
-    await auth.db.batch([
+    // Rows first, so a thumbnail upload in flight sees its row gone. Links
+    // made from history entries go too.
+    const [shares] = await auth.db.batch([
+      auth.db.prepare(deleteSharesSql("user_id = ? AND export_id IS NOT NULL")).bind(auth.userId),
       auth.db.prepare("DELETE FROM exports WHERE user_id = ?").bind(auth.userId),
       auth.db.prepare("DELETE FROM tags WHERE user_id = ?").bind(auth.userId),
     ]);
-    context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
+    const shareIds = (shares.results as { id: string }[]).map((share) => share.id);
+    context.locals.cfContext.waitUntil(
+      Promise.all([deleteAllThumbnails(auth.userId), deleteShareImages(shareIds)]).catch(() => undefined)
+    );
     return json({ cleared: true });
   } catch {
     return unavailable();

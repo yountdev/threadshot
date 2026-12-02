@@ -1,0 +1,136 @@
+// What the owner can do from /admin/shares: review reports and take links
+// down. Every action takes rows first and images second, like the deletes.
+
+import { deleteShareImages, shareStore } from "./shares";
+import { preservedKey, shareKey, UP_STATUSES } from "./sharesCore";
+
+export const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
+export type AdminAction = (typeof ADMIN_ACTIONS)[number];
+
+export const isAdminAction = (input: unknown): input is AdminAction =>
+  typeof input === "string" && (ADMIN_ACTIONS as readonly string[]).includes(input);
+
+const resolveReports = (db: D1Database, id: string, now: number) =>
+  db.prepare("UPDATE share_reports SET resolved_at = ? WHERE share_id = ? AND resolved_at IS NULL").bind(now, id);
+
+const blockStatement = (db: D1Database, kind: "user" | "md5", value: string, reason: string, now: number) =>
+  db
+    .prepare("INSERT OR IGNORE INTO share_blocks (kind, value, created_at, reason) VALUES (?, ?, ?, ?)")
+    .bind(kind, value, now, reason);
+
+export const runAdminAction = async (
+  db: D1Database,
+  id: string,
+  action: AdminAction,
+  now: number
+): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> => {
+  const share = await db
+    .prepare("SELECT id, user_id, status, md5, expires_at FROM shares WHERE id = ?")
+    .bind(id)
+    .first<{ id: string; user_id: string; status: string; md5: string | null; expires_at: number }>();
+  if (!share) {
+    return { ok: false, status: 404, error: "No link with that id." };
+  }
+
+  if (action === "restore") {
+    const [, restored] = await db.batch([
+      resolveReports(db, id, now),
+      db
+        .prepare(
+          "UPDATE shares SET status = 'live', reports = 0, restored_at = ? WHERE id = ? AND status IN ('live', 'held') RETURNING id"
+        )
+        .bind(now, id),
+    ]);
+    return restored.results.length > 0
+      ? { ok: true, message: "Link restored and its reports closed." }
+      : { ok: false, status: 409, error: "Only a live or held link can be restored." };
+  }
+
+  if (action === "dismiss") {
+    await db.batch([resolveReports(db, id, now), db.prepare("UPDATE shares SET reports = 0 WHERE id = ?").bind(id)]);
+    return { ok: true, message: "Reports closed." };
+  }
+
+  if (action === "remove" || action === "remove-csam") {
+    const csam = action === "remove-csam";
+    const store = shareStore();
+    // Material reported to NCMEC must be kept for a year (18 U.S.C. 2258A(h)),
+    // somewhere the public can't reach.
+    let preserved = false;
+    if (csam && store && (share.status === "live" || share.status === "held")) {
+      const object = await store.get(shareKey(id));
+      if (object) {
+        const bytes = await new Response(object.body).arrayBuffer();
+        await store.put(preservedKey(id), bytes, {
+          httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
+        });
+        preserved = true;
+      }
+    }
+    const reason = csam ? "child-safety" : "rules";
+    const statements = [
+      resolveReports(db, id, now),
+      db
+        .prepare(
+          `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
+             preserved = MAX(preserved, ?) WHERE id = ?`
+        )
+        .bind(now, reason, preserved ? 1 : 0, id),
+    ];
+    if (share.md5) {
+      statements.push(blockStatement(db, "md5", share.md5, reason, now));
+      // Other links to the very same image go too.
+      statements.push(
+        db
+          .prepare(
+            `UPDATE shares SET status = 'removed', removed_at = ?, removed_reason = 'same image'
+             WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} RETURNING id`
+          )
+          .bind(now, share.md5, id)
+      );
+    }
+    if (csam) {
+      statements.push(blockStatement(db, "user", share.user_id, reason, now));
+      statements.push(
+        db
+          .prepare(
+            `UPDATE shares SET status = 'removed', removed_at = ?, removed_reason = 'account blocked'
+             WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} RETURNING id`
+          )
+          .bind(now, share.user_id, id)
+      );
+    }
+    const results = await db.batch(statements);
+    const others = results
+      .slice(2)
+      .flatMap((result) => result.results as { id?: string }[])
+      .flatMap((row) => (typeof row.id === "string" ? [row.id] : []));
+    await deleteShareImages([id, ...others]);
+    if (!csam) {
+      return { ok: true, message: "Removed. The same image can't be shared again." };
+    }
+    return {
+      ok: true,
+      message: preserved
+        ? "Removed, image preserved, account blocked. Now file a CyberTipline report."
+        : "Removed and account blocked, but there was no image left to preserve. Say so in your CyberTipline report.",
+    };
+  }
+
+  if (action === "block-user") {
+    const [, removed] = await db.batch([
+      blockStatement(db, "user", share.user_id, "rules", now),
+      db
+        .prepare(
+          `UPDATE shares SET status = 'removed', removed_at = ?, removed_reason = 'account blocked'
+           WHERE user_id = ? AND status IN ${UP_STATUSES} RETURNING id`
+        )
+        .bind(now, share.user_id),
+    ]);
+    await deleteShareImages((removed.results as { id: string }[]).map((row) => row.id));
+    return { ok: true, message: `Account blocked; ${removed.results.length} link(s) taken down.` };
+  }
+
+  await db.prepare("DELETE FROM share_blocks WHERE kind = 'user' AND value = ?").bind(share.user_id).run();
+  return { ok: true, message: "Account can make links again." };
+};

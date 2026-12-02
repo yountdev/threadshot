@@ -15,6 +15,8 @@ interface Props {
   // Path or URL of the social preview image (1200x630).
   image?: string;
   imageAlt?: string;
+  // For an image other than /og.png.
+  imageSize?: { width: number; height: number; type: string };
   // Keeps a page out of search results, for tool pages with no content of their own.
   noindex?: boolean;
   // Error pages have no address of their own to point search engines at.
@@ -32,6 +34,7 @@ const {
   description = "Turn posts from X, Reddit, Hacker News, Bluesky and Mastodon into clean, phone-sized images. Choose what to show, hide usernames, then download or share them. Free, no account needed.",
   image = "/og.png",
   imageAlt = "A Reddit thread and a post on X as clean images made with threadshot.app",
+  imageSize = { width: 1200, height: 630, type: "image/png" },
   noindex = false,
   hasCanonical = true,
   jsonLd,
@@ -77,9 +80,9 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
     <meta property="og:description" content={description} />
     {hasCanonical && <meta property="og:url" content={canonical} />}
     <meta property="og:image" content={imageUrl} />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content={imageSize.type} />
+    <meta property="og:image:width" content={String(imageSize.width)} />
+    <meta property="og:image:height" content={String(imageSize.height)} />
     <meta property="og:image:alt" content={imageAlt} />
 
     <meta name="twitter:card" content="summary_large_image" />

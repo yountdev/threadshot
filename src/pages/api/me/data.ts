@@ -13,7 +13,7 @@ export const GET: APIRoute = async (context) => {
     return auth;
   }
   try {
-    const [user, settings, passkeys, exports, styles] = await auth.db.batch([
+    const [user, settings, passkeys, exports, styles, shares] = await auth.db.batch([
       auth.db.prepare("SELECT created_at, history_enabled, thumbnails_enabled FROM users WHERE id = ?").bind(auth.userId),
       auth.db.prepare("SELECT settings, updated_at FROM user_settings WHERE user_id = ?").bind(auth.userId),
       auth.db
@@ -27,6 +27,12 @@ export const GET: APIRoute = async (context) => {
         .bind(auth.userId),
       auth.db
         .prepare("SELECT id, name, settings, created_at, updated_at FROM styles WHERE user_id = ? ORDER BY created_at, id")
+        .bind(auth.userId),
+      auth.db
+        .prepare(
+          `SELECT id, created_at, expires_at, status, source_url, title, alt_text FROM shares
+           WHERE user_id = ? ORDER BY created_at DESC`
+        )
         .bind(auth.userId),
     ]);
     const userRow = user.results[0] as
@@ -51,6 +57,25 @@ export const GET: APIRoute = async (context) => {
         const { name, settings } = toStyle(row);
         return { name, settings, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) };
       }),
+      publicLinks: (
+        shares.results as {
+          id: string;
+          created_at: number;
+          expires_at: number;
+          status: string;
+          source_url: string;
+          title: string;
+          alt_text: string;
+        }[]
+      ).map((row) => ({
+        link: new URL(`/s/${row.id}`, context.url).href,
+        status: row.status,
+        createdAt: iso(row.created_at),
+        expiresAt: iso(row.expires_at),
+        sourceUrl: row.source_url,
+        title: row.title,
+        altText: row.alt_text,
+      })),
       exports: (exports.results as unknown as ExportRow[]).map((row) => ({
         ...toExport(row),
         createdAt: iso(row.created_at),
