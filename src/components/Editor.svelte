@@ -12,7 +12,14 @@
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
   import { sampleBskyThread } from "../lib/sampleBskyThread";
   import { editor } from "../lib/editor.svelte";
-  import { shownComments, shownXReplies } from "../lib/shownThread";
+  import { keptTopLevel } from "../lib/pickComments";
+  import {
+    hnPickTree,
+    redditPickTree,
+    shownComments,
+    shownXReplies,
+    xPickTree,
+  } from "../lib/shownThread";
   import {
     fetchRedditData,
     isRawThread,
@@ -26,7 +33,7 @@
   } from "../lib/redditData";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
-  import { fetchHnThread, hnItemUrl, shownHnComments } from "../lib/hnData";
+  import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
   import { parseMastodonParam } from "../lib/mastodon";
@@ -361,17 +368,41 @@
     }
   });
 
+  // The replies as a tree for choosing them by hand, in the order shown.
+  const xTree = $derived(xPickTree(xReplies, editor.xReplySort));
+  const redditTree = $derived(data ? redditPickTree(data[1], editor.hideBots) : []);
+  const hnTree = $derived(
+    hnThread ? hnPickTree(sortedHnComments(hnThread.comments, editor.commentSort === "old")) : []
+  );
+  $effect(() => {
+    editor.pickTree = xPost ? xTree : data ? redditTree : hnTree;
+    editor.pickLimits = xPost
+      ? { topLevel: editor.xReplyCount, replies: 0, depth: 0 }
+      : {
+          topLevel: hnThread?.focus ? 1 : editor.topLevelComments,
+          replies: editor.commentReplies,
+          depth: editor.replyDepth,
+        };
+  });
+
   // Alt text and the file name follow the card as it changes.
   $effect(() => {
+    const picked = editor.pickedIds;
     if (xPost) {
-      const replies = editor.showXReplies
-        ? shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount)
-        : [];
+      const replies = !editor.showXReplies
+        ? []
+        : picked
+          ? keptTopLevel(xTree, picked)
+          : shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount);
       editor.alt = xAltText(xPost, replies, editor, xSite);
     } else if (data) {
-      editor.alt = redditAltText(data[0], shownComments(data[1], editor), media, editor);
+      const comments =
+        picked && editor.showComments ? keptTopLevel(redditTree, picked) : shownComments(data[1], editor);
+      editor.alt = redditAltText(data[0], comments, media, editor);
     } else if (hnThread) {
-      editor.alt = hnAltText(hnThread.story, shownHnComments(hnThread, editor), editor);
+      const comments =
+        picked && editor.showComments ? keptTopLevel(hnTree, picked) : shownHnComments(hnThread, editor);
+      editor.alt = hnAltText(hnThread.story, comments, editor);
     } else {
       editor.alt = null;
     }
@@ -448,19 +479,20 @@
       site={xSite}
       post={xPost}
       replies={editor.showXReplies ? xReplies : undefined}
+      pickTree={xTree}
     />
   {/if}
 {/snippet}
 
 {#snippet hnCard(id?: string)}
   {#if hnThread}
-    <HnShareImage {id} thread={hnThread} />
+    <HnShareImage {id} thread={hnThread} pickTree={hnTree} />
   {/if}
 {/snippet}
 
 {#snippet redditCard(id?: string)}
   {#if data}
-    <ShareImage {id} comments={data[1]} submission={data[0]} />
+    <ShareImage {id} comments={data[1]} submission={data[0]} pickTree={redditTree} />
   {/if}
 {/snippet}
 

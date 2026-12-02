@@ -7,27 +7,35 @@
   import { withoutBots } from "../../functions/util/isBot";
   import { formatCount } from "../../functions/util/format";
   import { editor } from "../../lib/editor.svelte";
+  import type { PickEntry } from "../../lib/pickComments";
   import type { MoreChildren, RedditComment } from "../../types/reddit";
   import Avatar from "./Avatar.svelte";
   import Comment from "./Comment.svelte";
+  import MoreMarker from "./pick/MoreMarker.svelte";
+  import PickToggle from "./pick/PickToggle.svelte";
   import FlairBadge from "./FlairBadge.svelte";
   import Username from "./Username.svelte";
 
   // `level` is the depth within the image (0 for the first comment shown),
   // not reddit's absolute depth, so permalinks to deep comments still render.
+  // `picks` are its replies when they were chosen by hand.
   let {
     data,
     postUtc,
     level = 0,
+    picks,
+    isKept = true,
   }: {
     data: RedditComment | MoreChildren;
     postUtc: number;
     level?: number;
+    picks?: PickEntry<RedditComment>[];
+    isKept?: boolean;
   } = $props();
 
   // Anything that isn't a comment is a "more children" stub, out of scope.
   const comment = $derived(
-    data.type === "comment" && level <= editor.replyDepth ? data : null
+    data.type === "comment" && (picks || level <= editor.replyDepth) ? data : null
   );
   const timestamp = $derived(
     comment ? editor.commentTimestamp(comment.created_utc, postUtc) : ""
@@ -59,8 +67,13 @@
       ? `var(--ap-t${((level - 1) % 6) + 1})`
       : undefined}
   >
-    <div class="flex items-center justify-between gap-3 text-[13px] leading-5">
+    <div
+      class={["flex items-center justify-between gap-3 text-[13px] leading-5", !isKept && "opacity-40"]}
+    >
       <span class="flex min-w-0 flex-wrap items-center gap-x-2">
+        {#if editor.isChoosing}
+          <PickToggle id={comment.id} {isKept} label={`Keep the comment by ${comment.author}`} />
+        {/if}
         {#if editor.showProfileIcons && !editor.isCensorUsernames}
           <Avatar
             name={comment.author}
@@ -95,13 +108,29 @@
       {/if}
     </div>
 
-    <div class="md mt-1 text-base leading-[22px]">
+    <div class={["md mt-1 text-base leading-[22px]", !isKept && "opacity-40"]}>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by parseThread -->
       {@html body}
     </div>
 
-    {#each replies as reply (reply.id)}
-      <Comment data={reply} {postUtc} level={level + 1} />
-    {/each}
+    {#if picks}
+      {#each picks as entry (entry.id)}
+        {#if entry.kind === "gap"}
+          <MoreMarker count={entry.count} level={level + 1} />
+        {:else}
+          <Comment
+            data={entry.item}
+            {postUtc}
+            level={level + 1}
+            picks={entry.replies}
+            isKept={entry.isKept}
+          />
+        {/if}
+      {/each}
+    {:else}
+      {#each replies as reply (reply.id)}
+        <Comment data={reply} {postUtc} level={level + 1} />
+      {/each}
+    {/if}
   </div>
 {/if}

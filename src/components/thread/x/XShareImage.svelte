@@ -6,9 +6,11 @@
 
   import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
+  import { pickEntries, type PickNode } from "../../../lib/pickComments";
   import { shownXReplies } from "../../../lib/shownThread";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
+  import MoreMarker from "../pick/MoreMarker.svelte";
   import SiteLogo from "../SiteLogo.svelte";
   import Watermark from "../Watermark.svelte";
   import XBody from "./XBody.svelte";
@@ -22,11 +24,24 @@
     post,
     replies,
     site = "x",
-  }: { id?: string; post: XPost; replies?: XPost[]; site?: "x" | "bsky" | "mastodon" } = $props();
+    pickTree = [],
+  }: {
+    id?: string;
+    post: XPost;
+    replies?: XPost[];
+    site?: "x" | "bsky" | "mastodon";
+    pickTree?: PickNode<XPost>[];
+  } = $props();
 
+  const picks = $derived(
+    editor.pickedIds && replies
+      ? pickEntries(pickTree, editor.pickedIds, editor.isChoosing)
+      : null
+  );
   const shownReplies = $derived(
     shownXReplies(replies, editor.xReplySort, editor.xReplyCount)
   );
+  const hasBelow = $derived((picks ?? shownReplies).length > 0);
 
   // Pictures would give people away, so they go with redacted names.
   const showAvatars = $derived(
@@ -122,17 +137,27 @@
         {/if}
         {formatCount(post.likes)}
       </span>
-      {#if !editor.hideWatermark && !shownReplies.length}
+      {#if !editor.hideWatermark && !hasBelow}
         <Watermark class="grow text-right" />
       {/if}
     </footer>
   </article>
 
-  {#each shownReplies as reply (reply.id)}
-    <XReply {reply} {site} postUtc={post.createdUtc} />
-  {/each}
+  {#if picks}
+    {#each picks as entry (entry.id)}
+      {#if entry.kind === "gap"}
+        <MoreMarker count={entry.count} layout="x" />
+      {:else}
+        <XReply reply={entry.item} {site} postUtc={post.createdUtc} isKept={entry.isKept} />
+      {/if}
+    {/each}
+  {:else}
+    {#each shownReplies as reply (reply.id)}
+      <XReply {reply} {site} postUtc={post.createdUtc} />
+    {/each}
+  {/if}
 
-  {#if !editor.hideWatermark && shownReplies.length}
+  {#if !editor.hideWatermark && hasBelow}
     <Watermark class="border-t border-ap-line px-4 py-3 text-right" />
   {/if}
 </div>

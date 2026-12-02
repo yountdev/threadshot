@@ -303,11 +303,20 @@
         ? "Cropped"
         : ""
   );
+  const pickedCount = $derived(editor.pickedIds?.size ?? 0);
   const replySummary = $derived(
-    editor.showXReplies ? `${editor.xReplyCount} shown` : "Off"
+    !editor.showXReplies
+      ? "Off"
+      : editor.pickedIds
+        ? `${pickedCount} picked`
+        : `${editor.xReplyCount} shown`
   );
   const commentSummary = $derived(
-    editor.showComments ? `${editor.topLevelComments} shown` : "Off"
+    !editor.showComments
+      ? "Off"
+      : editor.pickedIds
+        ? `${pickedCount} picked`
+        : `${editor.topLevelComments} shown`
   );
   const dateSummary = $derived(
     !editor.showDate
@@ -559,6 +568,38 @@
       </SettingsSection>
     {/if}
 
+    {#snippet chooser(noun: string)}
+      <div class="option-row">
+        <span class="text-sm text-ink-2" aria-live="polite">
+          {editor.isChoosing
+            ? `Tick the ${noun} to keep in the preview.`
+            : editor.pickedIds
+              ? `${pickedCount} picked by hand.`
+              : `Pick exactly which ${noun} to show.`}
+        </span>
+        <span class="flex shrink-0 items-center gap-3">
+          {#if editor.pickedIds}
+            <button class="link text-sm" onclick={editor.resetPicks} type="button">
+              Use counts
+            </button>
+          {/if}
+          {#if editor.isChoosing}
+            <button
+              class="btn btn-primary btn-sm"
+              onclick={() => (editor.isChoosing = false)}
+              type="button"
+            >
+              Done
+            </button>
+          {:else}
+            <button class="btn btn-secondary btn-sm" onclick={editor.startChoosing} type="button">
+              {editor.pickedIds ? "Edit" : "Choose"}
+            </button>
+          {/if}
+        </span>
+      </div>
+    {/snippet}
+
     {#if isX}
       <SettingsSection title="Replies" summary={replySummary}>
         <Switch label="Show replies" bind:checked={editor.showXReplies} />
@@ -569,13 +610,17 @@
             options={xReplySorts}
             bind:value={editor.xReplySort}
           />
-          <NumberField
-            label="Replies"
-            max={20}
-            min={1}
-            bind:value={editor.xReplyCount}
-          />
-          {#if replyStatus !== "ready"}
+          {#if !editor.pickedIds}
+            <NumberField
+              label="Replies"
+              max={20}
+              min={1}
+              bind:value={editor.xReplyCount}
+            />
+          {/if}
+          {#if replyStatus === "ready"}
+            {@render chooser("replies")}
+          {:else}
             <p class="text-sm text-ink-2" aria-live="polite">
               {replyStatus === "loading"
                 ? "Loading replies…"
@@ -610,24 +655,27 @@
               }
             />
           {/if}
-          <NumberField
-            label="Top-level comments"
-            max={50}
-            min={0}
-            bind:value={editor.topLevelComments}
-          />
-          <NumberField
-            label="Replies per comment"
-            max={50}
-            min={0}
-            bind:value={editor.commentReplies}
-          />
-          <NumberField
-            label="Reply depth"
-            max={50}
-            min={0}
-            bind:value={editor.replyDepth}
-          />
+          {#if !editor.pickedIds}
+            <NumberField
+              label="Top-level comments"
+              max={50}
+              min={0}
+              bind:value={editor.topLevelComments}
+            />
+            <NumberField
+              label="Replies per comment"
+              max={50}
+              min={0}
+              bind:value={editor.commentReplies}
+            />
+            <NumberField
+              label="Reply depth"
+              max={50}
+              min={0}
+              bind:value={editor.replyDepth}
+            />
+          {/if}
+          {@render chooser("comments")}
           {#if isReddit}
             <Switch
               label={botCount ? `Hide bot comments (${botCount} found)` : "Hide bot comments (none found)"}

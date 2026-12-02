@@ -1,7 +1,10 @@
 <script lang="ts">
   import { applyCensoring } from "../../../functions/util/censorText";
   import { editor } from "../../../lib/editor.svelte";
+  import type { PickEntry } from "../../../lib/pickComments";
   import type { HnComment } from "../../../types/hn";
+  import MoreMarker from "../pick/MoreMarker.svelte";
+  import PickToggle from "../pick/PickToggle.svelte";
   import Username from "../Username.svelte";
   import HnCommentView from "./HnComment.svelte";
 
@@ -11,11 +14,15 @@
     postUtc,
     op,
     level = 0,
+    picks,
+    isKept = true,
   }: {
     comment: HnComment;
     postUtc: number;
     op?: string;
     level?: number;
+    picks?: PickEntry<HnComment>[];
+    isKept?: boolean;
   } = $props();
 
   const timestamp = $derived(editor.commentTimestamp(comment.time, postUtc));
@@ -35,8 +42,15 @@
   class={level === 0 ? "border-b border-ap-line px-4 py-3" : "mt-3 border-l-[3px] pl-3"}
   style:border-left-color={level > 0 ? `var(--ap-t${((level - 1) % 6) + 1})` : undefined}
 >
-  <div class="flex items-center justify-between gap-3 text-[13px] leading-5">
+  <div class={["flex items-center justify-between gap-3 text-[13px] leading-5", !isKept && "opacity-40"]}>
     <span class="flex min-w-0 flex-wrap items-center gap-x-2 font-semibold text-ap-muted">
+      {#if editor.isChoosing}
+        <PickToggle
+          id={String(comment.id)}
+          {isKept}
+          label={comment.by ? `Keep the comment by ${comment.by}` : "Keep the deleted comment"}
+        />
+      {/if}
       {#if comment.by}
         <Username name={comment.by} prefix="" />
         {#if comment.by === op}
@@ -52,13 +66,30 @@
   </div>
 
   {#if body}
-    <div class="md mt-1 text-base leading-[22px]">
+    <div class={["md mt-1 text-base leading-[22px]", !isKept && "opacity-40"]}>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchHnThread -->
       {@html body}
     </div>
   {/if}
 
-  {#each replies as reply (reply.id)}
-    <HnCommentView comment={reply} {postUtc} {op} level={level + 1} />
-  {/each}
+  {#if picks}
+    {#each picks as entry (entry.id)}
+      {#if entry.kind === "gap"}
+        <MoreMarker count={entry.count} level={level + 1} />
+      {:else}
+        <HnCommentView
+          comment={entry.item}
+          {postUtc}
+          {op}
+          level={level + 1}
+          picks={entry.replies}
+          isKept={entry.isKept}
+        />
+      {/if}
+    {/each}
+  {:else}
+    {#each replies as reply (reply.id)}
+      <HnCommentView comment={reply} {postUtc} {op} level={level + 1} />
+    {/each}
+  {/if}
 </div>

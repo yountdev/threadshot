@@ -1,10 +1,12 @@
 import { domToBlob, domToCanvas } from "modern-screenshot";
+import { tick } from "svelte";
 
 import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
 import { videoDuration } from "./videoDuration";
 import { captureOptions } from "./capture";
+import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
 
 import type { RedactStyle } from "../functions/util/censorText";
@@ -144,6 +146,12 @@ class EditorState {
   commentReplies = $state<number>(initial("commentReplies"));
   replyDepth = $state<number>(initial("replyDepth"));
   commentSort = $state<CommentSort>(initial("commentSort"));
+  // Replies kept by hand, by id, for this post only. Null while the counts decide.
+  pickedIds = $state.raw<ReadonlySet<string> | null>(null);
+  isChoosing = $state(false);
+  // The post's replies as a tree, and what the counts show, set by the page.
+  pickTree = $state.raw<PickNode<unknown>[]>([]);
+  pickLimits = $state.raw<CountLimits>({ topLevel: 0, replies: 0, depth: 0 });
   showDate = $state<boolean>(initial("showDate"));
   dateFormat = $state<DateFormat>(initial("dateFormat"));
   timeDisplay = $state<TimeDisplay>(initial("timeDisplay"));
@@ -267,6 +275,31 @@ class EditorState {
   };
 
   timestamp = (createdUtc: number) => formatTimestamp(createdUtc, this);
+  // Choosing starts from what the counts show, so nothing jumps.
+  startChoosing = () => {
+    this.pickedIds ??= countShownIds(this.pickTree, this.pickLimits);
+    this.isChoosing = true;
+  };
+
+  togglePick = (id: string) => {
+    if (this.pickedIds) {
+      this.pickedIds = togglePick(this.pickTree, this.pickedIds, id);
+    }
+  };
+
+  resetPicks = () => {
+    this.pickedIds = null;
+    this.isChoosing = false;
+  };
+
+  // The checkboxes and dropped replies must never reach an export.
+  private finishChoosing = async () => {
+    if (this.isChoosing) {
+      this.isChoosing = false;
+      await tick();
+    }
+  };
+
   commentTimestamp = (createdUtc: number, postUtc: number) =>
     formatCommentTimestamp(createdUtc, postUtc, this);
 
@@ -412,6 +445,7 @@ class EditorState {
   };
 
   download = async () => {
+    await this.finishChoosing();
     this.isDownloading = true;
     const started = performance.now();
     try {
@@ -471,6 +505,7 @@ class EditorState {
   // The card with its GIFs and videos playing. The encoders are large, so
   // they load only when asked for.
   downloadAnimated = async (kind: AnimatedKind, fromVideo = false) => {
+    await this.finishChoosing();
     this.isDownloading = true;
     this.animatedProgress = 0;
     const started = performance.now();

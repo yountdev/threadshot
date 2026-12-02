@@ -1,5 +1,6 @@
 <script lang="ts">
   import { editor } from "../../lib/editor.svelte";
+  import { pickEntries, type PickNode } from "../../lib/pickComments";
   import { shownComments as pickComments } from "../../lib/shownThread";
   import type {
     MoreChildren,
@@ -7,6 +8,7 @@
     RedditSubmission,
   } from "../../types/reddit";
   import Comment from "./Comment.svelte";
+  import MoreMarker from "./pick/MoreMarker.svelte";
   import Post from "./Post.svelte";
   import SiteLogo from "./SiteLogo.svelte";
   import Watermark from "./Watermark.svelte";
@@ -15,14 +17,20 @@
     id?: string;
     submission: RedditSubmission;
     comments: (RedditComment | MoreChildren)[];
+    pickTree?: PickNode<RedditComment>[];
   }
 
-  let { id, submission, comments }: Props = $props();
+  let { id, submission, comments, pickTree = [] }: Props = $props();
 
   const shownComments = $derived(pickComments(comments, editor));
+  const picks = $derived(
+    editor.pickedIds && editor.showComments
+      ? pickEntries(pickTree, editor.pickedIds, editor.isChoosing)
+      : null
+  );
   // With no comments the post's stats are the last line, so the watermark sits
   // beside them and wraps below if they leave no room. Otherwise it gets a row.
-  const isPostLast = $derived(shownComments.length === 0);
+  const isPostLast = $derived((picks ?? shownComments).length === 0);
 </script>
 
 <!-- A 390px share card: phone width, exported at 3x for large, crisp type. -->
@@ -36,9 +44,24 @@
   {/if}
   <Post {submission} {isPostLast} />
 
-  {#each shownComments as comment (comment.id)}
-    <Comment data={comment} postUtc={submission.created_utc} />
-  {/each}
+  {#if picks}
+    {#each picks as entry (entry.id)}
+      {#if entry.kind === "gap"}
+        <MoreMarker count={entry.count} />
+      {:else}
+        <Comment
+          data={entry.item}
+          postUtc={submission.created_utc}
+          picks={entry.replies}
+          isKept={entry.isKept}
+        />
+      {/if}
+    {/each}
+  {:else}
+    {#each shownComments as comment (comment.id)}
+      <Comment data={comment} postUtc={submission.created_utc} />
+    {/each}
+  {/if}
 
   {#if !editor.hideWatermark && !isPostLast}
     <Watermark class="px-4 py-3 text-right" />

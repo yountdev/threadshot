@@ -7,6 +7,7 @@
   import { editor } from "../../../lib/editor.svelte";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
+  import PickToggle from "../pick/PickToggle.svelte";
   import XBody from "./XBody.svelte";
   import XName from "./XName.svelte";
 
@@ -15,7 +16,13 @@
     reply,
     site = "x",
     postUtc,
-  }: { reply: XPost; site?: "x" | "bsky" | "mastodon"; postUtc: number } = $props();
+    isKept = true,
+  }: {
+    reply: XPost;
+    site?: "x" | "bsky" | "mastodon";
+    postUtc: number;
+    isKept?: boolean;
+  } = $props();
 
   const showAvatar = $derived(
     editor.showXProfileIcons && !editor.isCensorUsernames
@@ -24,8 +31,13 @@
 </script>
 
 <div class="flex gap-3 border-t border-ap-line px-4 py-3">
+  {#if editor.isChoosing}
+    <div class="shrink-0 pt-2.5">
+      <PickToggle id={reply.id} {isKept} label={`Keep the reply by @${reply.author.handle}`} />
+    </div>
+  {/if}
   {#if showAvatar}
-    <div class="shrink-0">
+    <div class={["shrink-0", !isKept && "opacity-40"]}>
       <Avatar
         name={reply.author.handle}
         size={40}
@@ -34,7 +46,7 @@
       />
     </div>
   {/if}
-  <div class="min-w-0 flex-1">
+  <div class={["min-w-0 flex-1", !isKept && "opacity-40"]}>
     <div class="flex items-center gap-1">
       <XName author={reply.author} inline />
       {#if timestamp}

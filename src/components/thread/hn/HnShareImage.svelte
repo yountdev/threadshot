@@ -7,19 +7,30 @@
   import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
   import { hnSite, shownHnComments } from "../../../lib/hnData";
-  import type { HnThread } from "../../../types/hn";
+  import { pickEntries, type PickNode } from "../../../lib/pickComments";
+  import type { HnComment as HnCommentData, HnThread } from "../../../types/hn";
+  import MoreMarker from "../pick/MoreMarker.svelte";
   import SiteLogo from "../SiteLogo.svelte";
   import Username from "../Username.svelte";
   import Watermark from "../Watermark.svelte";
   import HnComment from "./HnComment.svelte";
 
-  let { id, thread }: { id?: string; thread: HnThread } = $props();
+  let {
+    id,
+    thread,
+    pickTree = [],
+  }: { id?: string; thread: HnThread; pickTree?: PickNode<HnCommentData>[] } = $props();
 
   const story = $derived(thread.story);
   const site = $derived(hnSite(story.url));
   const timestamp = $derived(editor.timestamp(story.time));
   const shownComments = $derived(shownHnComments(thread, editor));
-  const isPostLast = $derived(shownComments.length === 0);
+  const picks = $derived(
+    editor.pickedIds && editor.showComments
+      ? pickEntries(pickTree, editor.pickedIds, editor.isChoosing)
+      : null
+  );
+  const isPostLast = $derived((picks ?? shownComments).length === 0);
 
   // Anything but "full" leaves the whole body showing until a snippet is chosen.
   const bodyHtml = $derived.by(() => {
@@ -93,9 +104,25 @@
     </footer>
   </article>
 
-  {#each shownComments as comment (comment.id)}
-    <HnComment {comment} postUtc={story.time} op={story.by} />
-  {/each}
+  {#if picks}
+    {#each picks as entry (entry.id)}
+      {#if entry.kind === "gap"}
+        <MoreMarker count={entry.count} />
+      {:else}
+        <HnComment
+          comment={entry.item}
+          postUtc={story.time}
+          op={story.by}
+          picks={entry.replies}
+          isKept={entry.isKept}
+        />
+      {/if}
+    {/each}
+  {:else}
+    {#each shownComments as comment (comment.id)}
+      <HnComment {comment} postUtc={story.time} op={story.by} />
+    {/each}
+  {/if}
 
   {#if !editor.hideWatermark && !isPostLast}
     <Watermark class="px-4 py-3 text-right" />
