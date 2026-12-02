@@ -115,7 +115,9 @@
       "ANALYTICS": "on",
       "STATS_SAMPLE": "1",
       "STATS_DATASET": "threadshot_events_preview",
-      "CF_ACCOUNT_ID": "9b6bbef38c855e664e4db4a0a46039d6"
+      "CF_ACCOUNT_ID": "9b6bbef38c855e664e4db4a0a46039d6",
+      // Preview accounts live in their own D1; production's is a secret.
+      "ADMIN_USER_IDS": "KKB-DXa7leN4G3GZr1BATA,-gTN-i6Z5CG8d2SpeZm9Zw"
     },
     "ratelimits": [
       { "name": "X_POST_LIMIT", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } },
