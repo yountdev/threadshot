@@ -2,6 +2,7 @@ import type { APIContext, APIRoute } from "astro";
 
 import { isKnownMastodonHost, parseMastodonParam, type MastodonRef } from "../../lib/mastodon";
 import { edgeCached } from "../../server/edge";
+import { countLoad } from "../../server/stats";
 import {
   fetchMastodonThread,
   MastodonApiError,
@@ -26,7 +27,7 @@ export const GET: APIRoute = async (context) => {
     return json({ error: "That isn't a link to a post." }, 400, NOT_CACHED);
   }
 
-  return edgeCached(context, () => load(ref, context));
+  return countLoad("mastodon", await edgeCached(context, () => load(ref, context)));
 };
 
 const verdictsFor = (context: APIContext): Verdicts => ({

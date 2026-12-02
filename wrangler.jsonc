@@ -10,7 +10,16 @@
   "triggers": { "crons": ["17 4 * * *"] },
   // Turnstile on passkey signup. TURNSTILE_SECRET_KEY is a Worker secret
   // (production and Previews base config).
-  "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30" },
+  // ANALYTICS "off" stops the anonymous usage counts; STATS_SAMPLE sends 1 in
+  // N of them. ADMIN_USER_IDS and ANALYTICS_READ_TOKEN (Account Analytics
+  // Read) are Worker secrets that open /admin/stats.
+  "vars": {
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30",
+    "ANALYTICS": "on",
+    "STATS_SAMPLE": "1",
+    "STATS_DATASET": "threadshot_events",
+    "CF_ACCOUNT_ID": "9b6bbef38c855e664e4db4a0a46039d6"
+  },
   // Per visitor. Cloudflare only allows a 10 or 60 second period.
   // X routes each have a binding. REDDIT_API_LIMIT is shared by /api/reddit,
   // /api/users and /api/resolve. HN_API_LIMIT is /api/hn, BSKY_API_LIMIT
@@ -67,7 +76,18 @@
       "name": "MASTODON_LOOKUP_LIMIT",
       "namespace_id": "1010",
       "simple": { "limit": 10, "period": 60 }
+    },
+    // Anonymous export counts sent by the page (/api/stats).
+    {
+      "name": "STATS_LIMIT",
+      "namespace_id": "1011",
+      "simple": { "limit": 60, "period": 60 }
     }
+  ],
+  // Anonymous usage counts (src/lib/statsEvent.ts), kept by Cloudflare for
+  // three months.
+  "analytics_engine_datasets": [
+    { "binding": "EVENTS", "dataset": "threadshot_events" }
   ],
   // Daily GIF/MP4 export counts (src/server/exportQuota.ts).
   "kv_namespaces": [
@@ -90,7 +110,13 @@
   // Previews (dev.threadshot.app) get none of the above unless listed here.
   // Their own namespaces keep preview traffic off production's counts.
   "previews": {
-    "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30" },
+    "vars": {
+      "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30",
+      "ANALYTICS": "on",
+      "STATS_SAMPLE": "1",
+      "STATS_DATASET": "threadshot_events_preview",
+      "CF_ACCOUNT_ID": "9b6bbef38c855e664e4db4a0a46039d6"
+    },
     "ratelimits": [
       { "name": "X_POST_LIMIT", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } },
       { "name": "X_REPLIES_LIMIT", "namespace_id": "2002", "simple": { "limit": 30, "period": 60 } },
@@ -101,7 +127,11 @@
       { "name": "HN_API_LIMIT", "namespace_id": "2007", "simple": { "limit": 30, "period": 60 } },
       { "name": "BSKY_API_LIMIT", "namespace_id": "2008", "simple": { "limit": 30, "period": 60 } },
       { "name": "MASTODON_API_LIMIT", "namespace_id": "2009", "simple": { "limit": 30, "period": 60 } },
-      { "name": "MASTODON_LOOKUP_LIMIT", "namespace_id": "2010", "simple": { "limit": 10, "period": 60 } }
+      { "name": "MASTODON_LOOKUP_LIMIT", "namespace_id": "2010", "simple": { "limit": 10, "period": 60 } },
+      { "name": "STATS_LIMIT", "namespace_id": "2011", "simple": { "limit": 60, "period": 60 } }
+    ],
+    "analytics_engine_datasets": [
+      { "binding": "EVENTS", "dataset": "threadshot_events_preview" }
     ],
     "kv_namespaces": [
       { "binding": "LIMITS", "id": "bbb15ec1a47f4025b3f6ea603ac73b96" }

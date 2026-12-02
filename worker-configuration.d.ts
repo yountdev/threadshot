@@ -14,8 +14,16 @@ interface __BaseEnv_Env {
 	BSKY_API_LIMIT: RateLimit;
 	MASTODON_API_LIMIT: RateLimit;
 	MASTODON_LOOKUP_LIMIT: RateLimit;
+	STATS_LIMIT: RateLimit;
+	EVENTS: AnalyticsEngineDataset;
 	ASSETS: Fetcher;
 	TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30";
+	ANALYTICS: "on";
+	STATS_SAMPLE: "1";
+	STATS_DATASET: "threadshot_events" | "threadshot_events_preview";
+	CF_ACCOUNT_ID: "9b6bbef38c855e664e4db4a0a46039d6";
+	ADMIN_USER_IDS?: string;
+	ANALYTICS_READ_TOKEN?: string;
 }
 declare namespace Cloudflare {
 	interface Env extends __BaseEnv_Env {}
@@ -25,7 +33,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TURNSTILE_SITE_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TURNSTILE_SITE_KEY" | "ANALYTICS" | "STATS_SAMPLE" | "STATS_DATASET" | "CF_ACCOUNT_ID">> {}
 }
 declare module "*.txt" {
 	const value: string;

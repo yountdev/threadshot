@@ -5,6 +5,7 @@ import { requireUser } from "../../server/accounts";
 import { limitVisitor, visitorOf } from "../../server/edge";
 import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota";
 import { createRateLimit } from "../../server/rateLimit";
+import { countAnimated } from "../../server/stats";
 
 // Animated exports are rendered in the browser and only for signed-in
 // accounts; this hands out permission for one. This isolate-local limit backs
@@ -58,8 +59,7 @@ export const GET: APIRoute = async (context) => {
   return json(result, result.available ? 200 : 429);
 };
 
-// Spends one of today's animated exports.
-export const POST: APIRoute = async (context) => {
+const spend = async (context: APIContext): Promise<QuotaResult | Response> => {
   const userId = await userOf(context);
   if (userId instanceof Response) {
     return userId;
@@ -69,8 +69,20 @@ export const POST: APIRoute = async (context) => {
     (await limitVisitor("ANIMATED_EXPORT_LIMIT", context, userId)) ||
     (await limitVisitor("ANIMATED_EXPORT_LIMIT", context));
   if (retryAfter) {
-    return json({ available: false, reason: "account", retryAfter }, 429);
+    return { available: false, reason: "account", retryAfter };
   }
-  const result = await quota(context, userId, true);
+  return quota(context, userId, true);
+};
+
+// Spends one of today's animated exports.
+export const POST: APIRoute = async (context) => {
+  const result = await spend(context);
+  if (result instanceof Response) {
+    if (result.status === 401) {
+      countAnimated("signin");
+    }
+    return result;
+  }
+  countAnimated(result.available ? "granted" : result.reason);
   return json(result, result.available ? 200 : 429);
 };

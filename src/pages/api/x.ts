@@ -1,6 +1,7 @@
 import type { APIContext, APIRoute } from "astro";
 
 import { edgeCached } from "../../server/edge";
+import { countLoad } from "../../server/stats";
 import {
   CACHED,
   json,
@@ -26,7 +27,7 @@ export const GET: APIRoute = async (context) => {
     return json({ error: "Invalid post id" }, 400, NOT_CACHED);
   }
 
-  return edgeCached(context, () => load(id, context));
+  return countLoad("x", await edgeCached(context, () => load(id, context)));
 };
 
 // Only requests the cache can't answer count towards the visitor's limit.

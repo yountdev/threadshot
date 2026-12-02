@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 
 import { limitVisitor } from "../../server/edge";
+import { countLoad } from "../../server/stats";
 import {
   CredentialsError,
   explainStatus,
@@ -60,9 +61,12 @@ export const POST: APIRoute = async (context) => {
     if (!upstream.ok) {
       return json({ error: explainStatus(upstream.status) }, upstream.status === 404 ? 404 : 502);
     }
-    return new Response(await upstream.text(), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return countLoad(
+      "reddit",
+      new Response(await upstream.text(), {
+        headers: { "Content-Type": "application/json" },
+      })
+    );
   } catch (error) {
     if (error instanceof CredentialsError) {
       return json({ error: error.message, code: "credentials" }, 401);

@@ -18,7 +18,22 @@ import {
 import type { CommentSort } from "../types/reddit";
 import { exportScale, type FrameBackground } from "./frame";
 import { STYLE_DEFAULTS } from "./styleCode";
-import { pickStyleSettings, styleChanges, type StylePreset } from "./stylePresets";
+import {
+  BUILT_IN_STYLES,
+  findStyle,
+  pickStyleSettings,
+  savedStylePreset,
+  styleChanges,
+  type StylePreset,
+} from "./stylePresets";
+import { trackExport } from "./stats";
+import type {
+  ExportDelivery,
+  ExportFormat,
+  ExportOutcome,
+  ExportReason,
+  LoadSource,
+} from "./statsEvent";
 import {
   DEFAULTS_KEY,
   readStoredDefaults,
@@ -72,6 +87,18 @@ export const canShareFile = (file: File) =>
 
 const isCancelled = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
+
+// An error the export knows the reason for, for the usage counts.
+class ExportError extends Error {
+  constructor(
+    message: string,
+    readonly reason: ExportReason
+  ) {
+    super(message);
+  }
+}
+
+type Delivery = Exclude<ExportDelivery, "none">;
 
 // Start values come from the style defaults, which style links and the
 // built-in styles also use.
@@ -140,6 +167,8 @@ class EditorState {
   // The finished image, shown in full when the share sheet could not open.
   exported = $state<{ file: File; url: string } | null>(null);
   post = $state<OpenPost | null>(null);
+  // Which site the card is drawn for; samples count as "sample".
+  platform = $state<LoadSource>("x");
   // Alt text for the card on screen, and the start of the export's file name.
   alt = $state<AltResult | null>(null);
 
@@ -243,20 +272,20 @@ class EditorState {
 
   // iOS often refuses to share once rendering has used up the tap, so if this
   // fails the image is shown with its own Share button, which is a new tap.
-  // False when the person closed the share sheet without sharing.
-  private sendToTouchDevice = async (file: File) => {
+  // Null when the person closed the share sheet without sharing.
+  private sendToTouchDevice = async (file: File): Promise<Delivery | null> => {
     if (canShareFile(file)) {
       try {
         await navigator.share({ files: [file] });
-        return true;
+        return "share";
       } catch (error) {
         if (isCancelled(error)) {
-          return false;
+          return null;
         }
       }
     }
     this.exported = { file, url: URL.createObjectURL(file) };
-    return true;
+    return "share-fallback";
   };
 
   shareExported = async () => {
@@ -288,12 +317,15 @@ class EditorState {
     return node;
   };
 
-  private deliver = async (blob: Blob, extension: "png" | AnimatedKind) => {
+  private deliver = async (
+    blob: Blob,
+    extension: "png" | AnimatedKind
+  ): Promise<Delivery | null> => {
     const name = exportFileName(this.alt?.slug ?? "", extension);
-    const isDelivered = isTouchDevice()
+    const delivery = isTouchDevice()
       ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
       : this.saveFile(blob, name);
-    if (isDelivered && this.post) {
+    if (delivery && this.post) {
       // A still of the card is taken now, before the preview can change while
       // the export is being recorded.
       const user = account.user;
@@ -305,7 +337,56 @@ class EditorState {
         thumbnail ? () => thumbnail : undefined
       );
     }
+    return delivery;
   };
+
+  // Only fixed words leave the page: never the post, its link or the account.
+  private track = (
+    format: ExportFormat,
+    started: number,
+    outcome: ExportOutcome,
+    reason: ExportReason,
+    delivery: ExportDelivery
+  ) => {
+    try {
+      this.sendTrack(format, started, outcome, reason, delivery);
+    } catch {
+      // Counting never gets in the way of an export.
+    }
+  };
+
+  private sendTrack = (
+    format: ExportFormat,
+    started: number,
+    outcome: ExportOutcome,
+    reason: ExportReason,
+    delivery: ExportDelivery
+  ) => {
+    const current = this.styleSettings;
+    const saved = (account.styles ?? []).map((style) =>
+      savedStylePreset(style.id, style.name, style.settings)
+    );
+    const style =
+      findStyle(current, BUILT_IN_STYLES)?.id ?? (findStyle(current, saved) ? "saved" : "custom");
+    trackExport({
+      format,
+      source: this.post ? this.platform : "sample",
+      outcome,
+      reason,
+      delivery,
+      style,
+      frame: this.frameEnabled ? this.framePreset : "off",
+      signedIn: account.isSignedIn,
+      device: isTouchDevice() ? "touch" : "desktop",
+      seconds: (performance.now() - started) / 1000,
+    });
+  };
+
+  private trackResult = (format: ExportFormat, started: number, delivery: Delivery | null) =>
+    this.track(format, started, delivery ? "ok" : "cancelled", "none", delivery ?? "none");
+
+  private trackError = (format: ExportFormat, started: number, error: unknown) =>
+    this.track(format, started, "error", error instanceof ExportError ? error.reason : "render", "none");
 
   // A PNG shrinks itself; GIFs and videos use a small still of the card.
   private makeThumbnail = async (
@@ -327,11 +408,12 @@ class EditorState {
     link.click();
     // Revoking at once cancels the download in some WebKit versions.
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    return true;
+    return "download" as const;
   };
 
   download = async () => {
     this.isDownloading = true;
+    const started = performance.now();
     try {
       const node = this.findPreview();
       // A frame asks for its network's width in pixels.
@@ -342,8 +424,9 @@ class EditorState {
           exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined)
         )
       );
-      await this.deliver(blob, "png");
+      this.trackResult("png", started, await this.deliver(blob, "png"));
     } catch (error) {
+      this.trackError("png", started, error);
       alert(error instanceof Error ? error.message : "Something went wrong");
     } finally {
       this.isDownloading = false;
@@ -375,12 +458,13 @@ class EditorState {
     const url = this.findPreview().querySelector<HTMLElement>("[data-video]")?.dataset.video;
     const seconds = url ? await videoDuration(url) : null;
     if (seconds === null) {
-      throw new Error(
-        "Couldn't read this video's length, so it can't be saved as a GIF. Try MP4 instead."
+      throw new ExportError(
+        "Couldn't read this video's length, so it can't be saved as a GIF. Try MP4 instead.",
+        "video-length"
       );
     }
     if (isTooLong("gif", seconds, true)) {
-      throw new Error(`Only videos up to ${VIDEO_GIF_MAX_SECONDS} seconds can be saved as a GIF.`);
+      throw new ExportError(`Only videos up to ${VIDEO_GIF_MAX_SECONDS} seconds can be saved as a GIF.`, "video-length");
     }
   };
 
@@ -389,12 +473,15 @@ class EditorState {
   downloadAnimated = async (kind: AnimatedKind, fromVideo = false) => {
     this.isDownloading = true;
     this.animatedProgress = 0;
+    const started = performance.now();
+    const format: ExportFormat = kind === "gif" && fromVideo ? "gif-video" : kind;
     try {
       if (fromVideo) {
         await this.checkVideoGifLength();
       }
       const status = await this.askAnimated("POST");
       if (status !== "available") {
+        this.track(format, started, "error", status === "signin" ? "signin" : "limit", "none");
         this.animatedStatus = status;
         if (status === "signin") {
           account.openSheet("GIF and MP4 exports need an account. It's free.");
@@ -416,8 +503,9 @@ class EditorState {
         },
         fromVideo
       );
-      await this.deliver(blob, kind);
+      this.trackResult(format, started, await this.deliver(blob, kind));
     } catch (error) {
+      this.trackError(format, started, error);
       alert(error instanceof Error ? error.message : "Something went wrong");
     } finally {
       this.isDownloading = false;

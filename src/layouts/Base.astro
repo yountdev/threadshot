@@ -1,8 +1,11 @@
 ---
+import { env } from "cloudflare:workers";
 
 import LogoMark from "../components/LogoMark.svelte";
 import PasteAnywhere from "../components/PasteAnywhere.svelte";
 import SiteNav from "../components/SiteNav.svelte";
+
+import { isStatsOn, parseSample } from "../lib/statsEvent";
 
 import "../styles/global.css";
 
@@ -20,6 +23,9 @@ interface Props {
 }
 
 const SITE_NAME = "threadshot.app";
+
+// Read by src/lib/stats.ts: "off", or send 1 in this many export counts.
+const stats = isStatsOn(env.ANALYTICS) ? String(parseSample(env.STATS_SAMPLE)) : "off";
 
 const {
   title = "threadshot.app",
@@ -48,7 +54,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-stats={stats}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

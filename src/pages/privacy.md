@@ -11,6 +11,20 @@ is stored on the server. "Save as default" keeps your settings in your browser's
 local storage, and threads sent with the Shortcut, the bookmark or the Safari
 extension never reach the server.
 
+## Usage counts
+
+When you save or share an image, your browser tells the server a few facts
+about the export so we can see which features get used: PNG, GIF or MP4; which
+site the post came from; which built-in style and frame size you used; whether
+it worked; whether you were signed in; and whether you're on a phone or a
+computer. It never includes the post's link, title or text, your account, your
+network address or a cookie, so a count can't be tied back to you or to a post.
+Counts are kept by Cloudflare for three months, then deleted. If your browser
+sends Global Privacy Control, nothing is sent.
+
+The server also counts, without anything about you, how many posts are opened
+from each site and how many GIF and MP4 exports are allowed or refused.
+
 ## Accounts
 
 Accounts are optional and use passkeys only. There is no email address, name or
@@ -62,7 +76,7 @@ manager afterwards too.
 
 ## Who else sees it
 
-threadshot.app runs on Cloudflare, which stores the account database and
-thumbnails. Nobody
+threadshot.app runs on Cloudflare, which stores the account database, the
+thumbnails and the usage counts. Nobody
 else is involved in signing in: passkeys sync through your own iCloud Keychain,
 Google Password Manager or password app.

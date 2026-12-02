@@ -332,6 +332,8 @@
   const textOf = (html: string) =>
     new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
+  editor.platform = platform;
+
   $effect(() => {
     if (xPost && !isXSample && !isBskySample && !isMastodonSample) {
       const text = textOf(xPost.html).trim();

@@ -6,6 +6,10 @@ interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
+interface AnalyticsEngineDataset {
+  writeDataPoint(point?: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void;
+}
+
 interface Fetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }

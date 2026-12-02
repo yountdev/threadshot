@@ -2,6 +2,7 @@ import type { APIContext, APIRoute } from "astro";
 
 import { BSKY_ACTOR, BSKY_RKEY, BskyApiError, fetchBskyThread } from "../../server/bsky";
 import { edgeCached } from "../../server/edge";
+import { countLoad } from "../../server/stats";
 import {
   json,
   NOT_CACHED,
@@ -25,7 +26,7 @@ export const GET: APIRoute = async (context) => {
   if (!BSKY_ACTOR.test(actor) || !BSKY_RKEY.test(rkey)) {
     return json({ error: "Invalid post link" }, 400, NOT_CACHED);
   }
-  return edgeCached(context, () => load(actor, rkey, context));
+  return countLoad("bsky", await edgeCached(context, () => load(actor, rkey, context)));
 };
 
 // Only requests the cache can't answer count towards the visitor's limit.
