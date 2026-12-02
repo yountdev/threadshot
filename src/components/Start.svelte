@@ -12,11 +12,11 @@
   import { credentials } from "../lib/credentials.svelte";
   import { detectDevice, methodsFor, type SendMethod } from "../lib/device";
   import { editorTargetInText, mastodonTargetInText, type Platform } from "../lib/links";
+  import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
   import Connect from "./Connect.svelte";
   import PasteHint from "./PasteHint.svelte";
   import TryMastodon from "./TryMastodon.svelte";
   import Segmented from "./ui/Segmented.svelte";
-
 
   const INSTALL_COMMANDS = {
     curl: "curl -fsSL https://threadshot.app/extension.sh | sh",
@@ -46,13 +46,6 @@
   let isUsingKey = $state(credentials.value !== null);
 
   // Which site the visitor is sending from. The home page preview follows it.
-  const PLATFORMS: Array<{ value: Platform; name: string; detail: string }> = [
-    { value: "x", name: "X", detail: "Posts and the replies they answer" },
-    { value: "reddit", name: "Reddit", detail: "Posts and comment threads" },
-    { value: "hn", name: "Hacker News", detail: "Stories and comment threads" },
-    { value: "bsky", name: "Bluesky", detail: "Posts and their replies" },
-    { value: "mastodon", name: "Mastodon", detail: "Posts and replies, any server" },
-  ];
   const SITE_NAMES: Record<Platform, string> = {
     x: "X",
     reddit: "Reddit",
@@ -60,18 +53,25 @@
     bsky: "Bluesky",
     mastodon: "Mastodon",
   };
+  const PLATFORMS = Object.keys(SITE_NAMES) as Platform[];
   // X comes first, unless a saved Reddit key says this visitor uses Reddit.
   let platform = $state<Platform>(credentials.value ? "reddit" : "x");
   const site = $derived(SITE_NAMES[platform]);
+  const platformIndex = $derived(PLATFORMS.indexOf(platform));
   // The key form closes the methods on the Reddit side only.
-  const showMethods = $derived(platform === "x" || !isUsingKey);
+  const showMethods = $derived(platform !== "reddit" || !isUsingKey);
+  // Only the bookmark runs on Hacker News and bsky.app.
+  const available = $derived(platform === "hn" || platform === "bsky" ? ["bookmark" as const] : methods);
+  const shownMethod = $derived(available.includes(method) ? method : available[0]);
 
   $effect(() => {
     document.body.dataset.platform = platform;
   });
 
-  // Panels are stacked, so the block takes its height from the open one.
-  let heights = $state<Partial<Record<SendMethod, number>>>({});
+  // On the guest home the one-tap setup folds away under the link box, except
+  // for Reddit, where it is the way in without a key.
+  let isOneTapOpen = $state(false);
+  let methodHeading = $state<HTMLElement>();
 
   const readHash = () => {
     const hash = window.location.hash.slice(1);
@@ -86,6 +86,7 @@
       platform = "reddit";
       method = hash === "no-key" ? methods[0] : (hash as SendMethod);
       isUsingKey = false;
+      isOneTapOpen = true;
     }
   };
   readHash();
@@ -102,6 +103,8 @@
     method = next;
     isUsingKey = false;
     clearHash();
+    // The chosen link leaves the list, so focus moves to the new heading.
+    requestAnimationFrame(() => methodHeading?.focus());
   };
 
   const toggleKey = () => {
@@ -435,24 +438,39 @@
   {/if}
 {/snippet}
 
-{#snippet methodPanel(id: SendMethod, index: number)}
-  <div class="flex flex-col gap-4 p-4 sm:p-5">
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <h2 class="heading text-2xl">{METHODS[id].title}</h2>
-      {#if index === 0}
-        <span
-          class="rounded-ui border border-ink px-2 py-0.5 text-sm font-semibold"
-        >
-          Best for this device
-        </span>
+{#snippet methodsSection()}
+  {@const others = available.filter((id) => id !== shownMethod)}
+  <div
+    class={[
+      "flex flex-col gap-4",
+      isSetupOnly && "mt-2",
+      !isSetupOnly && platform === "reddit" && "panel p-4 sm:p-5",
+    ]}
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h2 bind:this={methodHeading} class="heading text-xl outline-none" tabindex="-1">
+        {METHODS[shownMethod].title}
+      </h2>
+      {#if shownMethod === methods[0] && others.length > 0}
+        <span class="text-sm text-ink-2">Best for this device</span>
       {/if}
     </div>
-    {#if id === "shortcut"}
+    {#if shownMethod === "shortcut"}
       {@render shortcutSteps()}
-    {:else if id === "extension"}
+    {:else if shownMethod === "extension"}
       {@render extensionSteps()}
     {:else}
       {@render bookmarkSteps()}
+    {/if}
+    {#if others.length > 0}
+      <p class="flex flex-wrap items-center gap-x-4 border-t border-line pt-1 text-sm text-ink-2">
+        Other ways:
+        {#each others as id (id)}
+          <button class="btn-text" onclick={() => chooseMethod(id)} type="button">
+            {METHODS[id].tab}
+          </button>
+        {/each}
+      </p>
     {/if}
   </div>
 {/snippet}
@@ -513,109 +531,34 @@
   </section>
 {/snippet}
 
-{#snippet methodsSection()}
-  <section class="panel">
+<div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
+  <div class="flex flex-wrap items-center gap-2">
+    <span id="platform-label" class="mr-1 text-sm font-semibold">Send from</span>
     <div
-      class={[
-        "grid grid-cols-3 divide-x-2 divide-ink",
-        showMethods && "border-b-2 border-ink",
-      ]}
+      class="flex flex-wrap gap-2"
+      aria-labelledby="platform-label"
+      {@attach radioGroupKeys}
+      role="radiogroup"
     >
-      {#each methods as id (id)}
+      {#each PLATFORMS as value, index (value)}
         <button
-          class="block-control h-12"
-          aria-controls="{id}-panel"
-          aria-expanded={showMethods && method === id}
-          onclick={() => chooseMethod(id)}
+          class="platform-chip"
+          aria-checked={platform === value}
+          onclick={() => choosePlatform(value)}
+          role="radio"
+          tabindex={radioTabIndex(index, platformIndex)}
           type="button"
         >
-          {METHODS[id].tab}
+          {SITE_NAMES[value]}
         </button>
       {/each}
     </div>
-    <div
-      class="tab-stack"
-      style:height={showMethods ? heights[method] && `${heights[method]}px` : "0px"}
-    >
-      {#each methods as id, index (id)}
-        {@const isOpen = showMethods && method === id}
-        <div
-          id="{id}-panel"
-          class="tab-panel"
-          bind:offsetHeight={heights[id]}
-          data-open={isOpen || undefined}
-          inert={!isOpen}
-        >
-          {@render methodPanel(id, index)}
-        </div>
-      {/each}
-    </div>
-  </section>
-{/snippet}
-
-<div class={["flex flex-col gap-3", isSetupOnly ? "mt-4" : "mt-8"]}>
-  <div
-    class="grid grid-cols-2 gap-3 lg:grid-cols-6"
-    aria-label="Send from"
-    role="group"
-  >
-    {#each PLATFORMS as option, i (option.value)}
-      <!-- A subgrid keeps the details level when "Hacker News" wraps. -->
-      <button
-        class={[
-          "platform-option sm:row-span-2 sm:grid sm:grid-rows-subgrid",
-          // Three across, then two wider ones; in two columns the odd one
-          // out takes a whole row.
-          i < 3 ? "lg:col-span-2" : "lg:col-span-3",
-          i === PLATFORMS.length - 1 && "max-lg:col-span-2",
-        ]}
-        aria-pressed={platform === option.value}
-        onclick={() => choosePlatform(option.value)}
-        type="button"
-      >
-        <span class="heading text-2xl leading-none">{option.name}</span>
-        <span class="text-sm max-sm:hidden">{option.detail}</span>
-      </button>
-    {/each}
   </div>
 
-  {#if platform === "bsky"}
-    {#if !isSetupOnly}
-      {@render xLinkSection()}
-      <p class="mt-2 font-semibold">Or send posts from Bluesky in one tap</p>
+  {#if platform === "reddit"}
+    {#if showMethods}
+      {@render methodsSection()}
     {/if}
-    <!-- Only the bookmark runs on bsky.app; the extension and Shortcut don't. -->
-    <section class="panel flex flex-col gap-4 p-4 sm:p-5">
-      <h2 class="heading text-2xl">{METHODS.bookmark.title}</h2>
-      {@render bookmarkSteps()}
-    </section>
-  {:else if platform === "hn"}
-    {#if !isSetupOnly}
-      {@render xLinkSection()}
-      <p class="mt-2 font-semibold">Or send stories from Hacker News in one tap</p>
-    {/if}
-    <!-- Only the bookmark runs on Hacker News; the extension and Shortcut don't. -->
-    <section class="panel flex flex-col gap-4 p-4 sm:p-5">
-      <h2 class="heading text-2xl">{METHODS.bookmark.title}</h2>
-      {@render bookmarkSteps()}
-    </section>
-  {:else if platform === "mastodon"}
-    <!-- Nothing runs on Mastodon to send a post in one tap; links work. -->
-    {#if isSetupOnly}
-      <p class="text-sm text-ink-2">
-        Paste a link to a Mastodon post in the box above. Any server works.
-      </p>
-    {:else}
-      {@render xLinkSection()}
-    {/if}
-  {:else if platform === "x"}
-    {#if !isSetupOnly}
-      {@render xLinkSection()}
-      <p class="mt-2 font-semibold">Or send posts from X in one tap</p>
-    {/if}
-    {@render methodsSection()}
-  {:else}
-    {@render methodsSection()}
 
     <section class="box">
       <button
@@ -645,5 +588,38 @@
       </p>
     {/snippet}
     {@render panel("faster", !isUsingKey, fasterLine)}
+  {:else if isSetupOnly}
+    {#if platform === "mastodon"}
+      <!-- Nothing runs on Mastodon to send a post in one tap; links work. -->
+      <p class="text-sm text-ink-2">
+        Paste a link to a Mastodon post in the box above. Any server works.
+      </p>
+    {:else}
+      {@render methodsSection()}
+    {/if}
+  {:else}
+    {@render xLinkSection()}
+    {#if platform !== "mastodon"}
+      <section class="box">
+        <button
+          class="block-control block-header flex min-h-12 w-full items-center justify-between gap-3 px-5 text-left"
+          aria-controls="one-tap-panel"
+          aria-expanded={isOneTapOpen}
+          onclick={() => (isOneTapOpen = !isOneTapOpen)}
+          type="button"
+        >
+          Send posts from {site} in one tap
+          <span class={["accordion-caret", isOneTapOpen && "rotate-180"]}>
+            <CaretDown size={18} weight="bold" aria-hidden="true" />
+          </span>
+        </button>
+        {#snippet oneTapContent()}
+          <div class="px-5 pb-5">
+            {@render methodsSection()}
+          </div>
+        {/snippet}
+        {@render panel("one-tap", isOneTapOpen, oneTapContent)}
+      </section>
+    {/if}
   {/if}
 </div>
