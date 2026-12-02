@@ -1,0 +1,14 @@
+---
+interface Props {
+  title: string;
+  note?: string;
+  class?: string;
+}
+const { title, note, class: className = "" } = Astro.props;
+---
+
+<section class:list={["panel min-w-0 p-4 sm:p-5", className]}>
+  <h2 class="heading text-xl">{title}</h2>
+  {note && <p class="mt-1 text-sm text-ink-2">{note}</p>}
+  <div class="mt-4"><slot /></div>
+</section>

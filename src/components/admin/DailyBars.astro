@@ -1,0 +1,81 @@
+---
+// Stacked daily bars as a server-rendered SVG, with a table for screen readers.
+interface Series {
+  key: string;
+  label: string;
+  color: string;
+}
+interface Props {
+  label: string;
+  days: { day: string; values: Record<string, number> }[];
+  series: Series[];
+  height?: number;
+}
+const { label, days, series, height = 160 } = Astro.props;
+
+const nf = new Intl.NumberFormat("en-US");
+const BAR = 10;
+const GAP = 2;
+const width = days.length * BAR;
+const totals = days.map((entry) => series.reduce((sum, spec) => sum + (entry.values[spec.key] ?? 0), 0));
+const max = Math.max(1, ...totals);
+const scale = (height - 2) / max;
+
+const bars = days.flatMap((entry, i) => {
+  let y = height;
+  return series.map((spec) => {
+    const size = (entry.values[spec.key] ?? 0) * scale;
+    y -= size;
+    return { x: i * BAR, y, size, color: spec.color };
+  });
+});
+
+const fmtDay = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const sum = totals.reduce((a, b) => a + b, 0);
+const summary = `${label}: ${nf.format(Math.round(sum))} in total, ${days.length} days, busiest day ${nf.format(Math.round(max))}.`;
+---
+
+<figure class="relative m-0">
+  <div class="flex gap-3">
+    <div class="flex flex-col justify-between text-xs text-ink-2 tabular-nums" aria-hidden="true">
+      <span>{nf.format(Math.round(max))}</span>
+      <span>0</span>
+    </div>
+    <svg
+      class="block min-w-0 flex-1 border-b border-line"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      style={`height:${height}px`}
+      role="img"
+      aria-label={summary}
+    >
+      {bars.map((b) => b.size > 0 && (
+        <rect x={b.x + GAP / 2} y={b.y} width={BAR - GAP} height={b.size} fill={b.color} stroke="#3a444d" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+      ))}
+    </svg>
+  </div>
+  <div class="mt-1 flex justify-between pl-9 text-xs text-ink-2" aria-hidden="true">
+    <span>{fmtDay(days[0].day)}</span>
+    <span>{fmtDay(days[days.length - 1].day)}</span>
+  </div>
+  <figcaption class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+    {series.map((spec) => (
+      <span class="inline-flex items-center gap-1.5">
+        <span class="inline-block size-3 border border-ink-2" style={`background:${spec.color}`}></span>
+        {spec.label}
+      </span>
+    ))}
+  </figcaption>
+  <div class="sr-only"><table>
+    <caption>{label} per day</caption>
+    <thead>
+      <tr><th scope="col">Day</th>{series.map((spec) => <th scope="col">{spec.label}</th>)}</tr>
+    </thead>
+    <tbody>
+      {days.map((entry) => (
+        <tr><th scope="row">{entry.day}</th>{series.map((spec) => <td>{Math.round(entry.values[spec.key] ?? 0)}</td>)}</tr>
+      ))}
+    </tbody>
+  </table></div>
+</figure>

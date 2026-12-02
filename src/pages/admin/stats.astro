@@ -1,0 +1,276 @@
+---
+import Base from "../../layouts/Base.astro";
+import Card from "../../components/admin/Card.astro";
+import Bars from "../../components/admin/Bars.astro";
+import DailyBars from "../../components/admin/DailyBars.astro";
+import { env } from "cloudflare:workers";
+import { currentUserId, database } from "../../server/accounts";
+import {
+  accountCounts,
+  clampDays,
+  dailySeries,
+  dayKeys,
+  isAdmin,
+  loadStats,
+  mockStats,
+  sumBy,
+  RANGES,
+  type AccountCounts,
+  type Stats,
+} from "../../server/adminStats";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+// Dev only: ?mock=1 skips the gate and shows sample numbers for screenshots.
+const mock = import.meta.env.DEV && Astro.url.searchParams.get("mock") === "1";
+
+const db = database();
+if (!mock) {
+  let userId: string | null;
+  try {
+    userId = db ? await currentUserId(db, Astro) : null;
+  } catch {
+    userId = null;
+  }
+  if (!isAdmin(userId, env.ADMIN_USER_IDS)) {
+    const notFound = await Astro.rewrite("/404");
+    notFound.headers.set("Cache-Control", "private, no-store");
+    return notFound;
+  }
+}
+
+const days = clampDays(Astro.url.searchParams.get("days"));
+const hasToken = mock || !!env.ANALYTICS_READ_TOKEN;
+
+let stats: Stats | null = null;
+let queryError = "";
+if (mock) {
+  stats = mockStats(days);
+} else if (hasToken) {
+  const result = await loadStats(env.STATS_DATASET, days, env);
+  if (result.ok) {
+    stats = result.stats;
+  } else {
+    queryError = result.error;
+  }
+}
+
+let accounts: AccountCounts | null = null;
+if (mock) {
+  accounts = { total: 482, historyOn: 391, thumbnailsOn: 118, weeks: [14, 22, 18, 31, 27, 40, 36, 52] };
+} else if (db) {
+  try {
+    accounts = await accountCounts(db);
+  } catch {
+    accounts = null;
+  }
+}
+
+const nf = new Intl.NumberFormat("en-US");
+const num = (events: number) => nf.format(Math.round(events));
+const SOURCE_NAMES: Record<string, string> = {
+  x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky", mastodon: "Mastodon", sample: "Sample",
+};
+const FORMAT_COLORS = { png: "#0f1419", gif: "#bf3b0f", mp4: "#3a444d", "gif-video": "#d3d9df" };
+const named = (rows: { label: string; value: number }[], names: Record<string, string>) =>
+  rows.map((row) => ({ ...row, label: names[row.label] ?? row.label }));
+const top = (rows: { label: string; value: number }[], count: number) => {
+  if (rows.length <= count) return rows;
+  const rest = rows.slice(count).reduce((sum, row) => sum + row.value, 0);
+  return [...rows.slice(0, count), { label: "Other", value: rest }];
+};
+
+const keys = dayKeys(days);
+const formats = ["png", "gif", "mp4", "gif-video"] as const;
+const view = stats && {
+  daily: dailySeries(stats.daily, "kind", keys, formats),
+  formatTotals: sumBy(stats.daily, "kind"),
+  source: named(sumBy(stats.breakdown, "source"), SOURCE_NAMES),
+  style: top(sumBy(stats.breakdown, "style"), 8),
+  frame: top(sumBy(stats.breakdown, "frame"), 8),
+  device: named(sumBy(stats.breakdown, "device"), { touch: "Touch", desktop: "Desktop" }),
+  signedIn: named(sumBy(stats.breakdown, "signed_in"), { yes: "Signed in", no: "Guest" }),
+  reasons: named(sumBy(stats.outcomes, "reason", (row) => row.outcome !== "ok"), {
+    none: "Cancelled",
+    render: "Render failed",
+    "video-length": "Video too long",
+    limit: "Daily limit",
+    signin: "Sign-in needed",
+    "share-failed": "Share failed",
+    other: "Other",
+  }),
+  animated: dailySeries(
+    stats.animated.map((row) => ({ ...row, group: row.result === "granted" ? "granted" : "refused" })),
+    "group",
+    keys,
+    ["granted", "refused"]
+  ),
+  refusals: named(sumBy(stats.animated, "result", (row) => row.result !== "granted"), {
+    signin: "Sign-in needed", account: "Account limit", site: "Site limit",
+  }),
+  funnel: ["x", "reddit", "hn", "bsky", "mastodon"].map((source) => {
+    const loads = sumBy(stats!.funnel, "source", (row) => row.kind === "load").find((row) => row.label === source)?.value ?? 0;
+    const exports = sumBy(stats!.funnel, "source", (row) => row.kind === "export").find((row) => row.label === source)?.value ?? 0;
+    return { name: SOURCE_NAMES[source], loads, exports, rate: loads > 0 ? exports / loads : null };
+  }),
+};
+
+const total = view ? view.formatTotals.reduce((sum, row) => sum + row.value, 0) : 0;
+const png = view?.formatTotals.find((row) => row.label === "png")?.value ?? 0;
+const outcomeTotal = stats ? sumBy(stats.outcomes, "outcome").reduce((sum, row) => sum + row.value, 0) : 0;
+const failed = stats ? sumBy(stats.outcomes, "outcome", (row) => row.outcome === "error").reduce((sum, row) => sum + row.value, 0) : 0;
+const percent = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : "n/a");
+const hasData = total > 0 || outcomeTotal > 0;
+
+const tiles = [
+  { label: `Exports, ${days} days`, value: stats ? num(total) : "n/a" },
+  { label: "PNG share", value: stats ? percent(png, total) : "n/a" },
+  { label: "Failure rate", value: stats ? percent(failed, outcomeTotal) : "n/a" },
+  { label: "Accounts", value: accounts ? num(accounts.total) : "n/a" },
+];
+---
+
+<Base title="Stats | Threadshot" noindex hasCanonical={false}>
+  <div class="account-page">
+    <div class="flex max-w-none flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Stats</h1>
+        <p class="mt-3 max-w-2xl text-ink-2">
+          Anonymous export counts, scaled for sampling. Cached for 5 minutes.
+        </p>
+      </div>
+      <nav aria-label="Range" class="flex w-fit overflow-hidden rounded-ui border border-line">
+        {RANGES.map((range) => (
+          <a
+            class:list={[
+              "inline-flex min-h-11 min-w-16 items-center justify-center px-3 text-sm font-medium transition-colors duration-150 -outline-offset-2",
+              range === days ? "bg-ink text-white" : "bg-white text-ink hover:bg-canvas active:bg-line",
+            ]}
+            href={`?days=${range}${mock ? "&mock=1" : ""}`}
+            aria-current={range === days ? "page" : undefined}
+          >
+            {range} days
+          </a>
+        ))}
+      </nav>
+    </div>
+
+    <div class="panel grid max-w-none grid-cols-2 gap-px bg-line lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <div class="flex min-w-0 flex-col gap-1 bg-white p-4 sm:p-5">
+          <span class="text-sm text-ink-2">{tile.label}</span>
+          <span class="heading text-3xl tabular-nums sm:text-4xl">{tile.value}</span>
+        </div>
+      ))}
+    </div>
+
+    {!hasToken && (
+      <section class="panel max-w-none p-4 sm:p-5" role="status">
+        <h2 class="heading text-xl">Analytics not connected</h2>
+        <p class="mt-2 max-w-2xl text-ink-2">
+          Set an Account Analytics Read API token as the Worker secret
+          <code class="rounded-ui bg-canvas px-1.5 py-0.5 text-sm text-ink">ANALYTICS_READ_TOKEN</code>
+          to see export charts. Account numbers below still work.
+        </p>
+      </section>
+    )}
+
+    {queryError && (
+      <section class="panel max-w-none p-4 sm:p-5" role="alert">
+        <h2 class="heading text-xl">Could not read Analytics Engine</h2>
+        <p class="mt-2 break-words text-accent">{queryError}</p>
+      </section>
+    )}
+
+    {view && !hasData && (
+      <section class="panel max-w-none p-4 sm:p-5">
+        <h2 class="heading text-xl">No exports yet</h2>
+        <p class="mt-2 max-w-2xl text-ink-2">
+          Nothing has been recorded in the last {days} days. Events can take a minute to show up.
+        </p>
+      </section>
+    )}
+
+    {view && hasData && (
+      <>
+        <Card class="max-w-none" title="Exports per day" note="Successful exports by format.">
+          <DailyBars
+            label="Exports"
+            days={view.daily}
+            series={formats.map((format) => ({ key: format, label: format.toUpperCase(), color: FORMAT_COLORS[format] }))}
+            height={200}
+          />
+        </Card>
+
+        <div class="grid max-w-none gap-6 lg:grid-cols-2">
+          <Card title="By source"><Bars label="exports by source" rows={view.source} /></Card>
+          <Card title="Funnel" note="Posts loaded versus successful exports, without the sample.">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm tabular-nums">
+                <thead>
+                  <tr class="border-b border-line text-ink-2">
+                    <th class="py-2 pr-3 font-medium" scope="col">Source</th>
+                    <th class="px-3 py-2 text-right font-medium" scope="col">Loads</th>
+                    <th class="px-3 py-2 text-right font-medium" scope="col">Exports</th>
+                    <th class="py-2 pl-3 text-right font-medium" scope="col">Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.funnel.map((row) => (
+                    <tr class="border-b border-line last:border-0">
+                      <th class="py-2.5 pr-3 font-medium" scope="row">{row.name}</th>
+                      <td class="px-3 py-2.5 text-right">{num(row.loads)}</td>
+                      <td class="px-3 py-2.5 text-right">{num(row.exports)}</td>
+                      <td class="py-2.5 pl-3 text-right font-semibold">{row.rate === null ? "n/a" : `${(row.rate * 100).toFixed(1)}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <Card title="By style"><Bars label="exports by style" rows={view.style} /></Card>
+          <Card title="By frame"><Bars label="exports by frame" rows={view.frame} /></Card>
+          <Card title="Device"><Bars label="exports by device" rows={view.device} /></Card>
+          <Card title="Signed in or guest"><Bars label="exports by account state" rows={view.signedIn} /></Card>
+          <Card title="Failures and cancels" note="Not counted as exports above.">
+            <Bars label="failed exports" rows={view.reasons} color="#bf3b0f" empty="No failures recorded." />
+          </Card>
+          <Card title="Animated exports" note="Requests granted versus refused, per day.">
+            <DailyBars
+              label="Animated requests"
+              days={view.animated}
+              series={[
+                { key: "granted", label: "Granted", color: "#0f1419" },
+                { key: "refused", label: "Refused", color: "#bf3b0f" },
+              ]}
+              height={110}
+            />
+            {view.refusals.length > 0 && (
+              <div class="mt-5"><Bars label="refusals" rows={view.refusals} color="#bf3b0f" /></div>
+            )}
+          </Card>
+        </div>
+      </>
+    )}
+
+    {accounts && (
+      <Card class="max-w-none" title="Accounts" note="Counts only. No ids or personal fields are read.">
+        <div class="grid gap-6 lg:grid-cols-2">
+          <div>
+            <div class="setting-row !px-0"><span>Total accounts</span><b class="tabular-nums">{num(accounts.total)}</b></div>
+            <div class="setting-row !px-0"><span>History on</span><b class="tabular-nums">{num(accounts.historyOn)} · {percent(accounts.historyOn, accounts.total)}</b></div>
+            <div class="setting-row !px-0"><span>Thumbnails on</span><b class="tabular-nums">{num(accounts.thumbnailsOn)} · {percent(accounts.thumbnailsOn, accounts.total)}</b></div>
+          </div>
+          <DailyBars
+            label="New accounts per week"
+            days={accounts.weeks.map((events, i) => ({ day: new Date(Date.now() - (7 - i) * 7 * 864e5).toISOString().slice(0, 10), values: { events } }))}
+            series={[{ key: "events", label: "New accounts per week, last 8 weeks", color: "#0f1419" }]}
+            height={110}
+          />
+        </div>
+      </Card>
+    )}
+  </div>
+</Base>
