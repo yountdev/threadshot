@@ -78,6 +78,7 @@ Text below `ink-2` contrast is not allowed. Errors use `accent` text.
 | `.link` | Inline accent link |
 | `.field` | 44px text input with `line` border |
 | `.panel` | Primary container, 2px ink border |
+| `.menu-item` | 40px (44px on touch) row in a small dropdown such as a history link menu |
 | `.box` | Secondary container, 1px line border |
 | `.setting-row` | Label left, control right, divided rows |
 | `.option-row` | Compact editor option row |

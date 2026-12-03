@@ -1,5 +1,8 @@
 <script lang="ts">
   import { expiresIn } from "../../lib/expiry";
+  import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOut";
+  import Copy from "phosphor-svelte/lib/Copy";
+  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
   import PushPin from "phosphor-svelte/lib/PushPin";
   import Tag from "phosphor-svelte/lib/Tag";
   import Trash from "phosphor-svelte/lib/Trash";
@@ -88,7 +91,8 @@
   let isShareBusy = $state(false);
   let isCopied = $state(false);
   let shareError = $state("");
-  let shareDeleteButton = $state<HTMLButtonElement>();
+  let isShareMenuOpen = $state(false);
+  let shareButton = $state<HTMLButtonElement>();
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const share = $derived(
@@ -115,10 +119,34 @@
     }
   };
 
-  const cancelShareDelete = async () => {
+  const closeShareMenu = async (refocus = true) => {
+    isShareMenuOpen = false;
     isConfirmingShare = false;
-    await tick();
-    shareDeleteButton?.focus();
+    shareError = "";
+    if (refocus) {
+      await tick();
+      shareButton?.focus();
+    }
+  };
+
+  // The link menu closes on a tap outside it or on Escape.
+  const dismissShareMenu = (node: HTMLElement) => {
+    const onPointer = (event: PointerEvent) => {
+      if (!node.contains(event.target as Node)) {
+        closeShareMenu(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeShareMenu();
+      }
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
   };
 
   const deleteShare = async () => {
@@ -131,6 +159,9 @@
       await account.deleteShare(share.id);
       isShareDeleted = true;
       isConfirmingShare = false;
+      isShareMenuOpen = false;
+      await tick();
+      tagButton?.focus();
     } catch (problem) {
       shareError = errorMessage(problem);
     } finally {
@@ -191,29 +222,99 @@
         >View on {site}<span class="sr-only"> (opens in a new tab)</span></a
       >
     </span>
-    {#if entry.tags.length > 0 || isEditingTags}
-      <ul class="flex flex-wrap items-center gap-1.5" aria-label="Tags">
-        {#each entry.tags as tag (tag)}
-          <li class="tag-chip">
-            {#if isEditingTags}
-              <span class="truncate">{tag}</span>
-              <button
-                class="-mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-ui hover:bg-line pointer-coarse:size-9"
-                aria-label="Remove tag {tag}"
-                disabled={isBusy}
-                onclick={() => removeTag(tag)}
-                type="button"
+    {#if entry.tags.length > 0 || isEditingTags || share}
+      <!-- On phones the link menu lines up with the row, so it never runs off screen. -->
+      <div class="relative flex flex-wrap items-center gap-1.5">
+        {#if entry.tags.length > 0 || isEditingTags}
+        <ul class="contents" aria-label="Tags">
+          {#each entry.tags as tag (tag)}
+            <li class="tag-chip">
+              {#if isEditingTags}
+                <span class="truncate">{tag}</span>
+                <button
+                  class="-mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-ui hover:bg-line pointer-coarse:size-9"
+                  aria-label="Remove tag {tag}"
+                  disabled={isBusy}
+                  onclick={() => removeTag(tag)}
+                  type="button"
+                >
+                  <Close size={14} aria-hidden="true" />
+                </button>
+              {:else if ontag}
+                <button class="truncate cursor-pointer" onclick={() => ontag(tag)} type="button">{tag}</button>
+              {:else}
+                <a class="truncate" href="/history?{new URLSearchParams({ tag })}">{tag}</a>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        {/if}
+        {#if share}
+          <div class="sm:relative" {@attach (node) => (isShareMenuOpen ? dismissShareMenu(node) : undefined)}>
+            <button
+              bind:this={shareButton}
+              class="tag-chip cursor-pointer bg-white"
+              aria-controls="share-menu-{entry.id}"
+              aria-expanded={isShareMenuOpen}
+              aria-label="Public link, {expiry.toLowerCase()}"
+              onclick={() => (isShareMenuOpen ? closeShareMenu() : (isShareMenuOpen = true))}
+              title="Public link"
+              type="button"
+            >
+              <LinkSimple class="shrink-0" size={16} weight="bold" aria-hidden="true" />
+              <span class="truncate">{expiry}</span>
+            </button>
+            {#if isShareMenuOpen}
+              <div
+                id="share-menu-{entry.id}"
+                class="absolute top-full left-0 z-20 mt-1 flex w-64 max-sm:max-w-full flex-col border-2 border-ink bg-white text-sm"
               >
-                <Close size={14} aria-hidden="true" />
-              </button>
-            {:else if ontag}
-              <button class="truncate cursor-pointer" onclick={() => ontag(tag)} type="button">{tag}</button>
-            {:else}
-              <a class="truncate" href="/history?{new URLSearchParams({ tag })}">{tag}</a>
+                <a class="link truncate px-3 py-2.5" href={shareUrl} rel="noopener" target="_blank"
+                  >{location.host}/s/{share.id}<span class="sr-only"> (opens in a new tab)</span></a
+                >
+                {#if isConfirmingShare}
+                  <div class="flex flex-col gap-2 border-t border-line p-3">
+                    <span id="share-warning-{entry.id}">Anyone with the link will lose access.</span>
+                    <div class="flex gap-2">
+                      <button
+                        class="btn btn-primary btn-sm"
+                        aria-describedby="share-warning-{entry.id}"
+                        disabled={isShareBusy}
+                        onclick={deleteShare}
+                        type="button"
+                      >
+                        Delete link
+                      </button>
+                      <button class="btn btn-secondary btn-sm" onclick={() => (isConfirmingShare = false)} type="button">
+                        Keep
+                      </button>
+                    </div>
+                  </div>
+                {:else}
+                  <div class="flex flex-col border-t border-line py-1">
+                    <button class="menu-item" onclick={copyShare} type="button">
+                      <Copy class="shrink-0" size={18} aria-hidden="true" />
+                      {isCopied ? "Copied" : "Copy link"}
+                    </button>
+                    <a class="menu-item" href={shareUrl} rel="noopener" target="_blank">
+                      <ArrowSquareOut class="shrink-0" size={18} aria-hidden="true" />
+                      Open link<span class="sr-only"> (opens in a new tab)</span>
+                    </a>
+                    <button class="menu-item" onclick={() => (isConfirmingShare = true)} type="button">
+                      <Trash class="shrink-0" size={18} aria-hidden="true" />
+                      Delete link
+                    </button>
+                  </div>
+                {/if}
+                <span class="sr-only" role="status">{isCopied ? "Link copied" : ""}</span>
+                {#if shareError}
+                  <p class="border-t border-line p-3 text-accent" role="alert">{shareError}</p>
+                {/if}
+              </div>
             {/if}
-          </li>
-        {/each}
-      </ul>
+          </div>
+        {/if}
+      </div>
     {/if}
     {#if isEditingTags}
       <form class="flex flex-wrap items-center gap-2" onsubmit={addTag}>
@@ -238,54 +339,6 @@
         <button class="btn btn-secondary btn-sm" disabled={isBusy || entry.tags.length >= MAX_TAGS} type="submit">Add</button>
         <button class="btn-text min-h-9" onclick={closeTags} type="button">Done</button>
       </form>
-    {/if}
-    {#if share}
-      <div class="flex flex-col gap-1 text-sm" role="group" aria-label="Public link">
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="font-semibold">Public link</span>
-          <a class="link break-all" href={shareUrl}>{location.host}/s/{share.id}</a>
-          <span class="text-ink-2">· {expiry}</span>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          {#if isConfirmingShare}
-            <span class="text-ink-2" id="share-warning-{entry.id}">Anyone with the link will lose access.</span>
-            <button
-              class="btn btn-primary btn-sm"
-              aria-describedby="share-warning-{entry.id}"
-              disabled={isShareBusy}
-              onclick={deleteShare}
-              type="button"
-            >
-              Yes, delete link
-            </button>
-            <button
-              class="btn btn-secondary btn-sm"
-              aria-describedby="share-warning-{entry.id}"
-              onclick={cancelShareDelete}
-              type="button"
-            >
-              Keep link
-            </button>
-          {:else}
-            <button class="btn btn-secondary btn-sm" onclick={copyShare} type="button">
-              {isCopied ? "Copied" : "Copy link"}
-            </button>
-            <a class="btn btn-secondary btn-sm" href={shareUrl}>Open link</a>
-            <button
-              bind:this={shareDeleteButton}
-              class="btn btn-secondary btn-sm"
-              onclick={() => (isConfirmingShare = true)}
-              type="button"
-            >
-              Delete link
-            </button>
-          {/if}
-        </div>
-        <span class="sr-only" role="status">{isCopied ? "Link copied" : ""}</span>
-        {#if shareError}
-          <p class="text-ink-2" role="alert">{shareError}</p>
-        {/if}
-      </div>
     {/if}
     {#if isKeyHintShown}
       <p class="text-sm text-ink-2" role="status">

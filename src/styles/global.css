@@ -175,6 +175,11 @@
     @apply inline-flex h-7 max-w-48 items-center gap-1 rounded-ui border border-line bg-canvas px-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:border-ink hover:text-ink pointer-coarse:h-9;
   }
 
+  /* A row in a small dropdown, like a history entry's link menu. */
+  .menu-item {
+    @apply flex h-10 w-full cursor-pointer items-center gap-2.5 px-3 text-left font-semibold transition-colors duration-150 active:bg-line pointer-fine:hover:bg-canvas pointer-coarse:h-11;
+  }
+
   .tag-chip[aria-pressed="true"] {
     @apply border-ink bg-ink text-white hover:text-white;
   }
@@ -452,6 +457,7 @@
   .link,
   .nav-link,
   .menu-link,
+  .menu-item,
   .platform-chip,
   .style-chip,
   .tag-chip,
