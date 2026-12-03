@@ -52,7 +52,7 @@ export const GET: APIRoute = async (context) => {
             .bind(auth.userId),
         ];
     const [{ results }, pinned, tags] = await db.batch([page, ...first]);
-    const rows = results as unknown as ExportRow[];
+    const rows = results as ExportRow[];
     const entries = rows.slice(0, HISTORY_PAGE_SIZE);
     const last = entries.at(-1);
     return json({
@@ -60,7 +60,7 @@ export const GET: APIRoute = async (context) => {
       next: rows.length > HISTORY_PAGE_SIZE && last ? cursorFor(last) : null,
       ...(pinned && tags
         ? {
-            pinned: (pinned.results as unknown as ExportRow[]).map(toExport),
+            pinned: (pinned.results as ExportRow[]).map(toExport),
             tags: tags.results as { name: string; count: number }[],
           }
         : {}),

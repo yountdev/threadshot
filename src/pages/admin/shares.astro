@@ -98,9 +98,9 @@ try {
       )
       .bind(now, startOfUtcDay(now)),
   ]);
-  review = reviewRows.results as unknown as ShareRow[];
-  lookup = (lookupRows.results[0] as unknown as ShareRow | undefined) ?? null;
-  removals = removedRows.results as unknown as ShareRow[];
+  review = reviewRows.results as ShareRow[];
+  lookup = (lookupRows.results[0] as ShareRow | undefined) ?? null;
+  removals = removedRows.results as ShareRow[];
   totals = totalRows.results[0] as typeof totals;
   const ids = [...review.map((row) => row.id), ...(lookup ? [lookup.id] : [])];
   if (ids.length > 0) {

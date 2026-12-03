@@ -90,7 +90,7 @@ export const POST: APIRoute = async (context) => {
           name
         ),
     ]);
-    const row = saved.results[0] as unknown as StyleRow | undefined;
+    const row = saved.results[0] as StyleRow | undefined;
     if (row) {
       return json({ style: toStyle(row) });
     }
