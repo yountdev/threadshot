@@ -11,6 +11,7 @@ declare const __REPOSITORY__: {
   url: string;
   cloneUrl: string;
   newIssueUrl: string;
+  releasesUrl: string;
   archiveUrl: string;
 };
 // True only for a Workers Builds build of a branch other than main.

@@ -36,7 +36,7 @@ an app on your own Reddit account.
 
 Reddit may ask you to accept its Responsible Builder Policy, and may need to
 approve API access before you can create an app. If you can't get a key,
-[send posts without one](/#no-key) using the iOS Shortcut, Safari extension, or
+[send posts without one](/#no-key) using the iOS Shortcut, browser extension, or
 bookmark. Each one reads the Reddit page you already have open.
 
 ## Reddit's documentation

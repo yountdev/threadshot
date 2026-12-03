@@ -11,12 +11,14 @@ const HOSTS = {
     name: "GitHub",
     url: `https://github.com/${OWNER}/${SLUG}`,
     newIssue: "/issues/new",
+    releases: "/releases/latest",
     archive: `https://codeload.github.com/${OWNER}/${SLUG}/tar.gz/${BRANCH}`,
   },
   gitlab: {
     name: "GitLab",
     url: `https://gitlab.com/${OWNER}/${SLUG}`,
     newIssue: "/-/issues/new",
+    releases: "/-/releases/permalink/latest",
     // GitLab names the archive's top folder after the commit, so the installer
     // matches it with a wildcard.
     archive: `https://gitlab.com/${OWNER}/${SLUG}/-/archive/${BRANCH}/${SLUG}-${BRANCH}.tar.gz`,
@@ -27,19 +29,20 @@ export const DEFAULT_REPO_HOST = "github";
 
 /**
  * @param {string | undefined} host
- * @returns {{ host: "github" | "gitlab", name: string, url: string, cloneUrl: string, newIssueUrl: string, archiveUrl: string }}
+ * @returns {{ host: "github" | "gitlab", name: string, url: string, cloneUrl: string, newIssueUrl: string, releasesUrl: string, archiveUrl: string }}
  */
 export const repository = (host = process.env.REPO_HOST || DEFAULT_REPO_HOST) => {
   if (!Object.hasOwn(HOSTS, host)) {
     throw new Error(`REPO_HOST must be "github" or "gitlab", not "${host}".`);
   }
-  const { name, url, newIssue, archive } = HOSTS[host];
+  const { name, url, newIssue, releases, archive } = HOSTS[host];
   return {
     host,
     name,
     url,
     cloneUrl: `${url}.git`,
     newIssueUrl: url + newIssue,
+    releasesUrl: url + releases,
     archiveUrl: archive,
   };
 };

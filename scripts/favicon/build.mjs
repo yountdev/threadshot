@@ -1,20 +1,24 @@
 // Builds the site icons in public/ from one drawing:
 //   favicon.svg, favicon.ico (16/32/48), apple-touch-icon.png,
-//   icon-192.png, icon-512.png and icon-maskable-512.png, from the logo in
+//   icon-192.png, icon-512.png and icon-maskable-512.png, and the browser
+//   extensions' icons in browser-extension/icons/, from the logo in
 //   scripts/logo/geometry.mjs.
 //
 //   node scripts/favicon/build.mjs
 //
 // Needs Playwright with Chromium installed; it is not a project dependency.
 import { createRequire } from "node:module";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { ICON_SIZES } from "../extensions.mjs";
 import { smallSymbol, tile } from "../logo/geometry.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "public");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const publicDir = join(root, "public");
+const extensionIcons = join(root, "browser-extension", "icons");
 
 // The vermilion tile shows on light and dark tab strips alike, so one drawing
 // serves both. The small-size cut stays legible at 16 px.
@@ -40,6 +44,13 @@ writeFileSync(join(publicDir, "apple-touch-icon.png"), await render(square, 180)
 writeFileSync(join(publicDir, "icon-192.png"), await render(appIcon, 192));
 writeFileSync(join(publicDir, "icon-512.png"), await render(appIcon, 512));
 writeFileSync(join(publicDir, "icon-maskable-512.png"), await render(square, 512));
+
+// Toolbar sizes use the small-size cut, like the tab icon.
+mkdirSync(extensionIcons, { recursive: true });
+for (const size of ICON_SIZES) {
+  const drawing = size <= 48 ? rounded : appIcon;
+  writeFileSync(join(extensionIcons, `icon-${size}.png`), await render(drawing, size));
+}
 
 // An .ico can carry PNG images, so each size is drawn natively rather than shrunk.
 const sizes = [16, 32, 48];

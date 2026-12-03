@@ -60,7 +60,7 @@
   const commentId = params.get("commentId");
   const isSample = params.get("sample") === "1";
   const isXSample = params.get("sample") === "x";
-  // Opened by the bookmark or Safari extension, which post the thread over, or
+  // Opened by the bookmark or a browser extension, which post the thread over, or
   // by the iOS Shortcut, which puts it in the URL fragment.
   const isFromBookmark = params.get("from") === "reddit";
   const bookmarkNonce = params.get("n");
@@ -514,7 +514,7 @@
         No thread selected
       </h1>
       <p class="mt-3 text-ink-2">
-        Send a post here from Reddit with the iOS Shortcut, Safari extension or
+        Send a post here from Reddit with the iOS Shortcut, browser extension or
         bookmark, or paste a link to a post on X, Hacker News, Bluesky or Mastodon.
       </p>
       <PasteHint class="mt-2" />

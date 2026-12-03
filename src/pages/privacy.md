@@ -8,7 +8,7 @@ description: What threadshot.app keeps when you use it, with or without an accou
 
 You don't need an account to use threadshot.app. Without one, nothing about you
 is stored on the server. "Save as default" keeps your settings in your browser's
-local storage, and threads sent with the Shortcut, the bookmark or the Safari
+local storage, and threads sent with the Shortcut, the bookmark or a browser
 extension never reach the server.
 
 ## Usage counts
@@ -47,7 +47,7 @@ password. An account holds:
   title, site and X handle or subreddit (taken from the link) is kept with it
   and deleted with it. The latest 500 are kept, plus up to 50 you pin, and
   you can delete one entry or all of them on your history page. For posts sent
-  with the Shortcut, the bookmark or the Safari extension, this means the
+  with the Shortcut, the bookmark or a browser extension, this means the
   post's link and title reach the server when you export while signed in with
   history on.
 - **Pins and tags:** which history entries you pinned and when, and the tag

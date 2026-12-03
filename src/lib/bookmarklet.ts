@@ -22,13 +22,14 @@ export const REDDIT_ORIGINS = new Set([
   "https://reddit.com",
 ]);
 
-export const bookmarkletHref = (appOrigin: string): string => {
-  const source = `(() => {
+// The script the bookmark runs. The browser extensions run it too, with
+// `control` naming their toolbar button in the hints.
+export const bookmarkSource = (appOrigin: string, control = "this bookmark"): string => `(() => {
   const origin = ${JSON.stringify(appOrigin)};
   if (/(^|\\.)(x|twitter)\\.com$/.test(location.hostname)) {
     const post = /^\\/(?:\\w+|i(?:\\/web)?)\\/status(?:es)?\\/(\\d+)/.exec(location.pathname);
     if (!post) {
-      alert("Open a post on X first, then click this bookmark again.");
+      alert("Open a post on X first, then click ${control} again.");
       return;
     }
     const url = origin + "/generate?x=" + post[1];
@@ -38,7 +39,7 @@ export const bookmarkletHref = (appOrigin: string): string => {
   if (/^(www\\.)?bsky\\.app$/.test(location.hostname)) {
     const post = /^\\/profile\\/([^/]+)\\/post\\/([\\w.~-]+)/.exec(location.pathname);
     if (!post) {
-      alert("Open a post on Bluesky first, then click this bookmark again.");
+      alert("Open a post on Bluesky first, then click ${control} again.");
       return;
     }
     const url = origin + "/generate?bsky=" + encodeURIComponent(decodeURIComponent(post[1]).toLowerCase() + "/" + post[2]);
@@ -48,7 +49,7 @@ export const bookmarkletHref = (appOrigin: string): string => {
   if (/(^|\\.)ycombinator\\.com$/.test(location.hostname)) {
     const item = location.pathname === "/item" && /^\\d+$/.exec(new URLSearchParams(location.search).get("id") || "");
     if (!item) {
-      alert("Open a story or comment on Hacker News first, then click this bookmark again.");
+      alert("Open a story or comment on Hacker News first, then click ${control} again.");
       return;
     }
     const url = origin + "/generate?hn=" + item[0];
@@ -56,7 +57,7 @@ export const bookmarkletHref = (appOrigin: string): string => {
     return;
   }
   if (!/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
-    alert("Open a post on Reddit, X, Hacker News or Bluesky first, then click this bookmark again.");
+    alert("Open a post on Reddit, X, Hacker News or Bluesky first, then click ${control} again.");
     return;
   }
   const nonce = Math.random().toString(36).slice(2);
@@ -112,5 +113,6 @@ export const bookmarkletHref = (appOrigin: string): string => {
       alert("Could not read this page from Reddit: " + error.message);
     });
 })();`;
-  return `javascript:${encodeURIComponent(source)}`;
-};
+
+export const bookmarkletHref = (appOrigin: string): string =>
+  `javascript:${encodeURIComponent(bookmarkSource(appOrigin))}`;

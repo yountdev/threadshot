@@ -40,9 +40,11 @@ user agent.
    `node scripts/build-shortcut.mjs` on a Mac. The shortcut checks
    `/shortcut.json` on each run and offers to update when it is behind, so raise
    `SHORTCUT_VERSION` in that script whenever the shortcut's behavior changes.
-2. **The Safari extension.** A toolbar button for Safari on a Mac, installed
-   with a script. See [threadshot.app/install-extension](https://threadshot.app/install-extension)
-   (source in [extension/](extension/)).
+2. **The browser extension.** A toolbar button. Safari on a Mac installs it
+   with a script (source in [extension/](extension/)). Chrome, Edge and Firefox
+   get beta extensions built from the bookmark's own script (see
+   [browser-extension/](browser-extension/)), downloaded from the latest GitHub
+   release. See [threadshot.app/install-extension](https://threadshot.app/install-extension).
 3. **The bookmark.** For every other desktop browser, including on Windows. Drag
    the "Send to threadshot.app" button to your bookmarks bar, open any Reddit
    post, and click it.
@@ -66,7 +68,7 @@ need to approve your app first.
 ## Posts on X
 
 Paste an x.com or twitter.com link on the home page, or swap the host of one for
-threadshot.app. The bookmark, the Safari extension and the iOS Shortcut work on
+threadshot.app. The bookmark, the browser extensions and the iOS Shortcut work on
 X too, and since X posts need nothing from the page, they only pass the link:
 
 - **Bookmark and extension:** on a post on x.com, they open the editor.
@@ -174,13 +176,16 @@ shows the commit without a version.
 - `npm test`
 - `npm run check` - type-check Astro, TypeScript and Svelte
 - `npm run lint`
+- `npm run build:extensions` - zip the Chrome, Edge, Firefox and Safari
+  extensions into `build/extensions/` for a GitHub release
 
 ## Routes
 
 - `/` - choose Reddit or X and how to send a post; `/#x`, `/#no-key`,
   `/#shortcut`, `/#extension`, `/#bookmark` and `/#key` open an option
 - `/get-a-key` - how to create a Reddit app and copy its client ID
-- `/install-extension` - how to install the Safari extension
+- `/install-extension` - how to install the Safari extension and the beta
+  Chrome, Edge and Firefox extensions
 - `/generate?sub=&postId=&commentId=` (or `sub=&share=`, `x=`, `sample=1`, `sample=x`, or `from=reddit`) - the editor
 - `/r/{sub}/comments/{id}/...` and `/r/{sub}/s/{code}` - reddit URLs with the
   host swapped; redirect to the editor

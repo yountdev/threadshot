@@ -22,7 +22,8 @@ export const detectDevice = (): Device => {
     : "desktop";
 };
 
-// The first method is the one that fits the device.
+// The first method is the one that fits the device. The Chrome, Edge and
+// Firefox extensions are in beta, so the bookmark stays first there.
 export const methodsFor = (device: Device): SendMethod[] => {
   switch (device) {
     case "ios":
@@ -32,4 +33,16 @@ export const methodsFor = (device: Device): SendMethod[] => {
     default:
       return ["bookmark", "extension", "shortcut"];
   }
+};
+
+// Which extension the Extension option offers. iPhones, iPads and Safari get the
+// Safari one, which is installed on a Mac.
+export type ExtensionBrowser = "safari" | "chrome" | "edge" | "firefox";
+
+export const extensionBrowserFor = (userAgent: string): ExtensionBrowser => {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return "safari";
+  if (/\bEdg\//.test(userAgent)) return "edge";
+  if (/\bFirefox\//.test(userAgent)) return "firefox";
+  if (/\b(Chrome|Chromium)\//.test(userAgent)) return "chrome";
+  return "safari";
 };

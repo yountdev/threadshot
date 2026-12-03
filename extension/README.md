@@ -4,6 +4,8 @@ End-user install steps live on the site:
 [threadshot.app/install-extension](https://threadshot.app/install-extension).
 
 This folder is the extension source and the install scripts those steps run.
+The Chrome, Edge and Firefox extensions are built separately; see
+[../browser-extension/](../browser-extension/).
 
 ## Layout
 

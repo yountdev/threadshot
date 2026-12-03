@@ -4,13 +4,14 @@
   import ClipboardText from "phosphor-svelte/lib/ClipboardText";
   import Check from "phosphor-svelte/lib/Check";
   import Copy from "phosphor-svelte/lib/Copy";
+  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
 
   import type { Snippet } from "svelte";
 
   import { bookmarkletHref } from "../lib/bookmarklet";
   import { credentials } from "../lib/credentials.svelte";
-  import { detectDevice, methodsFor, type SendMethod } from "../lib/device";
+  import { detectDevice, extensionBrowserFor, methodsFor, type SendMethod } from "../lib/device";
   import { editorTargetInText, mastodonTargetInText, type Platform } from "../lib/links";
   import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
   import Connect from "./Connect.svelte";
@@ -28,9 +29,22 @@
   ] as const;
   const INSTALL_GUIDE = "/install-extension";
 
+  // The Chrome, Edge and Firefox extensions are not in their stores yet, so
+  // they come from the repository's latest release.
+  const BETA_EXTENSIONS = {
+    chrome: { name: "Chrome", page: "chrome://extensions" },
+    edge: { name: "Edge", page: "edge://extensions" },
+    firefox: { name: "Firefox", page: "about:debugging#/runtime/this-firefox" },
+  } as const;
+  const extensionBrowser = extensionBrowserFor(navigator.userAgent);
+  const betaExtension = extensionBrowser === "safari" ? null : BETA_EXTENSIONS[extensionBrowser];
+
   const METHODS: Record<SendMethod, { tab: string; title: string }> = {
     shortcut: { tab: "Shortcut", title: "iOS Shortcut" },
-    extension: { tab: "Extension", title: "Safari extension" },
+    extension: {
+      tab: "Extension",
+      title: betaExtension ? `${betaExtension.name} extension (Beta)` : "Safari extension",
+    },
     bookmark: { tab: "Bookmark", title: "Browser bookmark" },
   };
 
@@ -60,8 +74,12 @@
   const platformIndex = $derived(PLATFORMS.indexOf(platform));
   // The key form closes the methods on the Reddit side only.
   const showMethods = $derived(platform !== "reddit" || !isUsingKey);
-  // Only the bookmark runs on Hacker News and bsky.app.
-  const available = $derived(platform === "hn" || platform === "bsky" ? ["bookmark" as const] : methods);
+  // Only the bookmark and the beta extensions run on Hacker News and bsky.app.
+  const available = $derived(
+    platform === "hn" || platform === "bsky"
+      ? methods.filter((id) => id === "bookmark" || (id === "extension" && betaExtension))
+      : methods
+  );
   const shownMethod = $derived(available.includes(method) ? method : available[0]);
 
   $effect(() => {
@@ -298,49 +316,86 @@
   {/if}
 {/snippet}
 
-{#snippet extensionSteps()}
-  <Segmented
-    class="w-fit"
-    label="Install with"
-    options={INSTALL_TOOLS}
-    bind:value={installTool}
-  />
-  <div class="flex items-start gap-1 rounded-ui bg-canvas pl-3">
-    <code class="min-w-0 flex-1 py-3 font-mono text-sm wrap-anywhere">
-      {installCommand}
-    </code>
-    <button
-      class="btn-icon"
-      aria-label={copyResult("command") === "copied"
-        ? "Copied"
-        : copyResult("command") === "failed"
-          ? "Couldn't copy"
-          : "Copy command"}
-      onclick={() => copy("command", installCommand)}
-      type="button"
-    >
-      {#if copyResult("command") === "copied"}
-        <Check size={18} weight="bold" aria-hidden="true" />
-      {:else}
-        <Copy size={18} weight="bold" aria-hidden="true" />
-      {/if}
-    </button>
-  </div>
+{#snippet betaExtensionSteps(browser: (typeof BETA_EXTENSIONS)[keyof typeof BETA_EXTENSIONS])}
+  <a class="btn btn-primary self-start" href={__REPOSITORY__.releasesUrl} rel="noopener">
+    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+    Download for {browser.name}
+  </a>
   <ol class="flex flex-col gap-3">
-    {#snippet install()}
-      Quit Safari and run this in Terminal.
+    {#snippet download()}
+      Download the {browser.name} zip from the latest release{browser.name === "Firefox" ? "." : ", then unzip it."}
     {/snippet}
-    {#snippet enable()}
-      Turn on Threadshot in Safari's Extensions settings, then click it on any
-      {site} post.
+    {#snippet load()}
+      {#if browser.name === "Firefox"}
+        Open <code class="font-mono text-sm wrap-anywhere">{browser.page}</code>, click Load Temporary
+        Add-on and choose the zip.
+      {:else}
+        Open <code class="font-mono text-sm">{browser.page}</code>, turn on Developer mode, click
+        Load unpacked and choose the folder.
+      {/if}
     {/snippet}
-    {@render step(1, install)}
-    {@render step(2, enable)}
+    {#snippet use()}
+      Click Threadshot in the toolbar on any {site} post.
+    {/snippet}
+    {@render step(1, download)}
+    {@render step(2, load)}
+    {@render step(3, use)}
   </ol>
   <p class="text-sm text-ink-2">
-    Needs Safari 27 and Full Disk Access for Terminal.
+    {browser.name === "Firefox"
+      ? "Beta. Until it is signed by Mozilla, Firefox removes it when it restarts."
+      : "Beta. Not in the store yet, so keep the folder where it is."}
     <a class="link" href={INSTALL_GUIDE}>Install guide</a>
   </p>
+{/snippet}
+
+{#snippet extensionSteps()}
+  {#if betaExtension}
+    {@render betaExtensionSteps(betaExtension)}
+  {:else}
+    <Segmented
+      class="w-fit"
+      label="Install with"
+      options={INSTALL_TOOLS}
+      bind:value={installTool}
+    />
+    <div class="flex items-start gap-1 rounded-ui bg-canvas pl-3">
+      <code class="min-w-0 flex-1 py-3 font-mono text-sm wrap-anywhere">
+        {installCommand}
+      </code>
+      <button
+        class="btn-icon"
+        aria-label={copyResult("command") === "copied"
+          ? "Copied"
+          : copyResult("command") === "failed"
+            ? "Couldn't copy"
+            : "Copy command"}
+        onclick={() => copy("command", installCommand)}
+        type="button"
+      >
+        {#if copyResult("command") === "copied"}
+          <Check size={18} weight="bold" aria-hidden="true" />
+        {:else}
+          <Copy size={18} weight="bold" aria-hidden="true" />
+        {/if}
+      </button>
+    </div>
+    <ol class="flex flex-col gap-3">
+      {#snippet install()}
+        Quit Safari and run this in Terminal.
+      {/snippet}
+      {#snippet enable()}
+        Turn on Threadshot in Safari's Extensions settings, then click it on any
+        {site} post.
+      {/snippet}
+      {@render step(1, install)}
+      {@render step(2, enable)}
+    </ol>
+    <p class="text-sm text-ink-2">
+      Needs Safari 27 and Full Disk Access for Terminal.
+      <a class="link" href={INSTALL_GUIDE}>Install guide</a>
+    </p>
+  {/if}
 {/snippet}
 
 {#snippet keyForm()}
