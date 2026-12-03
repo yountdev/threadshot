@@ -12,10 +12,10 @@ import {
   SESSION_DAYS,
   sha256Hex,
 } from "./authCore";
+import { isAllowedClient } from "./clientAccess";
 import { limitVisitor } from "./edge";
 import { fail } from "./http";
 import { isSameOrigin } from "./sameOrigin";
-import { isAllowedXClient } from "./xAccess";
 
 export const nowMs = () => Date.now();
 
@@ -29,7 +29,7 @@ export const database = () => (env.DB as D1Database | undefined) ?? null;
 // Writes need the page's own Origin; reads accept any same-site browser fetch.
 export const isAllowedRequest = (context: APIContext) =>
   context.request.method === "GET"
-    ? isAllowedXClient(context.request, context.url)
+    ? isAllowedClient(context.request, context.url)
     : isSameOrigin(context.request, context.url);
 
 export const authLimited = async (context: APIContext) =>

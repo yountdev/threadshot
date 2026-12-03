@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 
+import { visitorFromHeaders } from "../../server/clientAccess";
 import { edgeCached } from "../../server/edge";
 import {
   allowedImageType,
@@ -10,7 +11,6 @@ import {
 } from "../../server/img";
 import { isMastodonMediaHost } from "../../server/mastodon";
 import { createRateLimit } from "../../server/rateLimit";
-import { visitorOf } from "../../server/xAccess";
 import { USER_AGENT } from "../../server/reddit";
 
 // Same-origin proxy so modern-screenshot can read Reddit- and X-hosted images
@@ -22,7 +22,7 @@ const NOT_CACHED = { "Cache-Control": "no-store" };
 export const GET: APIRoute = async (context) => {
   const { url, request } = context;
 
-  const retryAfter = isLimited(visitorOf(request, () => context.clientAddress));
+  const retryAfter = isLimited(visitorFromHeaders(request, () => context.clientAddress));
   if (retryAfter) {
     return new Response("Too many images loaded at once. Wait a minute and try again.", {
       status: 429,
