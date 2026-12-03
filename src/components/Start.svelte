@@ -144,10 +144,9 @@
   };
 
   // X, Hacker News, Bluesky and Mastodon posts need no key, so their link
-  // field is always there.
-  // Any post link works in it, whichever site is picked.
-  let xLink = $state("");
-  let xError = $state("");
+  // field is always there. Any post link works in it, whichever site is picked.
+  let postLink = $state("");
+  let postLinkError = $state("");
   // A link no site claims may still be a post on a Mastodon server.
   let mastodonTry = $state<string | null>(null);
 
@@ -156,19 +155,19 @@
     return mastodonTry !== null;
   };
 
-  const xPathIn = (text: string) => {
+  const postPathIn = (text: string) => {
     const target = editorTargetInText(text, window.location.host);
     return target && target.platform !== "reddit" ? target.path : null;
   };
 
-  const goToX = (event: SubmitEvent) => {
+  const goToPost = (event: SubmitEvent) => {
     event.preventDefault();
-    xError = "";
-    const path = xPathIn(xLink);
+    postLinkError = "";
+    const path = postPathIn(postLink);
     if (!path) {
-      xError = offerMastodon(xLink)
+      postLinkError = offerMastodon(postLink)
         ? "Threadshot doesn't know that site."
-        : xLink.trim()
+        : postLink.trim()
           ? `That does not look like a link to a post on ${site}.`
           : `Paste a link to a post on ${site} first.`;
       return;
@@ -179,34 +178,34 @@
   // Pasting a link is enough; there is nothing else to fill in.
   const goOnPaste = (event: ClipboardEvent) => {
     const text = event.clipboardData?.getData("text") ?? "";
-    const path = xPathIn(text);
+    const path = postPathIn(text);
     if (path) {
       event.preventDefault();
       window.location.href = path;
     } else if (offerMastodon(text)) {
-      xError = "Threadshot doesn't know that site.";
+      postLinkError = "Threadshot doesn't know that site.";
     }
   };
 
   // One tap where the browser allows reading the clipboard.
   const canReadClipboard = Boolean(navigator.clipboard?.readText);
   const pasteFromClipboard = async () => {
-    xError = "";
+    postLinkError = "";
     let text: string;
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      xError = "Your browser did not allow reading the clipboard. Paste the link into the field instead.";
+      postLinkError = "Your browser did not allow reading the clipboard. Paste the link into the field instead.";
       return;
     }
-    xLink = text;
-    const path = xPathIn(text);
+    postLink = text;
+    const path = postPathIn(text);
     if (path) {
       window.location.href = path;
     } else if (offerMastodon(text)) {
-      xError = "Threadshot doesn't know that site.";
+      postLinkError = "Threadshot doesn't know that site.";
     } else {
-      xError = `The clipboard does not hold a link to a post on ${site}. Copy one first.`;
+      postLinkError = `The clipboard does not hold a link to a post on ${site}. Copy one first.`;
     }
   };
 </script>
@@ -293,9 +292,9 @@
   </div>
 {/snippet}
 
-{#snippet xLinkSection()}
+{#snippet postLinkSection()}
   <section class="panel p-4 sm:p-5">
-    <form class="flex flex-col gap-3" onsubmit={goToX} novalidate>
+    <form class="flex flex-col gap-3" onsubmit={goToPost} novalidate>
       <label class="heading text-2xl" for="x-url-input">Paste a link from {site}</label>
       <p class="-mt-1 text-sm text-ink-2">
         Any public post works, with no key or account. Pasting a link opens it.
@@ -305,11 +304,11 @@
           id="x-url-input"
           onpaste={goOnPaste}
           class="field min-w-0 sm:flex-1"
-          aria-describedby={xError ? "x-url-error" : undefined}
-          aria-invalid={xError ? true : undefined}
+          aria-describedby={postLinkError ? "x-url-error" : undefined}
+          aria-invalid={postLinkError ? true : undefined}
           autocapitalize="off"
           autocomplete="off"
-          bind:value={xLink}
+          bind:value={postLink}
           inputmode="url"
           placeholder={platform === "hn"
             ? "https://news.ycombinator.com/item?id=…"
@@ -333,9 +332,9 @@
           </button>
         {/if}
       </div>
-      {#if xError}
+      {#if postLinkError}
         <p id="x-url-error" class="text-sm font-medium text-accent" role="alert">
-          {xError}
+          {postLinkError}
         </p>
         {#if mastodonTry}
           <TryMastodon path={mastodonTry} />
@@ -416,7 +415,7 @@
       {@render methodsSection()}
     {/if}
   {:else}
-    {@render xLinkSection()}
+    {@render postLinkSection()}
     {#if platform !== "mastodon"}
       <section class="box">
         <button
