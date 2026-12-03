@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expiresIn } from "../../lib/expiry";
   import PushPin from "phosphor-svelte/lib/PushPin";
   import Tag from "phosphor-svelte/lib/Tag";
   import Trash from "phosphor-svelte/lib/Trash";
@@ -98,7 +99,7 @@
     share
       ? share.held
         ? "Under review"
-        : `Expires ${new Date(share.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
+        : expiresIn(share.expiresAt)
       : ""
   );
 

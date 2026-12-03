@@ -232,3 +232,14 @@ test("toShare maps held to held and everything else to live", () => {
   assert.equal(toShare({ ...row, status: "live" }).status, "live");
   assert.equal(toShare({ ...row, status: "pending" }).status, "live");
 });
+
+test("expiresIn counts down whole days", async () => {
+  const { expiresIn } = await import("../src/lib/expiry.ts");
+  const now = Date.UTC(2026, 11, 3);
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(expiresIn(now + 30 * day, now), "Expires in 30 days");
+  assert.equal(expiresIn(now + 11.5 * day, now), "Expires in 12 days");
+  assert.equal(expiresIn(now + 2 * day, now), "Expires in 2 days");
+  assert.equal(expiresIn(now + 0.8 * day, now), "Expires tomorrow");
+  assert.equal(expiresIn(now + 0.2 * day, now), "Expires today");
+});

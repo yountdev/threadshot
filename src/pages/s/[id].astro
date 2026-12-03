@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import { expiresIn } from "../../lib/expiry";
 import { database, nowMs } from "../../server/accounts";
 import { shareStore } from "../../server/shares";
 import { isShareId, PLATFORM_NAMES, SHARE_DAYS, shareView, type ShareView } from "../../server/sharesCore";
@@ -124,7 +125,7 @@ const message = broken
         <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-2">
           <span>
             Shared <time datetime={new Date(live.created_at).toISOString()}>{dateFormat.format(live.created_at)}</time>.
-            The link stops working on <time datetime={new Date(live.expires_at).toISOString()}>{dateFormat.format(live.expires_at)}</time>.
+            <time datetime={new Date(live.expires_at).toISOString()}>{expiresIn(live.expires_at)}</time>.
           </span>
           <a class="link" href={`/s/${live.id}/report`} rel="nofollow">Report this image</a>
         </p>

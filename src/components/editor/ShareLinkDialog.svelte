@@ -5,6 +5,7 @@
 
   import { account, errorMessage } from "../../lib/account.svelte";
   import { editor } from "../../lib/editor.svelte";
+  import { expiresIn } from "../../lib/expiry";
 
   let copyState = $state<"idle" | "copied" | "failed">("idle");
   let isConfirmingDelete = $state(false);
@@ -14,9 +15,7 @@
 
   const link = $derived(editor.shareLink);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
-  const expires = $derived(
-    link ? new Intl.DateTimeFormat(undefined, { dateStyle: "long" }).format(link.expiresAt) : ""
-  );
+  const expires = $derived(link ? expiresIn(link.expiresAt) : "");
 
   const copy = async () => {
     if (!link) return;
@@ -96,8 +95,8 @@
         {copyState === "failed" ? "Couldn't copy. Select the link instead." : ""}
       </p>
       <p class="text-sm leading-relaxed text-ink-2">
-        Anyone with the link can see the image and its alt text. It stops working on {expires}, and
-        you can delete it sooner from your history. It won't show up in search engines.
+        Anyone with the link can see the image and its alt text. {expires}. You can
+        delete it sooner from your history. It won't show up in search engines.
       </p>
       <div class="flex flex-wrap gap-2">
         {#if canShare}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { expiresIn } from "../../lib/expiry";
   import { onMount, tick } from "svelte";
 
   import { account, errorMessage, type PublicLink } from "../../lib/account.svelte";
@@ -17,9 +18,6 @@
   };
 
   const live = $derived(links.filter((link) => link.expiresAt > Date.now()));
-
-  const day = (ms: number) =>
-    new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
   onMount(async () => {
     try {
@@ -80,7 +78,7 @@
             <span class="font-semibold break-words">{link.title}</span>
             <span class="text-sm text-ink-2">
               <a class="link break-all" href="/s/{link.id}">{location.host}/s/{link.id}</a>
-              · {link.status === "held" ? "Under review" : `Expires ${day(link.expiresAt)}`}
+              · {link.status === "held" ? "Under review" : expiresIn(link.expiresAt)}
             </span>
           </div>
           <button
