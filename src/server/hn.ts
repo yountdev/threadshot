@@ -1,4 +1,5 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
+import { JSON_HEADERS } from "./upstream.ts";
 
 // Hacker News's own API has every item in its ranked order, one item per
 // request. Workers Free allows 50 requests out per visit, so a big thread's
@@ -7,11 +8,6 @@ import type { HnComment, HnStory, HnThread } from "../types/hn";
 const FIREBASE_URL = "https://hacker-news.firebaseio.com/v0/item/";
 const ALGOLIA_URL = "https://hn.algolia.com/api/v1/items/";
 const TIMEOUT_MS = 5000;
-
-const HEADERS = {
-  Accept: "application/json",
-  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
-};
 
 export const HN_ITEM_ID = /^\d{1,10}$/;
 // Items read from HN's API for one thread, leaving room under the 50.
@@ -59,7 +55,7 @@ interface AlgoliaItem {
 const getJson = async <T>(url: string): Promise<T | null> => {
   let res: Response;
   try {
-    res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
   }

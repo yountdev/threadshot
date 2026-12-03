@@ -2,6 +2,7 @@ import { isKnownMastodonHost, isPublicHost, type MastodonRef } from "../lib/mast
 import type { MastodonThread } from "../types/mastodon";
 import type { XLinkCard, XMedia, XPost } from "../types/x";
 import { ALLOWED_IMAGE_HOST, readLimitedBody } from "./img.ts";
+import { JSON_HEADERS } from "./upstream.ts";
 
 // Posts are read from the server's public API: the post, then its context
 // (the posts above it and the replies under it). A server that isn't on the
@@ -20,11 +21,6 @@ const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
 const UNREACHABLE_SECONDS = 600;
 const MEDIA_HOST_SECONDS = 86_400;
-
-const HEADERS = {
-  Accept: "application/json",
-  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
-};
 
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
 const NOT_FOUND = "That post doesn't exist, was deleted or isn't public.";
@@ -45,7 +41,7 @@ const getJson = async (url: string, maxBytes: number): Promise<unknown> => {
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: HEADERS,
+      headers: JSON_HEADERS,
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
