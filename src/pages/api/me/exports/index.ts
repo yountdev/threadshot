@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 
+import { startOfUtcDay } from "../../../../lib/time";
 import { fail, json, nowMs, readJson, requireUser, unavailable } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
@@ -14,7 +15,6 @@ import {
   historyListQuery,
   parseCursor,
   searchTerms,
-  startOfUtcDay,
   toExport,
   TRIM_EXPORTS_SQL,
 } from "../../../../server/historyCore";

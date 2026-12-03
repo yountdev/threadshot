@@ -116,9 +116,6 @@ export const parseCursor = (input: string | null): { createdAt: number; id: stri
 
 export const cursorFor = (entry: { created_at: number; id: string }) => `${entry.created_at}.${entry.id}`;
 
-// Midnight UTC, when the daily cap and D1's own daily limits start over.
-export const startOfUtcDay = (now: number) => now - (now % (24 * 60 * 60 * 1000));
-
 export interface ExportRow {
   id: string;
   created_at: number;
@@ -213,8 +210,6 @@ export const cleanTagList = (input: unknown): string[] | null => {
   }
   return names.size <= TAGS_PER_ENTRY ? [...names.values()] : null;
 };
-
-export const historyEditDay = (now: number) => Math.floor(startOfUtcDay(now) / 86_400_000);
 
 // Counts one change and returns the new count. It stops one past the cap, so
 // a run of refused changes can't grow it.

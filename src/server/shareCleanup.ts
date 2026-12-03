@@ -3,6 +3,7 @@
 // handful of D1 queries and R2 calls, and anything left over is picked up
 // the next night.
 
+import { HOUR_MS } from "../lib/time.ts";
 import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
 import {
   DELETED_KEEP_MS,
@@ -17,7 +18,7 @@ import {
 export const BATCH = 1000;
 export const SWEEP_PAGES = 2;
 // Leaves keys alone while an upload may still be in flight.
-export const SWEEP_GRACE_MS = 60 * 60 * 1000;
+export const SWEEP_GRACE_MS = HOUR_MS;
 export const SWEEP_CURSOR_KEY = "share-cleanup:after";
 
 export interface ShareCleanupResult {

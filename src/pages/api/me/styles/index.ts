@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 
+import { utcDay } from "../../../../lib/time";
 import {
   fail,
   json,
@@ -17,7 +18,6 @@ import {
   STYLE_DAILY_WRITES,
   STYLES_MAX,
   type StyleRow,
-  styleWriteDay,
   toStyle,
   withinWritesSql,
 } from "../../../../server/stylesCore";
@@ -64,7 +64,7 @@ export const POST: APIRoute = async (context) => {
   const now = nowMs();
   try {
     const [counted, saved] = await auth.db.batch([
-      auth.db.prepare(countWriteSql).bind(styleWriteDay(now), auth.userId),
+      auth.db.prepare(countWriteSql).bind(utcDay(now), auth.userId),
       auth.db
         .prepare(
           `INSERT INTO styles (id, user_id, name, settings, created_at, updated_at)

@@ -2,9 +2,9 @@
 import Base from "../../layouts/Base.astro";
 import Card from "../../components/admin/Card.astro";
 import { env } from "cloudflare:workers";
+import { startOfUtcDay } from "../../lib/time";
 import { currentUserId, database, nowMs } from "../../server/accounts";
 import { isAdmin } from "../../server/adminStats";
-import { startOfUtcDay } from "../../server/historyCore";
 import {
   isShareId,
   PLATFORM_NAMES,

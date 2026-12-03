@@ -2,6 +2,8 @@
 // for the whole site, counted in KV. KV is eventually consistent, so a burst across
 // data centers can run a few past a cap; the per-minute limit covers that.
 
+import { DAY_SECONDS } from "../lib/time.ts";
+
 export const ACCOUNT_DAILY_LIMIT = 10;
 export const VISITOR_DAILY_LIMIT = 30;
 export const SITE_DAILY_LIMIT = 200;
@@ -15,7 +17,7 @@ export type QuotaResult =
   | { available: true }
   | { available: false; reason: "signin" | "account" | "site"; retryAfter: number };
 
-const TTL_SECONDS = 2 * 24 * 60 * 60;
+const TTL_SECONDS = 2 * DAY_SECONDS;
 
 const day = (now: Date) => now.toISOString().slice(0, 10);
 

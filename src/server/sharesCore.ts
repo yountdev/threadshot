@@ -1,9 +1,8 @@
 // Public share pages: limits and checks with no Worker bindings, so the tests
 // can load them.
 
+import { DAY_MS } from "../lib/time.ts";
 import { canonicalSourceUrl, cleanTitle, type ExportPlatform } from "./historyCore.ts";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const SHARE_DAYS = 30;
 export const SHARE_TTL_MS = SHARE_DAYS * DAY_MS;

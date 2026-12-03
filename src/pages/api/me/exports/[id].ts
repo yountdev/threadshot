@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 
+import { utcDay } from "../../../../lib/time";
 import { fail, json, nowMs, readJson, requireUser, unavailable } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
@@ -10,7 +11,6 @@ import {
   type ExportRow,
   HISTORY_DAILY_EDITS,
   HISTORY_PINS_MAX,
-  historyEditDay,
   TAGS_MAX,
   toExport,
   withinEditsSql,
@@ -65,7 +65,7 @@ export const PATCH: APIRoute = async (context) => {
 
     const now = nowMs();
     const owned = "EXISTS (SELECT 1 FROM exports WHERE id = ? AND user_id = ?)";
-    const statements = [db.prepare(countEditSql).bind(historyEditDay(now), auth.userId)];
+    const statements = [db.prepare(countEditSql).bind(utcDay(now), auth.userId)];
     if (pinned !== undefined) {
       statements.push(
         db

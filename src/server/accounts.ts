@@ -1,6 +1,7 @@
 import type { APIContext } from "astro";
 import { env } from "cloudflare:workers";
 
+import { DAY_MS, DAY_SECONDS } from "../lib/time";
 import {
   CHALLENGE_SECONDS,
   generateRecoveryCodes,
@@ -14,8 +15,6 @@ import {
 import { limitVisitor } from "./edge";
 import { isSameOrigin } from "./sameOrigin";
 import { isAllowedXClient } from "./xAccess";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const nowMs = () => Date.now();
 
@@ -69,7 +68,7 @@ export const setSessionCookie = (context: APIContext, token: string) => {
     secure: context.url.protocol === "https:",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
+    maxAge: SESSION_DAYS * DAY_SECONDS,
   });
 };
 
