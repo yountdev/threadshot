@@ -3,7 +3,8 @@ import type { APIContext, APIRoute } from "astro";
 import { edgeCached } from "../../server/edge";
 import { json, NOT_CACHED } from "../../server/http";
 import { countLoad } from "../../server/stats";
-import { fetchHnThread, HN_ITEM_ID, HnApiError } from "../../server/hn";
+import { fetchHnThread, HN_ITEM_ID } from "../../server/hn";
+import { UpstreamError } from "../../server/upstream";
 import { NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
 // Threads on Hacker News grow faster than posts on X, so a thread is kept in
@@ -38,7 +39,7 @@ const load = async (id: number, context: APIContext) => {
   try {
     return json(await fetchHnThread(id), 200, CACHED);
   } catch (error) {
-    const status = error instanceof HnApiError ? error.status : 502;
+    const status = error instanceof UpstreamError ? error.status : 502;
     return json(
       { error: status === 502 ? "Hacker News did not answer. Try again in a moment." : (error as Error).message },
       status,

@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import {
-  fetchXPost,
-  fetchXReplies,
-  MAX_ANCESTORS,
-  MAX_REPLIES,
-  XApiError,
-} from "../src/server/x.ts";
+import { UpstreamError } from "../src/server/upstream.ts";
+import { fetchXPost, fetchXReplies, MAX_ANCESTORS, MAX_REPLIES } from "../src/server/x.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -93,9 +88,9 @@ test("keeps emoji intact, since positions count code points", async () => {
 
 test("reports deleted and missing posts", async () => {
   respondWith({ __typename: "TweetTombstone" });
-  await assert.rejects(fetchXPost("3"), (error: unknown) => error instanceof XApiError && error.status === 404);
+  await assert.rejects(fetchXPost("3"), (error: unknown) => error instanceof UpstreamError && error.status === 404);
   respondWith({}, 404);
-  await assert.rejects(fetchXPost("4"), (error: unknown) => error instanceof XApiError && error.status === 404);
+  await assert.rejects(fetchXPost("4"), (error: unknown) => error instanceof UpstreamError && error.status === 404);
 });
 
 test("loads the parent on its own to get the post it quotes", async () => {

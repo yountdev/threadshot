@@ -1,4 +1,5 @@
 import { checkCredentials } from "../lib/credentialRules";
+import { UpstreamError } from "./upstream";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
 // request, are used to get a token, and are never stored or logged here; only
@@ -13,15 +14,6 @@ export interface RedditCredentials {
 
 // The credentials are missing, malformed or rejected by Reddit.
 export class CredentialsError extends Error {}
-
-export class RedditApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string
-  ) {
-    super(message);
-  }
-}
 
 export const parseCredentials = (value: unknown): RedditCredentials => {
   const { clientId, clientSecret } = (value ?? {}) as Record<string, unknown>;
@@ -72,7 +64,7 @@ const requestToken = async (credentials: RedditCredentials) => {
     );
   }
   if (!res.ok) {
-    throw new RedditApiError(res.status, `Reddit's login returned ${res.status}.`);
+    throw new UpstreamError(res.status, `Reddit's login returned ${res.status}.`);
   }
 
   const json = (await res.json()) as {

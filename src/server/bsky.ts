@@ -1,6 +1,6 @@
 import type { BskyThread } from "../types/bsky";
 import type { XAuthor, XLinkCard, XMedia, XPost } from "../types/x";
-import { JSON_HEADERS } from "./upstream.ts";
+import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Bluesky's public AppView answers without an account. One request reads the
 // post, the posts above it and its replies.
@@ -15,15 +15,6 @@ export const BSKY_RKEY = /^[a-zA-Z0-9._~-]{1,64}$/;
 
 // Accounts that asked to be hidden from people who aren't signed in.
 const LOGGED_OUT_HIDDEN = "!no-unauthenticated";
-
-export class BskyApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const NOT_FOUND = "That Bluesky post doesn't exist or was deleted.";
 const NO_ANSWER = "Bluesky did not answer. Try again in a moment.";
@@ -294,10 +285,10 @@ const withParents = (post: XPost, node: ThreadNode | undefined, height = PARENT_
 export const threadOf = (response: ThreadResponse): BskyThread => {
   const root = response.thread;
   if (!isPostNode(root)) {
-    throw new BskyApiError(404, NOT_FOUND);
+    throw new UpstreamError(404, NOT_FOUND);
   }
   if (isHidden(root.post.author)) {
-    throw new BskyApiError(403, SIGNED_IN_ONLY);
+    throw new UpstreamError(403, SIGNED_IN_ONLY);
   }
   const post = withParents(postOf(root.post), root.parent);
   if (isPostNode(root.parent)) {
@@ -326,16 +317,16 @@ export const fetchBskyThread = async (actor: string, rkey: string): Promise<Bsky
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new BskyApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
   if (res.status === 400) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     if (body?.error === "NotFound" || body?.error === "InvalidRequest") {
-      throw new BskyApiError(404, NOT_FOUND);
+      throw new UpstreamError(404, NOT_FOUND);
     }
   }
   if (!res.ok) {
-    throw new BskyApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
   return threadOf((await res.json()) as ThreadResponse);
 };

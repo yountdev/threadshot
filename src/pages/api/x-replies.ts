@@ -2,7 +2,8 @@ import type { APIContext, APIRoute } from "astro";
 
 import { edgeCached } from "../../server/edge";
 import { json, NOT_CACHED } from "../../server/http";
-import { fetchXReplies, X_POST_ID, XApiError } from "../../server/x";
+import { UpstreamError } from "../../server/upstream";
+import { fetchXReplies, X_POST_ID } from "../../server/x";
 import { CACHED, NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
 // A post is kept in Cloudflare's cache for an hour, so repeat requests for the
@@ -36,7 +37,7 @@ const load = async (id: string, context: APIContext) => {
   try {
     return json(await fetchXReplies(id), 200, CACHED);
   } catch (error) {
-    const status = error instanceof XApiError ? error.status : 502;
+    const status = error instanceof UpstreamError ? error.status : 502;
     return json(
       { error: (error as Error).message },
       status,

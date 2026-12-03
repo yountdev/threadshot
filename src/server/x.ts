@@ -1,5 +1,5 @@
 import type { XAuthor, XLinkCard, XMedia, XPost, XVerified } from "../types/x";
-import { JSON_HEADERS } from "./upstream.ts";
+import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // FxTwitter's public API, which has the whole text of a long post.
 const FULL_TEXT_URL = "https://api.fxtwitter.com/status/";
@@ -10,15 +10,6 @@ const FULL_TEXT_TIMEOUT_MS = 4000;
 const SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result";
 
 export const X_POST_ID = /^\d{1,25}$/;
-
-export class XApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const tokenFor = (id: string) =>
   ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
@@ -342,17 +333,17 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
 
   const res = await fetch(url, { headers: JSON_HEADERS });
   if (res.status === 404) {
-    throw new XApiError(404, "X could not find that post.");
+    throw new UpstreamError(404, "X could not find that post.");
   }
   if (!res.ok) {
-    throw new XApiError(502, `X returned ${res.status}.`);
+    throw new UpstreamError(502, `X returned ${res.status}.`);
   }
   const data = (await res.json().catch(() => null)) as RawPost | null;
   if (data?.__typename === "TweetTombstone") {
-    throw new XApiError(404, "That post is not available. It may be deleted, private or age-restricted.");
+    throw new UpstreamError(404, "That post is not available. It may be deleted, private or age-restricted.");
   }
   if (!data?.id_str || !data.user) {
-    throw new XApiError(404, "X could not find that post.");
+    throw new UpstreamError(404, "X could not find that post.");
   }
   return data;
 };
@@ -586,7 +577,7 @@ export const fetchXReplies = async (id: string): Promise<XPost[]> => {
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (!res?.ok) {
-    throw new XApiError(502, "Could not load the replies.");
+    throw new UpstreamError(502, "Could not load the replies.");
   }
   const body = (await res.json().catch(() => null)) as { replies?: unknown } | null;
   const replies = Array.isArray(body?.replies) ? (body.replies as FxStatus[]) : [];

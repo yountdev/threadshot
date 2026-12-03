@@ -1,5 +1,5 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { JSON_HEADERS } from "./upstream.ts";
+import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Hacker News's own API has every item in its ranked order, one item per
 // request. Workers Free allows 50 requests out per visit, so a big thread's
@@ -16,15 +16,6 @@ export const MAX_FIREBASE_ITEMS = 40;
 export const MAX_COMMENTS = 1500;
 // How far up a comment link walks to find its story without Algolia.
 const MAX_PARENT_HOPS = 10;
-
-export class HnApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 interface FirebaseItem {
   id: number;
@@ -57,13 +48,13 @@ const getJson = async <T>(url: string): Promise<T | null> => {
   try {
     res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
+    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
   }
   if (res.status === 404) {
     return null;
   }
   if (!res.ok) {
-    throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
+    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
   }
   return (await res.json()) as T | null;
 };
@@ -245,7 +236,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
   const reader = new ItemReader();
   const item = await reader.read(id);
   if (!item || item.deleted || !item.type) {
-    throw new HnApiError(404, NOT_FOUND);
+    throw new UpstreamError(404, NOT_FOUND);
   }
 
   let story: FirebaseItem | null = item;
@@ -260,10 +251,10 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     story = storyId === null ? null : await reader.read(storyId);
     root = item;
   } else if (!STORY_TYPES.has(item.type)) {
-    throw new HnApiError(404, NOT_FOUND);
+    throw new UpstreamError(404, NOT_FOUND);
   }
   if (!story || story.deleted || !STORY_TYPES.has(story.type ?? "")) {
-    throw new HnApiError(404, NOT_FOUND);
+    throw new UpstreamError(404, NOT_FOUND);
   }
 
   const isWholeTree = await reader.readTree(root.kids ?? []);

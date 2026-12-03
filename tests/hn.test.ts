@@ -4,12 +4,8 @@ import { afterEach, test } from "node:test";
 import { editorTargetFor, editorTargetInText } from "../src/lib/links.ts";
 import { pasteActionFor, platformName } from "../src/lib/pasteAnywhere.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
-import {
-  fetchHnThread,
-  hnHtml,
-  HnApiError,
-  MAX_FIREBASE_ITEMS,
-} from "../src/server/hn.ts";
+import { fetchHnThread, hnHtml, MAX_FIREBASE_ITEMS } from "../src/server/hn.ts";
+import { UpstreamError } from "../src/server/upstream.ts";
 import type { HnComment } from "../src/types/hn.ts";
 
 const realFetch = globalThis.fetch;
@@ -167,7 +163,7 @@ test("a comment Algolia hasn't indexed walks up to its story", async () => {
 
 test("missing items and HN outages", async () => {
   serve({});
-  await assert.rejects(fetchHnThread(5), (error) => error instanceof HnApiError && error.status === 404);
+  await assert.rejects(fetchHnThread(5), (error) => error instanceof UpstreamError && error.status === 404);
   globalThis.fetch = async () => new Response("", { status: 500 });
-  await assert.rejects(fetchHnThread(5), (error) => error instanceof HnApiError && error.status === 502);
+  await assert.rejects(fetchHnThread(5), (error) => error instanceof UpstreamError && error.status === 502);
 });
