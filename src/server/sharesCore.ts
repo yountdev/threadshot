@@ -31,8 +31,6 @@ export const REMOVED_KEEP_MS = 365 * DAY_MS;
 // Resolved reports, after the link is gone.
 export const DELETED_KEEP_MS = SHARE_TTL_MS;
 
-export type ShareStatus = "pending" | "uploading" | "live" | "held" | "expired" | "deleted" | "removed";
-
 export const SHARE_ID_LENGTH = 8;
 const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const SHARE_ID = new RegExp(`^[${ID_ALPHABET}]{${SHARE_ID_LENGTH}}$`);

@@ -1,6 +1,6 @@
 // A fixed-window limit per key (a visitor's IP), kept in this isolate's memory.
-// Used for /api/img. X post/reply routes use Cloudflare Workers rate-limit
-// bindings in wrangler.jsonc via src/server/edge.ts instead.
+// Used for /api/img. Every other route uses the Workers rate-limit bindings
+// in wrangler.jsonc, via src/server/edge.ts.
 
 interface Window {
   start: number;

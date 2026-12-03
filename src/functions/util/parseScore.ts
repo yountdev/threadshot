@@ -1,7 +1,1 @@
-export const parseScore = (score: number) => {
-  if (score === 1) {
-    return `${score} point`;
-  } else {
-    return `${score} points`;
-  }
-};
+export const parseScore = (score: number) => (score === 1 ? "1 point" : `${score} points`);

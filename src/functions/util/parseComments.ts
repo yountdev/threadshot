@@ -1,18 +1,6 @@
 import type { RedditComment, ListedRawComment } from "../../types/reddit";
 import { parseComment } from "./parseComment";
 
-export const parseComments = (
-  comments: ListedRawComment[],
-  modhash: string
-): Array<RedditComment> => {
-  const output: Array<RedditComment> = [];
-  comments.forEach((item) => {
-    if (item.kind === "t1") {
-      const comment = parseComment(item.data, modhash);
-      output.push(comment);
-    } else {
-      // Comment was a more children object, out of scope for threadshot.app.
-    }
-  });
-  return output;
-};
+// "More replies" stubs are dropped: the editor shows what the listing holds.
+export const parseComments = (comments: ListedRawComment[], modhash: string): RedditComment[] =>
+  comments.flatMap((item) => (item.kind === "t1" ? [parseComment(item.data, modhash)] : []));

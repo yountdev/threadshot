@@ -3,8 +3,8 @@ import type { APIContext } from "astro";
 import { type LimitName, limitVisitor } from "./edge";
 import { isAllowedXClient } from "./xAccess";
 
-// Cache headers for Cloudflare's Cache API (see edgeCached). CDN-Cache-Control
-// is a Vercel-era name; Workers uses Cache-Control s-maxage instead.
+// Cache headers for Cloudflare's Cache API (see edgeCached), which keys on
+// s-maxage.
 export const CACHED = { "Cache-Control": "public, max-age=300, s-maxage=3600" };
 export const NOT_FOUND_CACHE = { "Cache-Control": "public, max-age=60, s-maxage=60" };
 export const NOT_CACHED = { "Cache-Control": "no-store" };
