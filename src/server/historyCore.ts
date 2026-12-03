@@ -131,6 +131,8 @@ export interface ExportRow {
 }
 
 // The columns toExport reads, with the entry's tag names as a JSON array.
+// The share's statuses are LIVE_STATUSES, written out because sharesCore
+// imports this module.
 export const EXPORT_COLUMNS = `exports.id, exports.created_at, exports.platform, exports.source_url,
   exports.title, exports.kind, exports.settings, exports.has_thumbnail, exports.pinned_at,
   (SELECT json_group_array(name) FROM (

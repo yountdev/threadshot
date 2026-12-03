@@ -221,6 +221,8 @@ export const PLATFORM_NAMES: Record<string, string> = {
 
 // Statuses that hold an image in shares/ and count toward the caps.
 export const UP_STATUSES = "('pending', 'uploading', 'live', 'held')";
+// Statuses of a link whose page is up.
+export const LIVE_STATUSES = "('live', 'held')";
 
 // How a link looks to its owner in history and on the account page.
 export interface ShareRow {

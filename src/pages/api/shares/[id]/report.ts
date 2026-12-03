@@ -11,6 +11,7 @@ import {
   HOLD_AT_ONCE,
   isReportReason,
   isShareId,
+  LIVE_STATUSES,
 } from "../../../../server/sharesCore";
 
 // Anyone with the link can report it, no account needed. Once a review has
@@ -44,7 +45,7 @@ export const POST: APIRoute = async (context) => {
   const now = nowMs();
   try {
     const share = await db
-      .prepare("SELECT status FROM shares WHERE id = ? AND status IN ('live', 'held') AND expires_at > ?")
+      .prepare(`SELECT status FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?`)
       .bind(id, now)
       .first();
     if (!share) {
@@ -67,7 +68,7 @@ export const POST: APIRoute = async (context) => {
                (restored_at IS NULL AND EXISTS (SELECT 1 FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL AND reason IN (SELECT value FROM json_each(?2))))
                OR (SELECT COUNT(*) FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL) >= ?3)
                THEN 'held' ELSE status END
-           WHERE id = ?1 AND status IN ('live', 'held')`
+           WHERE id = ?1 AND status IN ${LIVE_STATUSES}`
         )
         .bind(id, JSON.stringify(HOLD_AT_ONCE), HOLD_AFTER_REPORTS),
     ]);

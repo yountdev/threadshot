@@ -7,6 +7,7 @@ import { currentUserId, database, nowMs } from "../../server/accounts";
 import { isAdmin } from "../../server/adminStats";
 import {
   isShareId,
+  LIVE_STATUSES,
   PLATFORM_NAMES,
   REPORT_REASONS,
   SHARE_STORAGE_BUDGET,
@@ -91,7 +92,7 @@ try {
     db
       .prepare(
         `SELECT
-           (SELECT COUNT(*) FROM shares WHERE status IN ('live', 'held') AND expires_at > ?1) AS up,
+           (SELECT COUNT(*) FROM shares WHERE status IN ${LIVE_STATUSES} AND expires_at > ?1) AS up,
            (SELECT COUNT(*) FROM shares WHERE created_at >= ?2) AS today,
            (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE status IN ${UP_STATUSES} OR preserved = 1) AS stored,
            (SELECT COUNT(*) FROM share_blocks WHERE kind = 'user') AS blocked`

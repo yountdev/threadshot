@@ -11,6 +11,7 @@ import {
   newShareId,
   quotaRefusal,
   INSERT_SHARE_SQL,
+  LIVE_STATUSES,
   SHARE_LIVE_MAX,
   SHARE_MAX_BYTES,
   SHARE_TTL_MS,
@@ -55,7 +56,7 @@ export const GET: APIRoute = async (context) => {
     const { results } = await auth.db
       .prepare(
         `SELECT id, created_at, expires_at, status, title, source_url, platform FROM shares
-         WHERE user_id = ? AND status IN ('live', 'held') AND expires_at > ?
+         WHERE user_id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?
          ORDER BY created_at DESC LIMIT ?`
       )
       .bind(auth.userId, nowMs(), SHARE_LIVE_MAX)
