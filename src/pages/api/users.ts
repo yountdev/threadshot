@@ -22,7 +22,8 @@ export const POST = redditRoute(
     const icons: Record<string, string> = {};
     await Promise.all(
       batches.map(async (batch) => {
-        const upstream = await redditFetch(`/api/user_data_by_account_ids?ids=${batch.join(",")}`, credentials);
+        const path = `/api/user_data_by_account_ids?ids=${batch.join(",")}`;
+        const upstream = await redditFetch(path, credentials);
         if (!upstream.ok) {
           return;
         }

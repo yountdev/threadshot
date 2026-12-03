@@ -38,10 +38,13 @@ export const xMedia = (post: XPost): EditorMedia[] => {
 export const redditMedia = (submission: RedditSubmission | undefined): EditorMedia[] => {
   if (submission?.linkType === "image" && submission.url) {
     const src = proxiedImageSrc(submission.url);
+    if (!src) {
+      return [];
+    }
     const video = gifVideo(submission);
-    return src
-      ? [video ? { key: submission.url, src, isVideo: true, isGif: true, video } : { key: submission.url, src }]
-      : [];
+    return [
+      video ? { key: submission.url, src, isVideo: true, isGif: true, video } : { key: submission.url, src },
+    ];
   }
   const videoUrl = submission?.media?.reddit_video?.fallback_url;
   const previewUrl = submission?.preview?.images[0]?.source.url;

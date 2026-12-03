@@ -56,7 +56,12 @@ export const isXThread = (value: unknown): value is { post: XPost; replies: XPos
 
 export const fetchXPost = async (id: string, signal?: AbortSignal): Promise<XPost> =>
   cleanedXPost(
-    await fetchChecked(`/api/x?${new URLSearchParams({ id })}`, isXPost, "X sent a post this app can't read.", signal)
+    await fetchChecked(
+      `/api/x?${new URLSearchParams({ id })}`,
+      isXPost,
+      "X sent a post this app can't read.",
+      signal
+    )
   );
 
 export const fetchXReplies = async (
