@@ -1,3 +1,4 @@
+import { escapeHtml } from "../lib/escapeHtml.ts";
 import type { BskyThread } from "../types/bsky";
 import type { XAuthor, XLinkCard, XMedia, XPost } from "../types/x";
 import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
@@ -102,9 +103,6 @@ interface ThreadResponse {
 
 const isHidden = (author: ProfileView | undefined) =>
   !author || Boolean(author.labels?.some((label) => label.val === LOGGED_OUT_HIDDEN));
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const LINK_FEATURES = new Set([
   "app.bsky.richtext.facet#link",

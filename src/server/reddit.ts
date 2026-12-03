@@ -1,4 +1,5 @@
 import { checkCredentials } from "../lib/credentialRules";
+import { sha256Hex } from "./authCore";
 import { UpstreamError } from "./upstream";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
@@ -31,15 +32,8 @@ export const parseCredentials = (value: unknown): RedditCredentials => {
 const tokens = new Map<string, { token: string; expiresAt: number }>();
 const MAX_CACHED_TOKENS = 200;
 
-const tokenKey = async ({ clientId, clientSecret }: RedditCredentials) => {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${clientId}:${clientSecret ?? ""}`)
-  );
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-};
+const tokenKey = ({ clientId, clientSecret }: RedditCredentials) =>
+  sha256Hex(`${clientId}:${clientSecret ?? ""}`);
 
 // An app with a secret (script or web) uses the standard app login. An
 // installed app has no secret, so it uses Reddit's installed-client login.

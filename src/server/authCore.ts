@@ -19,10 +19,11 @@ export const base64url = (bytes: Uint8Array) =>
 export const randomToken = (byteCount = 32) =>
   base64url(crypto.getRandomValues(new Uint8Array(byteCount)));
 
-export const sha256Hex = async (text: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-};
+export const toHex = (bytes: ArrayBuffer) =>
+  [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+export const sha256Hex = async (text: string) =>
+  toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
 export const hmacSha256Hex = async (key: string, text: string) => {
   const cryptoKey = await crypto.subtle.importKey(
@@ -32,8 +33,7 @@ export const hmacSha256Hex = async (key: string, text: string) => {
     false,
     ["sign"]
   );
-  const mac = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(text));
-  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return toHex(await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(text)));
 };
 
 // Hashes to look a recovery code up by, newest scheme first. With a key, codes

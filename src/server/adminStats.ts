@@ -1,6 +1,8 @@
 // Admin stats: SQL for Workers Analytics Engine, a cached reader, and the D1
 // account counts. Pure helpers only at module level so node tests can import it.
 
+import { sha256Hex } from "./authCore.ts";
+
 export const RANGES = [7, 30, 90] as const;
 export type Range = (typeof RANGES)[number];
 
@@ -84,11 +86,6 @@ const toNumbers = (row: Record<string, unknown>): Row =>
       typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : String(value ?? ""),
     ])
   );
-
-const sha256Hex = async (text: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
 
 const CACHE_SECONDS = 300;
 

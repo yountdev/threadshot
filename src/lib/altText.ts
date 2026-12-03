@@ -2,6 +2,7 @@ import { applyCensoring } from "../functions/util/censorText.ts";
 import type { HnComment, HnStory } from "../types/hn";
 import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
+import { escapeHtml } from "./escapeHtml.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
 // built from the post and the editor's choices, so what is redacted or left
@@ -313,9 +314,6 @@ const listedMedia = (media: MediaItem[], hidden: string[]): MediaDetail[] =>
       kind: item.isGif ? "gif" : item.isVideo ? "video" : "photo",
       seconds: item.duration,
     }));
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export const redditAltText = (
   submission: RedditSubmission,
