@@ -1,15 +1,9 @@
 <script lang="ts">
-  import BookmarkSimple from "phosphor-svelte/lib/BookmarkSimple";
   import CaretDown from "phosphor-svelte/lib/CaretDown";
   import ClipboardText from "phosphor-svelte/lib/ClipboardText";
-  import Check from "phosphor-svelte/lib/Check";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
-  import Export from "phosphor-svelte/lib/Export";
 
   import type { Snippet } from "svelte";
 
-  import { bookmarkletHref } from "../lib/bookmarklet";
   import { credentials } from "../lib/credentials.svelte";
   import { detectDevice, extensionBrowserFor, methodsFor, type SendMethod } from "../lib/device";
   import { editorTargetInText, mastodonTargetInText } from "../lib/links";
@@ -17,18 +11,8 @@
   import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
   import Connect from "./Connect.svelte";
   import PasteHint from "./PasteHint.svelte";
+  import SendSteps, { type InstallTool } from "./SendSteps.svelte";
   import TryMastodon from "./TryMastodon.svelte";
-  import Segmented from "./ui/Segmented.svelte";
-
-  const INSTALL_COMMANDS = {
-    curl: "curl -fsSL https://threadshot.app/extension.sh | sh",
-    git: `git clone ${__REPOSITORY__.cloneUrl} && threadshot/extension/install.sh`,
-  };
-  const INSTALL_TOOLS = [
-    { value: "curl", text: "curl" },
-    { value: "git", text: "git clone" },
-  ] as const;
-  const INSTALL_GUIDE = "/install-extension";
 
   // The Chrome, Edge and Firefox extensions are not in their stores yet, so
   // they come from the repository's latest release.
@@ -129,29 +113,11 @@
     return () => window.removeEventListener("hashchange", readHash);
   });
 
+  let installTool = $state<InstallTool>("curl");
   let link = $state("");
   let error = $state("");
-  let copyState = $state<{ what: "command" | "bookmark"; result: "copied" | "failed" } | null>(null);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
-  let installTool = $state<keyof typeof INSTALL_COMMANDS>("curl");
-  const installCommand = $derived(INSTALL_COMMANDS[installTool]);
 
   const isConnected = $derived(credentials.value !== null);
-  const bookmark = bookmarkletHref(window.location.origin);
-  const copyResult = (what: "command" | "bookmark") =>
-    copyState?.what === what ? copyState.result : null;
-
-  const copy = async (what: "command" | "bookmark", text: string) => {
-    let result: "copied" | "failed" = "copied";
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      result = "failed";
-    }
-    clearTimeout(copyTimer);
-    copyState = { what, result };
-    copyTimer = setTimeout(() => (copyState = null), 2000);
-  };
 
   const NOT_A_LINK = "That does not look like a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon.";
 
@@ -260,138 +226,6 @@
   </div>
 {/snippet}
 
-{#snippet step(number: number, content: Snippet)}
-  <li class="flex items-baseline gap-3">
-    <span class="heading text-2xl leading-none tabular-nums">{number}</span>
-    <span>{@render content()}</span>
-  </li>
-{/snippet}
-
-{#snippet shortcutSteps()}
-  {#if device === "ios"}
-    <a class="btn btn-primary self-start" href="/threadshot.shortcut">
-      <Export size={20} weight="bold" aria-hidden="true" />
-      Add the Shortcut
-    </a>
-  {:else}
-    <div class="flex flex-col gap-1">
-      <p class="font-semibold">Open this page on your iPhone or iPad to add it.</p>
-      <p class="text-sm text-ink-2">
-        Or
-        <a class="link" href="/threadshot.shortcut" download>download the Shortcut</a>
-        anyway.
-      </p>
-    </div>
-  {/if}
-  {#if platform === "x"}
-    <ol class="flex flex-col gap-3">
-      {#snippet shareFromX()}
-        In the X app, tap Share on a post and choose threadshot.
-      {/snippet}
-      {#snippet runWithCopiedLink()}
-        Or copy a post's link and run threadshot from your Home Screen, a
-        widget, Siri or the Action button. No Share sheet needed.
-      {/snippet}
-      {@render step(1, shareFromX)}
-      {@render step(2, runWithCopiedLink)}
-    </ol>
-  {:else}
-    <ol class="flex flex-col gap-3">
-      {#snippet allowScripts()}
-        In Settings, go to Shortcuts, then Advanced, and turn on Allow Running
-        Scripts.
-      {/snippet}
-      {#snippet share()}
-        In Safari, tap Safari's Share button on a post and choose threadshot.
-      {/snippet}
-      {@render step(1, allowScripts)}
-      {@render step(2, share)}
-    </ol>
-  {/if}
-{/snippet}
-
-{#snippet betaExtensionSteps(browser: (typeof BETA_EXTENSIONS)[keyof typeof BETA_EXTENSIONS])}
-  <a class="btn btn-primary self-start" href={__REPOSITORY__.releasesUrl} rel="noopener">
-    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-    Download for {browser.name}
-  </a>
-  <ol class="flex flex-col gap-3">
-    {#snippet download()}
-      Download the {browser.name} zip from the latest release{browser.name === "Firefox" ? "." : ", then unzip it."}
-    {/snippet}
-    {#snippet load()}
-      {#if browser.name === "Firefox"}
-        Open <code class="font-mono text-sm wrap-anywhere">{browser.page}</code>, click Load Temporary
-        Add-on and choose the zip.
-      {:else}
-        Open <code class="font-mono text-sm">{browser.page}</code>, turn on Developer mode, click
-        Load unpacked and choose the folder.
-      {/if}
-    {/snippet}
-    {#snippet use()}
-      Click Threadshot in the toolbar on any {site} post.
-    {/snippet}
-    {@render step(1, download)}
-    {@render step(2, load)}
-    {@render step(3, use)}
-  </ol>
-  <p class="text-sm text-ink-2">
-    {browser.name === "Firefox"
-      ? "Beta. Until it is signed by Mozilla, Firefox removes it when it restarts."
-      : "Beta. Not in the store yet, so keep the folder where it is."}
-    <a class="link" href={INSTALL_GUIDE}>Install guide</a>
-  </p>
-{/snippet}
-
-{#snippet extensionSteps()}
-  {#if betaExtension}
-    {@render betaExtensionSteps(betaExtension)}
-  {:else}
-    <Segmented
-      class="w-fit"
-      label="Install with"
-      options={INSTALL_TOOLS}
-      bind:value={installTool}
-    />
-    <div class="flex items-start gap-1 rounded-ui bg-canvas pl-3">
-      <code class="min-w-0 flex-1 py-3 font-mono text-sm wrap-anywhere">
-        {installCommand}
-      </code>
-      <button
-        class="btn-icon"
-        aria-label={copyResult("command") === "copied"
-          ? "Copied"
-          : copyResult("command") === "failed"
-            ? "Couldn't copy"
-            : "Copy command"}
-        onclick={() => copy("command", installCommand)}
-        type="button"
-      >
-        {#if copyResult("command") === "copied"}
-          <Check size={18} weight="bold" aria-hidden="true" />
-        {:else}
-          <Copy size={18} weight="bold" aria-hidden="true" />
-        {/if}
-      </button>
-    </div>
-    <ol class="flex flex-col gap-3">
-      {#snippet install()}
-        Quit Safari and run this in Terminal.
-      {/snippet}
-      {#snippet enable()}
-        Turn on Threadshot in Safari's Extensions settings, then click it on any
-        {site} post.
-      {/snippet}
-      {@render step(1, install)}
-      {@render step(2, enable)}
-    </ol>
-    <p class="text-sm text-ink-2">
-      Needs Safari 27 and Full Disk Access for Terminal.
-      <a class="link" href={INSTALL_GUIDE}>Install guide</a>
-    </p>
-  {/if}
-{/snippet}
-
 {#snippet keyForm()}
   <Connect isEmbedded />
 
@@ -428,65 +262,6 @@
   {/if}
 {/snippet}
 
-{#snippet bookmarkSteps()}
-  {#if device === "android"}
-    <button
-      class="btn btn-primary self-start"
-      onclick={() => copy("bookmark", bookmark)}
-      type="button"
-    >
-      {#if copyResult("bookmark") === "copied"}
-        <Check size={20} weight="bold" aria-hidden="true" />
-        Copied
-      {:else if copyResult("bookmark") === "failed"}
-        <Copy size={20} weight="bold" aria-hidden="true" />
-        Couldn't copy
-      {:else}
-        <Copy size={20} weight="bold" aria-hidden="true" />
-        Copy bookmark code
-      {/if}
-    </button>
-    <ol class="flex flex-col gap-3">
-      {#snippet paste()}
-        Save any page as a bookmark named threadshot, with this code as its URL.
-      {/snippet}
-      {#snippet open()}
-        On a {site} post, type threadshot in the address bar and tap it.
-      {/snippet}
-      {@render step(1, paste)}
-      {@render step(2, open)}
-    </ol>
-    {#if platform === "x"}
-      <p class="text-sm text-ink-2">
-        Using the X app? Add threadshot.app to your Home screen from your
-        browser's menu, then share posts to it from the X app.
-      </p>
-    {/if}
-  {:else}
-    <a
-      class="btn btn-primary cursor-grab self-start active:cursor-grabbing"
-      draggable="true"
-      href={bookmark}
-    >
-      <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
-      Send to threadshot.app
-    </a>
-    <ol class="flex flex-col gap-3">
-      {#snippet drag()}
-        Drag this button to your bookmarks bar.
-      {/snippet}
-      {#snippet click()}
-        Click it on any {site} post.
-      {/snippet}
-      {@render step(1, drag)}
-      {@render step(2, click)}
-    </ol>
-    {#if device === "ios"}
-      <p class="text-sm text-ink-2">For computers. Not compatible with mobile.</p>
-    {/if}
-  {/if}
-{/snippet}
-
 {#snippet methodsSection()}
   {@const others = available.filter((id) => id !== shownMethod)}
   <div
@@ -504,13 +279,7 @@
         <span class="text-sm text-ink-2">Best for this device</span>
       {/if}
     </div>
-    {#if shownMethod === "shortcut"}
-      {@render shortcutSteps()}
-    {:else if shownMethod === "extension"}
-      {@render extensionSteps()}
-    {:else}
-      {@render bookmarkSteps()}
-    {/if}
+    <SendSteps method={shownMethod} {device} {platform} {betaExtension} bind:installTool />
     {#if others.length > 0}
       <p class="flex flex-wrap items-center gap-x-4 border-t border-line pt-1 text-sm text-ink-2">
         Other ways:
