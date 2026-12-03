@@ -1,5 +1,3 @@
-import { parseComments } from "./reddit/parseComments";
-import { parseSubmission } from "./reddit/parseSubmission";
 import type {
   CommentSort,
   ListedRawComment,
@@ -10,6 +8,7 @@ import type {
   RedditSubmission,
 } from "../types/reddit";
 import type { Credentials } from "./credentials.svelte";
+import { parseComments, parseSubmission } from "./redditParse";
 import { sampleRedditResponse } from "./sampleThread";
 import { sanitizeHtml } from "./sanitizeHtml";
 
@@ -107,11 +106,7 @@ export const parseThread = (
   icons: UserIcons = {}
 ): RedditData => {
   const [submissionListing, commentListing] = thread;
-  const modhash = submissionListing.data.modhash ?? "";
-  const submission = parseSubmission(
-    submissionListing.data.children[0].data,
-    modhash
-  );
+  const submission = parseSubmission(submissionListing.data.children[0].data);
   const community = submission.sr_detail;
   const subredditIcon = [community?.community_icon, community?.icon_img].find(
     isImageUrl
@@ -125,7 +120,7 @@ export const parseThread = (
     },
     sortComments(
       prepareComments(
-        parseComments(commentListing.data.children, modhash),
+        parseComments(commentListing.data.children),
         icons
       ),
       sort

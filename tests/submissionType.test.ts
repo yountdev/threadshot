@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { determineSubmissionType } from "../src/lib/reddit/determineSubmissionType.ts";
+import { determineSubmissionType } from "../src/lib/redditParse.ts";
 import type { RawSubmission } from "../src/types/reddit.ts";
 
 const submission = (fields: Partial<RawSubmission>) =>

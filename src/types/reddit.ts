@@ -126,15 +126,11 @@ export interface RawMoreChildren {
 
 export interface MoreChildren extends RawMoreChildren {
   type: "more";
-  modhash: string;
 }
 
 export interface RedditSubmission extends RawSubmission {
   type: "submission";
   linkType: RedditLinkType;
-  date: string;
-  scoreString: string;
-  modhash: string;
   flair?: RedditFlair;
   userFlair?: RedditFlair;
   awardCount: number;
@@ -143,10 +139,7 @@ export interface RedditSubmission extends RawSubmission {
 
 export interface RedditComment extends RawComment {
   type: "comment";
-  date: string;
   replyTree: Array<RedditComment | MoreChildren>;
-  scoreString: string;
-  modhash: string;
   flair?: RedditFlair;
   awardCount: number;
   authorIcon?: string;
