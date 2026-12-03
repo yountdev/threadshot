@@ -15,7 +15,8 @@
   import { savedStylePreset } from "../../lib/stylePresets";
   import { radioGroupKeys, radioTabIndex } from "../../lib/radioKeys";
   import { videoDuration } from "../../lib/videoDuration";
-  import { editor, isTouchDevice } from "../../lib/editor.svelte";
+  import { editor } from "../../lib/editor.svelte";
+  import { isTouchDevice } from "../../lib/exportFile";
   import {
     FRAME_SWATCHES,
     RATIO_PRESETS,
