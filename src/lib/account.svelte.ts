@@ -3,6 +3,8 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 
+import { downloadBlob } from "./download";
+
 export interface Passkey {
   id: string;
   name: string;
@@ -118,23 +120,37 @@ const readNeedsPasskey = () => {
 const isCanceled = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
 
-const send = async <T>(path: string, method: string, body?: unknown, keepalive = false): Promise<T> => {
+const TRY_AGAIN = "Something went wrong. Please try again.";
+
+const request = async (path: string, init?: RequestInit): Promise<Response> => {
   let res: Response;
   try {
-    res = await fetch(path, {
-      method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      keepalive,
-    });
+    res = await fetch(path, init);
   } catch {
     throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
   }
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new AccountError(data.error ?? "Something went wrong. Please try again.", res.status);
+    const data = await res.json().catch(() => ({}));
+    throw new AccountError(data.error ?? TRY_AGAIN, res.status);
   }
-  return data as T;
+  return res;
+};
+
+const send = async <T>(path: string, method: string, body?: unknown, keepalive = false): Promise<T> => {
+  const res = await request(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive,
+  });
+  return res.json().catch(() => ({}));
+};
+
+// Deleting something that's already gone counts as done.
+const ignoreNotFound = (error: unknown) => {
+  if (!(error instanceof AccountError && error.status === 404)) {
+    throw error;
+  }
 };
 
 // The signed-in account, shared by the header menu, the editor and /account.
@@ -371,34 +387,19 @@ class AccountStore {
   // Makes a public link in two steps: the link, then its image.
   createShare = async (share: NewShare, image: Blob) => {
     const { id } = await send<{ id: string; expiresAt: number }>("/api/me/shares", "POST", share);
-    let res: Response;
-    try {
-      res = await fetch(`/api/me/shares/${encodeURIComponent(id)}/image`, {
-        method: "PUT",
-        headers: { "Content-Type": image.type },
-        body: image,
-      });
-    } catch {
-      throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
-    }
-    const data = (await res.json().catch(() => ({}))) as { expiresAt?: number; error?: string };
-    if (!res.ok) {
-      throw new AccountError(data.error ?? "Something went wrong. Please try again.", res.status);
-    }
+    const res = await request(`/api/me/shares/${encodeURIComponent(id)}/image`, {
+      method: "PUT",
+      headers: { "Content-Type": image.type },
+      body: image,
+    });
+    const data: { expiresAt?: number } = await res.json().catch(() => ({}));
     return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? 0 };
   };
 
   listShares = () => send<{ shares: PublicLink[]; available: boolean }>("/api/me/shares", "GET");
 
-  // A link that's already gone counts as deleted.
   deleteShare = async (id: string) => {
-    try {
-      await send(`/api/me/shares/${encodeURIComponent(id)}`, "DELETE");
-    } catch (problem) {
-      if (!(problem instanceof AccountError && problem.status === 404)) {
-        throw problem;
-      }
-    }
+    await send(`/api/me/shares/${encodeURIComponent(id)}`, "DELETE").catch(ignoreNotFound);
   };
 
   deleteAllShares = () => send<{ deleted: number }>("/api/me/shares", "DELETE");
@@ -415,37 +416,17 @@ class AccountStore {
   updateExport = async (id: string, change: { pinned?: boolean; tags?: string[] }) =>
     (await send<{ entry: HistoryEntry }>(`/api/me/exports/${encodeURIComponent(id)}`, "PATCH", change)).entry;
 
-  // An entry that's already gone counts as deleted.
   deleteExport = async (id: string, keepalive = false) => {
-    try {
-      await send(`/api/me/exports/${encodeURIComponent(id)}`, "DELETE", undefined, keepalive);
-    } catch (problem) {
-      if (!(problem instanceof AccountError && problem.status === 404)) {
-        throw problem;
-      }
-    }
+    await send(`/api/me/exports/${encodeURIComponent(id)}`, "DELETE", undefined, keepalive).catch(
+      ignoreNotFound
+    );
   };
 
   clearExports = () => send("/api/me/exports", "DELETE");
 
   downloadData = async () => {
-    let res: Response;
-    try {
-      res = await fetch("/api/me/data");
-    } catch {
-      throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
-    }
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new AccountError(data.error ?? "Something went wrong. Please try again.");
-    }
-    const url = URL.createObjectURL(await res.blob());
-    const link = document.createElement("a");
-    link.download = "threadshot-account.json";
-    link.href = url;
-    link.click();
-    // Revoking at once cancels the download in some WebKit versions.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const res = await request("/api/me/data");
+    downloadBlob(await res.blob(), "threadshot-account.json");
   };
 
   saveSettings = async (settings: Record<string, unknown>) => {
@@ -485,13 +466,7 @@ class AccountStore {
   };
 
   deleteStyle = async (id: string) => {
-    try {
-      await send(`/api/me/styles/${encodeURIComponent(id)}`, "DELETE");
-    } catch (problem) {
-      if (!(problem instanceof AccountError && problem.status === 404)) {
-        throw problem;
-      }
-    }
+    await send(`/api/me/styles/${encodeURIComponent(id)}`, "DELETE").catch(ignoreNotFound);
     this.styles = (this.styles ?? []).filter((item) => item.id !== id);
   };
 
@@ -510,5 +485,4 @@ class AccountStore {
 
 export const account = new AccountStore();
 
-export const errorMessage = (error: unknown) =>
-  error instanceof AccountError ? error.message : "Something went wrong. Please try again.";
+export const errorMessage = (error: unknown) => (error instanceof AccountError ? error.message : TRY_AGAIN);

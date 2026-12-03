@@ -5,6 +5,7 @@ import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
 import { videoDuration } from "./videoDuration";
+import { downloadBlob } from "./download";
 import { captureOptions } from "./capture";
 import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
@@ -468,13 +469,7 @@ class EditorState {
   };
 
   private saveFile = (blob: Blob, name: string) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.download = name;
-    link.href = url;
-    link.click();
-    // Revoking at once cancels the download in some WebKit versions.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    downloadBlob(blob, name);
     return "download" as const;
   };
 
