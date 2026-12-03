@@ -28,10 +28,13 @@ export const redditRoute =
       );
     }
 
-    let body: Record<string, unknown>;
+    let body: Record<string, unknown> | null;
     try {
       body = await request.json();
     } catch {
+      return reply({ error: "Invalid request" }, 400);
+    }
+    if (body === null) {
       return reply({ error: "Invalid request" }, 400);
     }
 
