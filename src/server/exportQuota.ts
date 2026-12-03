@@ -5,7 +5,7 @@
 import { DAY_SECONDS } from "../lib/time.ts";
 
 export const ACCOUNT_DAILY_LIMIT = 10;
-export const VISITOR_DAILY_LIMIT = 30;
+const VISITOR_DAILY_LIMIT = 30;
 export const SITE_DAILY_LIMIT = 200;
 
 export interface QuotaStore {

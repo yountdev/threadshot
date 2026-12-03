@@ -23,7 +23,7 @@ const REDDIT_SHARE_PATH = /^\/r\/([\w-]+)\/s\/([\w-]+)/;
 
 // The post id in an x.com or twitter.com link, or null for anything else.
 // `ownHost` is the host this page is served from (a preview or local copy).
-export const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
+const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
   X_HOSTS.test(url.hostname) ||
   OWN_HOSTS.test(url.hostname) ||
   (ownHost !== undefined && url.host === ownHost)
@@ -32,7 +32,7 @@ export const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
 
 // The item id in a news.ycombinator.com/item?id= link, or null. A story and a
 // comment both use it.
-export const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
+const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
   const isHnHost =
     HN_HOSTS.test(url.hostname) ||
     OWN_HOSTS.test(url.hostname) ||

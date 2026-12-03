@@ -1,8 +1,8 @@
 export type CropRect = { x: number; y: number; width: number; height: number };
 
 // Fractions of the picture: one press moves 1%, with Alt 10%.
-export const CROP_STEP = 0.01;
-export const CROP_BIG_STEP = 0.1;
+const CROP_STEP = 0.01;
+const CROP_BIG_STEP = 0.1;
 
 const DIRECTIONS: Record<string, { dx: number; dy: number }> = {
   ArrowLeft: { dx: -1, dy: 0 },

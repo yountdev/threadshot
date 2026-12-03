@@ -10,7 +10,7 @@ const BOT_FLAIR = /\b(?:mod)?bot\b/i;
 const BOT_NOTICE =
   /\bi am a bot\b|performed automatically|generated automatically|\bbeep boop\b/i;
 
-export const isBotComment = (comment: RedditComment): boolean =>
+const isBotComment = (comment: RedditComment): boolean =>
   comment.author.toLowerCase() === "automoderator" ||
   BOT_NAME.test(comment.author) ||
   BOT_FLAIR.test(comment.flair?.text ?? "") ||

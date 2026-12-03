@@ -259,7 +259,7 @@ export const searchTerms = (input: unknown): string[] => {
 
 // An FTS5 query that matches every term as a word prefix, within one account.
 // Terms are only letters and digits, so quoting them is enough.
-export const searchMatch = (terms: string[], ownerHex: string) =>
+const searchMatch = (terms: string[], ownerHex: string) =>
   `owner : "${ownerHex}" AND {title source} : (${terms.map((term) => `"${term}"*`).join(" AND ")})`;
 
 // What SQLite's hex() gives for the user id, so the owner column matches.

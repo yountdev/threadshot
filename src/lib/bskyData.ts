@@ -3,7 +3,7 @@ import { fetchChecked } from "./apiFetch";
 import { cleanedXPost, isXThread } from "./xData";
 
 // "alice.bsky.social/3kxyz…", as the editor's address carries a post.
-export const parseBskyRef = (ref: string): { actor: string; rkey: string } | null => {
+const parseBskyRef = (ref: string): { actor: string; rkey: string } | null => {
   const [actor, rkey, ...rest] = ref.split("/");
   return actor && rkey && !rest.length ? { actor: actor.toLowerCase(), rkey } : null;
 };

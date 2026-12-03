@@ -31,7 +31,7 @@ export const REMOVED_KEEP_MS = 365 * DAY_MS;
 // Resolved reports, after the link is gone.
 export const DELETED_KEEP_MS = SHARE_TTL_MS;
 
-export const SHARE_ID_LENGTH = 8;
+const SHARE_ID_LENGTH = 8;
 const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const SHARE_ID = new RegExp(`^[${ID_ALPHABET}]{${SHARE_ID_LENGTH}}$`);
 
@@ -56,7 +56,7 @@ export interface ShareEntry {
   exportId: string | null;
 }
 
-export const cleanAltText = (input: unknown) => {
+const cleanAltText = (input: unknown) => {
   if (typeof input !== "string") {
     return null;
   }

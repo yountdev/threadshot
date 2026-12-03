@@ -5,7 +5,7 @@ import { SAVED_OPTIONS } from "../lib/savedOptions.ts";
 export const SESSION_COOKIE = "ts_session";
 export const SESSION_DAYS = 60;
 export const CHALLENGE_SECONDS = 5 * 60;
-export const RECOVERY_CODE_COUNT = 10;
+const RECOVERY_CODE_COUNT = 10;
 
 const MAX_SETTINGS_BYTES = 8 * 1024;
 const MAX_NAME_LENGTH = 60;
@@ -46,7 +46,7 @@ const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 10;
 
 // 32 symbols divide 256 evenly, so taking each byte mod 32 is unbiased.
-export const generateRecoveryCode = () => {
+const generateRecoveryCode = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
   const chars = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
   return `${chars.slice(0, 5)}-${chars.slice(5)}`;

@@ -36,7 +36,7 @@ const isStory = (value: unknown): value is HnStory => {
   );
 };
 
-export const isHnThread = (value: unknown): value is HnThread => {
+const isHnThread = (value: unknown): value is HnThread => {
   const thread = value as Partial<HnThread> | null;
   return (
     typeof thread === "object" &&
@@ -54,7 +54,7 @@ const cleanedComment = (comment: HnComment): HnComment => ({
   replies: comment.replies.map(cleanedComment),
 });
 
-export const cleanedThread = (thread: HnThread): HnThread => ({
+const cleanedThread = (thread: HnThread): HnThread => ({
   ...thread,
   story: {
     ...thread.story,

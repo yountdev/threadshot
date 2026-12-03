@@ -80,7 +80,7 @@ export const isUserIcons = (value: unknown): value is UserIcons =>
 const MAX_ICON_USERS = 500;
 
 // Every author in the thread, for looking up their profile pictures.
-export const authorIds = (thread: RawThread): string[] => {
+const authorIds = (thread: RawThread): string[] => {
   const ids = new Set<string>();
   const walk = (node: unknown) => {
     if (Array.isArray(node)) {

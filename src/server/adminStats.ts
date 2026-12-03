@@ -89,7 +89,7 @@ const toNumbers = (row: Record<string, unknown>): Row =>
 
 const CACHE_SECONDS = 300;
 
-export const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> => {
+const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> => {
   try {
     if (!env.ANALYTICS_READ_TOKEN) {
       return { ok: false, error: "ANALYTICS_READ_TOKEN is not set" };

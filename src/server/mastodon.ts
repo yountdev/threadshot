@@ -24,7 +24,7 @@ const MEDIA_HOST_SECONDS = 86_400;
 
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
 const NOT_FOUND = "That post doesn't exist, was deleted or isn't public.";
-export const NOT_MASTODON = "That link isn't on a Mastodon server.";
+const NOT_MASTODON = "That link isn't on a Mastodon server.";
 
 // Redirects are refused, so a server can't send the Worker somewhere else.
 // Bodies are read only up to `maxBytes`.
@@ -63,7 +63,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 // Mastodon, Pleroma, Akkoma and GoToSocial all describe themselves here.
-export const looksLikeInstance = (value: unknown) =>
+const looksLikeInstance = (value: unknown) =>
   isObject(value) &&
   typeof value.version === "string" &&
   (typeof value.uri === "string" || typeof value.domain === "string");

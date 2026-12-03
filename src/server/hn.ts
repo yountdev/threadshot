@@ -13,7 +13,7 @@ export const HN_ITEM_ID = /^\d{1,10}$/;
 // Items read from HN's API for one thread, leaving room under the 50.
 export const MAX_FIREBASE_ITEMS = 40;
 // The editor shows at most 50 top-level comments with 50 replies each.
-export const MAX_COMMENTS = 1500;
+const MAX_COMMENTS = 1500;
 // How far up a comment link walks to find its story without Algolia.
 const MAX_PARENT_HOPS = 10;
 

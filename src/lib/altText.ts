@@ -14,7 +14,7 @@ export const ALT_TEXT_MAX = 1000;
 const MAIN_TEXT_MAX = 420;
 const SIDE_TEXT_MAX = 160;
 const SLUG_MAX = 60;
-export const FILE_SUFFIX = "threadshot";
+const FILE_SUFFIX = "threadshot";
 const REDACTED = "[redacted]";
 // The marker with whatever prefix it kept, so "r/" or "@" don't end up alone.
 const REDACTED_NAME = /(?:\b[ru]\/|@)?\[redacted\]/gi;
@@ -124,7 +124,7 @@ const lengthOf = (seconds: number) =>
     : `${Math.round(seconds / 60)}-minute`;
 
 // "a photo", "2 photos and a GIF", "a 42-second video".
-export const mediaWords = (media: MediaDetail[]) => {
+const mediaWords = (media: MediaDetail[]) => {
   if (media.length === 1 && media[0].kind === "video" && media[0].seconds) {
     return `a ${lengthOf(media[0].seconds)} video`;
   }

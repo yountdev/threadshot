@@ -5,7 +5,7 @@ import { sanitizeHtml } from "./sanitizeHtml";
 const isHttpsUrl = (value: unknown) =>
   value === undefined || (typeof value === "string" && value.startsWith("https://"));
 
-export const isXPost = (value: unknown, depth = 0): value is XPost => {
+const isXPost = (value: unknown, depth = 0): value is XPost => {
   const post = value as Partial<XPost> | null;
   return (
     typeof post === "object" &&
