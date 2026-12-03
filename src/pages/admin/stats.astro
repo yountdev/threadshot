@@ -76,7 +76,9 @@ const FORMAT_COLORS = { png: "#0f1419", gif: "#bf3b0f", mp4: "#3a444d", "gif-vid
 const named = (rows: { label: string; value: number }[], names: Record<string, string>) =>
   rows.map((row) => ({ ...row, label: names[row.label] ?? row.label }));
 const top = (rows: { label: string; value: number }[], count: number) => {
-  if (rows.length <= count) return rows;
+  if (rows.length <= count) {
+    return rows;
+  }
   const rest = rows.slice(count).reduce((sum, row) => sum + row.value, 0);
   return [...rows.slice(0, count), { label: "Other", value: rest }];
 };

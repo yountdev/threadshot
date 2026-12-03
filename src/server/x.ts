@@ -235,8 +235,12 @@ const noteHtml = ({ text, links }: CommunityNote) => {
 };
 
 const verifiedOf = (user: RawUser): XVerified => {
-  if (user.verified_type === "Business") return "business";
-  if (user.verified_type === "Government") return "government";
+  if (user.verified_type === "Business") {
+    return "business";
+  }
+  if (user.verified_type === "Government") {
+    return "government";
+  }
   return user.is_blue_verified || user.verified ? "blue" : null;
 };
 
@@ -350,12 +354,12 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
 
 // What a facet should cover in the text, to tell whether its positions count
 // code points, as X's do, or UTF-16 units.
-const facetText = (facet: FxFacet) => {
-  if (facet.type === "hashtag") return `#${facet.original}`;
-  if (facet.type === "cashtag") return `$${facet.original}`;
-  if (facet.type === "mention") return `@${facet.original}`;
-  return facet.original;
-};
+const FACET_PREFIXES: Record<string, string> = { hashtag: "#", cashtag: "$", mention: "@" };
+
+const facetText = (facet: FxFacet) =>
+  Object.hasOwn(FACET_PREFIXES, facet.type)
+    ? `${FACET_PREFIXES[facet.type]}${facet.original}`
+    : facet.original;
 
 const codePointIndex = (text: string, units: number) =>
   Array.from(text.slice(0, units)).length;

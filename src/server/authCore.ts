@@ -96,6 +96,17 @@ export const cleanPasskeyName = (input: unknown) => {
   return name || null;
 };
 
+// Checked in order: Android also says it's Linux.
+const DEVICE_NAMES: [RegExp, string][] = [
+  [/iPhone/, "iPhone"],
+  [/iPad/, "iPad"],
+  [/Android/, "Android"],
+  [/Macintosh/, "Mac"],
+  [/Windows/, "Windows"],
+  [/CrOS/, "Chromebook"],
+  [/Linux/, "Linux"],
+];
+
 // A starting name for a new passkey; people can rename it on /account.
 export const defaultPasskeyName = (userAgent: string, transports: string[] = []) => {
   const isExternal =
@@ -104,12 +115,5 @@ export const defaultPasskeyName = (userAgent: string, transports: string[] = [])
   if (isExternal) {
     return "Security key";
   }
-  if (/iPhone/.test(userAgent)) return "iPhone";
-  if (/iPad/.test(userAgent)) return "iPad";
-  if (/Android/.test(userAgent)) return "Android";
-  if (/Macintosh/.test(userAgent)) return "Mac";
-  if (/Windows/.test(userAgent)) return "Windows";
-  if (/CrOS/.test(userAgent)) return "Chromebook";
-  if (/Linux/.test(userAgent)) return "Linux";
-  return "Passkey";
+  return DEVICE_NAMES.find(([pattern]) => pattern.test(userAgent))?.[1] ?? "Passkey";
 };

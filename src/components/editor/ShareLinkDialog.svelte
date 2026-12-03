@@ -18,7 +18,9 @@
   const expires = $derived(link ? expiresIn(link.expiresAt) : "");
 
   const copy = async () => {
-    if (!link) return;
+    if (!link) {
+      return;
+    }
     clearTimeout(timer);
     try {
       await navigator.clipboard.writeText(link.url);
@@ -30,7 +32,9 @@
   };
 
   const share = async () => {
-    if (!link) return;
+    if (!link) {
+      return;
+    }
     try {
       await navigator.share({ url: link.url });
     } catch {
@@ -39,7 +43,9 @@
   };
 
   const remove = async () => {
-    if (!link) return;
+    if (!link) {
+      return;
+    }
     isDeleting = true;
     error = "";
     try {

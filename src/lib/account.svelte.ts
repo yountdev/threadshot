@@ -408,9 +408,15 @@ class AccountStore {
 
   listExports = (before: string | null = null, filter: { tag?: string | null; search?: string } = {}) => {
     const query = new URLSearchParams();
-    if (before) query.set("before", before);
-    if (filter.tag) query.set("tag", filter.tag);
-    if (filter.search?.trim()) query.set("q", filter.search.trim());
+    if (before) {
+      query.set("before", before);
+    }
+    if (filter.tag) {
+      query.set("tag", filter.tag);
+    }
+    if (filter.search?.trim()) {
+      query.set("q", filter.search.trim());
+    }
     const search = query.toString();
     return send<HistoryPage>(search ? `/api/me/exports?${search}` : "/api/me/exports", "GET");
   };

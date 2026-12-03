@@ -235,11 +235,17 @@ export const mockStats = (range: unknown): Stats => {
     daily.push({ day: at, kind: "png", events: Math.round(140 * wave) });
     daily.push({ day: at, kind: "gif", events: Math.round(22 * wave) });
     daily.push({ day: at, kind: "mp4", events: Math.round(14 * wave) });
-    if (i % 3) daily.push({ day: at, kind: "gif-video", events: Math.round(5 * wave) });
+    if (i % 3) {
+      daily.push({ day: at, kind: "gif-video", events: Math.round(5 * wave) });
+    }
     animated.push({ day: at, result: "granted", events: Math.round(30 * wave) });
     animated.push({ day: at, result: "signin", events: Math.round(9 * wave) });
-    if (i % 2) animated.push({ day: at, result: "account", events: Math.round(4 * wave) });
-    if (i % 5 === 0) animated.push({ day: at, result: "site", events: 3 });
+    if (i % 2) {
+      animated.push({ day: at, result: "account", events: Math.round(4 * wave) });
+    }
+    if (i % 5 === 0) {
+      animated.push({ day: at, result: "site", events: 3 });
+    }
   });
   const scale = days / 30;
   const dims: [string, string, string, string, string, number][] = [

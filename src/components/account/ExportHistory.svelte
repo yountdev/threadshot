@@ -57,12 +57,16 @@
     isLoadingOlder = before !== null;
     await run(async () => {
       const page = await account.listExports(before, { tag, search: query });
-      if (request !== pageRequest) return;
+      if (request !== pageRequest) {
+        return;
+      }
       entries = before ? appendEntries(entries, page.exports) : orderEntries([...(page.pinned ?? []), ...page.exports]);
       tags = page.tags ?? tags;
       next = page.next;
       shownSearch = query;
-      if (!query && !tag) hasAny = entries.length > 0;
+      if (!query && !tag) {
+        hasAny = entries.length > 0;
+      }
       isLoaded = true;
     });
     loadFailed = !isLoaded;
@@ -72,7 +76,9 @@
   const onSearchInput = () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      if (search.trim() !== shownSearch) loadPage(null);
+      if (search.trim() !== shownSearch) {
+        loadPage(null);
+      }
     }, 250);
   };
 
@@ -92,7 +98,9 @@
   const clearSearch = () => {
     search = "";
     clearTimeout(searchTimer);
-    if (shownSearch) loadPage(null);
+    if (shownSearch) {
+      loadPage(null);
+    }
   };
 
   onMount(() => {
@@ -168,8 +176,12 @@
     const date = new Date(ms);
     const today = new Date();
     const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-    if (date.toDateString() === today.toDateString()) return "Today";
-    if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+    if (date.toDateString() === today.toDateString()) {
+      return "Today";
+    }
+    if (date.toDateString() === yesterday.toDateString()) {
+      return "Yesterday";
+    }
     return date.toLocaleDateString(undefined, {
       weekday: "long",
       month: "long",

@@ -89,7 +89,9 @@ export const editorTargetFor = (
   if (post) {
     params.set("sub", post[1]);
     params.set("postId", post[2]);
-    if (post[3]) params.set("commentId", post[3]);
+    if (post[3]) {
+      params.set("commentId", post[3]);
+    }
   } else if (share) {
     params.set("sub", share[1]);
     params.set("share", share[2]);

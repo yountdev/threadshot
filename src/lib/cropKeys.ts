@@ -25,7 +25,9 @@ export function cropKeyRect(
   minSize: number
 ): CropRect | null {
   const direction = DIRECTIONS[key];
-  if (!direction) return null;
+  if (!direction) {
+    return null;
+  }
   const step = modifiers.alt ? CROP_BIG_STEP : CROP_STEP;
   if (modifiers.shift) {
     return {

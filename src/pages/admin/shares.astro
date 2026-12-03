@@ -322,10 +322,14 @@ const tiles = [
         if (!res.ok) {
           throw new Error(body.error ?? "That didn't work.");
         }
-        if (status) status.textContent = body.message ?? "Done.";
+        if (status) {
+          status.textContent = body.message ?? "Done.";
+        }
         setTimeout(() => window.location.reload(), 800);
       } catch (error) {
-        if (status) status.textContent = error instanceof Error ? error.message : "That didn't work.";
+        if (status) {
+          status.textContent = error instanceof Error ? error.message : "That didn't work.";
+        }
         button.disabled = false;
       }
     });
