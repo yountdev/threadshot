@@ -34,6 +34,7 @@
   import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
   import ExportPreview from "./ExportPreview.svelte";
+  import type { EditorMedia } from "./media";
   import ShareLinkDialog from "./ShareLinkDialog.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import StyleActions from "./StyleActions.svelte";
@@ -61,14 +62,7 @@
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
     replyStatus?: "loading" | "error" | "empty" | "ready";
-    media?: {
-      key: string;
-      src: string;
-      isVideo?: boolean;
-      isGif?: boolean;
-      video?: string;
-      duration?: number;
-    }[];
+    media?: EditorMedia[];
     hasBlurImage?: boolean;
   } = $props();
 
