@@ -1,8 +1,9 @@
 // Public share pages: limits and checks with no Worker bindings, so the tests
 // can load them.
 
+import type { Platform } from "../lib/platforms.ts";
 import { DAY_MS } from "../lib/time.ts";
-import { canonicalSourceUrl, cleanTitle, type ExportPlatform } from "./historyCore.ts";
+import { canonicalSourceUrl, cleanTitle } from "./historyCore.ts";
 
 export const SHARE_DAYS = 30;
 export const SHARE_TTL_MS = SHARE_DAYS * DAY_MS;
@@ -48,7 +49,7 @@ export const shareKey = (id: string) => `shares/${id}`;
 export const preservedKey = (id: string) => `preserved/${id}`;
 
 export interface ShareEntry {
-  platform: ExportPlatform;
+  platform: Platform;
   sourceUrl: string;
   title: string;
   altText: string;
@@ -209,14 +210,6 @@ export const shareView = (row: { status: string; expires_at: number } | null, no
     return { state: "expired" };
   }
   return row.status === "held" ? { state: "held" } : row.status === "live" ? { state: "live" } : { state: "missing" };
-};
-
-export const PLATFORM_NAMES: Record<string, string> = {
-  x: "X",
-  reddit: "Reddit",
-  hn: "Hacker News",
-  bsky: "Bluesky",
-  mastodon: "Mastodon",
 };
 
 // Statuses that hold an image in shares/ and count toward the caps.

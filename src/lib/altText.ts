@@ -3,6 +3,7 @@ import type { HnComment, HnStory } from "../types/hn";
 import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
 import { escapeHtml } from "./escapeHtml.ts";
+import { PLATFORM_NAMES } from "./platforms.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
 // built from the post and the editor's choices, so what is redacted or left
@@ -206,8 +207,6 @@ const xWho = (post: XPost, options: AltOptions) =>
     ? "a redacted account"
     : `${post.author.name} (@${post.author.handle})`;
 
-const SITE_NAMES = { x: "X", bsky: "Bluesky", mastodon: "Mastodon" };
-
 // Bluesky and Mastodon posts are drawn on the same card, so they read the same way.
 export const xAltText = (
   post: XPost,
@@ -217,7 +216,7 @@ export const xAltText = (
 ): AltResult => {
   const sentences: string[] = [];
   const parent = options.showParentPost ? post.parent : undefined;
-  const on = `on ${SITE_NAMES[site]}`;
+  const on = `on ${PLATFORM_NAMES[site]}`;
 
   if (parent) {
     const parentMedia = mediaWords(xMedia(parent.media, options.hiddenMedia));

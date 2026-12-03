@@ -12,6 +12,7 @@
   import { account, errorMessage, type HistoryEntry } from "../../lib/account.svelte";
   import { credentials } from "../../lib/credentials.svelte";
   import { editorTargetFor, mastodonTargetFor } from "../../lib/links";
+  import { PLATFORM_NAMES } from "../../lib/platforms";
   import { storeReopenSettings } from "../../lib/savedOptions";
 
   interface Props {
@@ -72,8 +73,7 @@
 
   const removeTag = (name: string) => onupdate(entry.id, { tags: entry.tags.filter((tag) => tag !== name) });
 
-  const SITE_NAMES = { x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky", mastodon: "Mastodon" };
-  const site = $derived(SITE_NAMES[entry.platform] ?? "Reddit");
+  const site = $derived(PLATFORM_NAMES[entry.platform] ?? "Reddit");
 
   const when = $derived.by(() => {
     const date = new Date(entry.createdAt);

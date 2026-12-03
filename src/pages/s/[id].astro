@@ -3,7 +3,8 @@ import Base from "../../layouts/Base.astro";
 import { expiresIn } from "../../lib/expiry";
 import { database, nowMs } from "../../server/accounts";
 import { shareStore } from "../../server/shares";
-import { isShareId, PLATFORM_NAMES, SHARE_DAYS, shareView, type ShareView } from "../../server/sharesCore";
+import { PLATFORM_NAMES, type Platform } from "../../lib/platforms";
+import { isShareId, SHARE_DAYS, shareView, type ShareView } from "../../server/sharesCore";
 
 interface Row {
   id: string;
@@ -50,7 +51,7 @@ if (broken) {
 }
 
 const live = view.state === "live" && row ? row : null;
-const site = live ? (PLATFORM_NAMES[live.platform] ?? "the web") : "";
+const site = live ? (PLATFORM_NAMES[live.platform as Platform] ?? "the web") : "";
 const sourceHost = live ? new URL(live.source_url).hostname.replace(/^www\./, "") : "";
 const imageUrl = live ? new URL(`/s/${live.id}/image`, Astro.url).href : undefined;
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });

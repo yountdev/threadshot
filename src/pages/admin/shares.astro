@@ -2,13 +2,13 @@
 import Base from "../../layouts/Base.astro";
 import Card from "../../components/admin/Card.astro";
 import { env } from "cloudflare:workers";
+import { PLATFORM_NAMES, type Platform } from "../../lib/platforms";
 import { startOfUtcDay } from "../../lib/time";
 import { currentUserId, database, nowMs } from "../../server/accounts";
 import { isAdmin } from "../../server/adminStats";
 import {
   isShareId,
   LIVE_STATUSES,
-  PLATFORM_NAMES,
   REPORT_REASONS,
   SHARE_STORAGE_BUDGET,
   UP_STATUSES,
@@ -209,7 +209,7 @@ const tiles = [
             <h2 class="heading text-xl break-words">{row.title}</h2>
             <p class="text-sm break-words text-ink-2">
               <a class="link" href={`/s/${row.id}`}>/s/{row.id}</a> · <strong class="text-ink">{statusLabel(row)}</strong>
-              {row.removed_reason && <> ({row.removed_reason})</>} · {PLATFORM_NAMES[row.platform] ?? row.platform} ·{" "}
+              {row.removed_reason && <> ({row.removed_reason})</>} · {PLATFORM_NAMES[row.platform as Platform] ?? row.platform} ·{" "}
               <a class="link" href={row.source_url} rel="noopener nofollow">original</a> · made {when.format(row.created_at)} UTC ·{" "}
               {row.bytes ? mb(row.bytes) : "no image"}
             </p>

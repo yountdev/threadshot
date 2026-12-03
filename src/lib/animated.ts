@@ -1,6 +1,7 @@
 import type { MediaCrop } from "./editor.svelte";
 
 export type AnimatedKind = "gif" | "mp4";
+export type ExportKind = "png" | AnimatedKind;
 
 // GIFs grow quickly with length and size, so they are kept shorter and smaller.
 export const MAX_SECONDS: Record<AnimatedKind, number> = { gif: 15, mp4: 60 };

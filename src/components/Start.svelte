@@ -12,7 +12,8 @@
   import { bookmarkletHref } from "../lib/bookmarklet";
   import { credentials } from "../lib/credentials.svelte";
   import { detectDevice, extensionBrowserFor, methodsFor, type SendMethod } from "../lib/device";
-  import { editorTargetInText, mastodonTargetInText, type Platform } from "../lib/links";
+  import { editorTargetInText, mastodonTargetInText } from "../lib/links";
+  import { PLATFORM_NAMES, type Platform } from "../lib/platforms";
   import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
   import Connect from "./Connect.svelte";
   import PasteHint from "./PasteHint.svelte";
@@ -60,17 +61,10 @@
   let isUsingKey = $state(credentials.value !== null);
 
   // Which site the visitor is sending from. The home page preview follows it.
-  const SITE_NAMES: Record<Platform, string> = {
-    x: "X",
-    reddit: "Reddit",
-    hn: "Hacker News",
-    bsky: "Bluesky",
-    mastodon: "Mastodon",
-  };
-  const PLATFORMS = Object.keys(SITE_NAMES) as Platform[];
+  const PLATFORMS = Object.keys(PLATFORM_NAMES) as Platform[];
   // X comes first, unless a saved Reddit key says this visitor uses Reddit.
   let platform = $state<Platform>(credentials.value ? "reddit" : "x");
-  const site = $derived(SITE_NAMES[platform]);
+  const site = $derived(PLATFORM_NAMES[platform]);
   const platformIndex = $derived(PLATFORMS.indexOf(platform));
   // The key form closes the methods on the Reddit side only.
   const showMethods = $derived(platform !== "reddit" || !isUsingKey);
@@ -604,7 +598,7 @@
           tabindex={radioTabIndex(index, platformIndex)}
           type="button"
         >
-          {SITE_NAMES[value]}
+          {PLATFORM_NAMES[value]}
         </button>
       {/each}
     </div>

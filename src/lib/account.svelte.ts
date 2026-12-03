@@ -3,7 +3,9 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 
+import type { ExportKind } from "./animated";
 import { downloadBlob } from "./download";
+import type { Platform } from "./platforms";
 
 export interface Passkey {
   id: string;
@@ -36,10 +38,10 @@ export interface SavedStyle {
 export interface HistoryEntry {
   id: string;
   createdAt: number;
-  platform: "x" | "reddit" | "hn" | "bsky" | "mastodon";
+  platform: Platform;
   sourceUrl: string;
   title: string;
-  kind: "png" | "gif" | "mp4";
+  kind: ExportKind;
   settings: Record<string, unknown> | null;
   hasThumbnail: boolean;
   pinnedAt: number | null;
@@ -81,7 +83,7 @@ export interface HistoryPage {
 export interface ExportRecord {
   sourceUrl: string;
   title: string;
-  kind: "png" | "gif" | "mp4";
+  kind: ExportKind;
   settings: Record<string, unknown>;
 }
 

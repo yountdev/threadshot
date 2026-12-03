@@ -23,6 +23,7 @@
     SOCIAL_PRESETS,
     presetById,
   } from "../../lib/frame";
+  import { PLATFORM_NAMES, type Platform } from "../../lib/platforms";
   import { SORT_TYPES } from "../../types/reddit";
   import NumberField from "../ui/NumberField.svelte";
   import Range from "../ui/Range.svelte";
@@ -55,7 +56,7 @@
     hasBody: boolean;
     isAlbum: boolean;
     botCount: number;
-    platform?: "reddit" | "x" | "hn" | "bsky" | "mastodon";
+    platform?: Platform;
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
@@ -200,13 +201,6 @@
   // Bluesky and Mastodon posts use the X card and its options.
   const isX = $derived(platform === "x" || platform === "bsky" || platform === "mastodon");
   const isReddit = $derived(platform === "reddit");
-  const LOGO_NAMES = {
-    reddit: "Reddit logo",
-    x: "X logo",
-    hn: "Hacker News logo",
-    bsky: "Bluesky logo",
-    mastodon: "Mastodon logo",
-  };
 
   const isTouch = isTouchDevice();
 
@@ -847,7 +841,7 @@
     <SettingsSection title="Appearance" summary={appearanceSummary}>
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
-      <Switch label={LOGO_NAMES[platform]} bind:checked={editor.showLogo} />
+      <Switch label={`${PLATFORM_NAMES[platform]} logo`} bind:checked={editor.showLogo} />
       {#if isX}
         <Switch label="Profile pictures" bind:checked={editor.showXProfileIcons} />
         <Segmented

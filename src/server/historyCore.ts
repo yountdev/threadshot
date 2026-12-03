@@ -1,6 +1,8 @@
 // Export history helpers with no Worker bindings, so the tests can load them.
 
+import type { ExportKind } from "../lib/animated.ts";
 import { mastodonStatusFrom } from "../lib/mastodon.ts";
+import type { Platform } from "../lib/platforms.ts";
 import { sanitizeSettings } from "./authCore.ts";
 
 export const HISTORY_PAGE_SIZE = 30;
@@ -13,11 +15,9 @@ export const HISTORY_DAILY_CAP = 100;
 const MAX_TITLE_LENGTH = 140;
 const KINDS = new Set(["png", "gif", "mp4"]);
 
-export type ExportPlatform = "x" | "reddit" | "hn" | "bsky" | "mastodon";
-export type ExportKind = "png" | "gif" | "mp4";
 
 export interface ExportEntry {
-  platform: ExportPlatform;
+  platform: Platform;
   sourceUrl: string;
   title: string;
   kind: ExportKind;
@@ -31,7 +31,7 @@ const MASTODON_POST = /^\/@([\w.-]{1,64}(?:@[\w.-]{1,253})?)\/[0-9A-Za-z]{1,40}$
 
 // The post's link rebuilt from its parts, or null for anything that isn't a
 // post on x.com, reddit.com, news.ycombinator.com or bsky.app.
-export const canonicalSourceUrl = (input: unknown): { platform: ExportPlatform; url: string } | null => {
+export const canonicalSourceUrl = (input: unknown): { platform: Platform; url: string } | null => {
   if (typeof input !== "string" || input.length > 500) {
     return null;
   }

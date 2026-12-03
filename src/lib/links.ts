@@ -3,6 +3,7 @@
 // Shared by the home page's link fields and /open (the share target).
 
 import { isKnownMastodonHost, mastodonEditorPath, mastodonStatusFrom } from "./mastodon.ts";
+import type { Platform } from "./platforms.ts";
 
 const X_HOSTS =
   /^(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com$/i;
@@ -50,8 +51,6 @@ export const bskyRefFrom = (url: URL, ownHost?: string): string | null => {
   const match = isBskyHost ? BSKY_POST_PATH.exec(url.pathname) : null;
   return match ? `${match[1].toLowerCase()}/${match[2]}` : null;
 };
-
-export type Platform = "x" | "reddit" | "hn" | "bsky" | "mastodon";
 
 export interface LinkTarget {
   platform: Platform;
