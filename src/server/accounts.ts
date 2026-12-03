@@ -13,15 +13,11 @@ import {
   sha256Hex,
 } from "./authCore";
 import { limitVisitor } from "./edge";
+import { fail } from "./http";
 import { isSameOrigin } from "./sameOrigin";
 import { isAllowedXClient } from "./xAccess";
 
 export const nowMs = () => Date.now();
-
-export const json = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-
-export const fail = (status: number, error: string) => json({ error }, status);
 
 // A version without the D1 binding, or D1 over its daily Free plan limit,
 // turns accounts off; the editor keeps working without them.
@@ -29,15 +25,6 @@ export const unavailable = () =>
   fail(503, "Accounts are unavailable right now. Try again later.");
 
 export const database = () => (env.DB as D1Database | undefined) ?? null;
-
-export const readJson = async (request: Request): Promise<Record<string, unknown>> => {
-  try {
-    const body = await request.json();
-    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-};
 
 // Writes need the page's own Origin; reads accept any same-site browser fetch.
 export const isAllowedRequest = (context: APIContext) =>

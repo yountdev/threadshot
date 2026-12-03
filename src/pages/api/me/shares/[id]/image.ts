@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
 
-import { fail, json, nowMs, requireUser, unavailable } from "../../../../../server/accounts";
+import { nowMs, requireUser, unavailable } from "../../../../../server/accounts";
 import { limitVisitor } from "../../../../../server/edge";
+import { fail, json } from "../../../../../server/http";
 import { shareStore } from "../../../../../server/shares";
 import {
   imageInfo,

@@ -1,8 +1,9 @@
 import type { APIRoute } from "astro";
 
-import { database, fail, json, nowMs, passesTurnstile, readJson, unavailable } from "../../../../server/accounts";
+import { database, nowMs, passesTurnstile, unavailable } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor, visitorOf } from "../../../../server/edge";
+import { fail, json, readJson } from "../../../../server/http";
 import { isSameOrigin } from "../../../../server/sameOrigin";
 import { reporterKey } from "../../../../server/shares";
 import {

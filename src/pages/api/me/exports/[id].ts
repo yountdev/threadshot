@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 
 import { utcDay } from "../../../../lib/time";
-import { fail, json, nowMs, readJson, requireUser, unavailable } from "../../../../server/accounts";
+import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
 import {
@@ -15,6 +15,7 @@ import {
   toExport,
   withinEditsSql,
 } from "../../../../server/historyCore";
+import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
 import { deleteThumbnails } from "../../../../server/thumbnails";
 

@@ -2,6 +2,7 @@ import type { APIContext, APIRoute } from "astro";
 
 import { isKnownMastodonHost, parseMastodonParam, type MastodonRef } from "../../lib/mastodon";
 import { edgeCached } from "../../server/edge";
+import { json, NOT_CACHED } from "../../server/http";
 import { countLoad } from "../../server/stats";
 import {
   fetchMastodonThread,
@@ -9,7 +10,7 @@ import {
   rememberMediaHosts,
   type Verdicts,
 } from "../../server/mastodon";
-import { json, NOT_CACHED, NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
+import { NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
 // Replies keep coming, so a thread is kept for ten minutes, as on HN.
 const CACHED = { "Cache-Control": "public, max-age=120, s-maxage=600" };

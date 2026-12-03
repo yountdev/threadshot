@@ -1,12 +1,12 @@
 import type { APIRoute } from "astro";
 
 import {
-  json,
   otherSessionsStatement,
   recoveryCodeStatements,
   requireUser,
   unavailable,
 } from "../../../server/accounts";
+import { json } from "../../../server/http";
 
 // New codes replace all the old ones, used or not, and sign out other browsers.
 export const POST: APIRoute = async (context) => {

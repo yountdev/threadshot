@@ -3,15 +3,13 @@ import type { APIRoute } from "astro";
 import {
   currentUserId,
   database,
-  fail,
   isAllowedRequest,
-  json,
-  readJson,
   requireUser,
   turnstileSiteKey,
   unavailable,
 } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
+import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
 import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL } from "../../../server/shares";
 

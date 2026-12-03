@@ -1,15 +1,10 @@
 import type { APIContext, APIRoute } from "astro";
 
 import { edgeCached } from "../../server/edge";
+import { json, NOT_CACHED } from "../../server/http";
 import { countLoad } from "../../server/stats";
 import { fetchHnThread, HN_ITEM_ID, HnApiError } from "../../server/hn";
-import {
-  json,
-  NOT_CACHED,
-  NOT_FOUND_CACHE,
-  refuseXClient,
-  refuseXRateLimit,
-} from "../../server/xApi";
+import { NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
 // Threads on Hacker News grow faster than posts on X, so a thread is kept in
 // Cloudflare's cache for ten minutes rather than an hour.

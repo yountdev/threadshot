@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 
-import { fail, json, nowMs, readJson, unavailable } from "../../../../server/accounts";
+import { nowMs, unavailable } from "../../../../server/accounts";
+import { fail, json, readJson } from "../../../../server/http";
 import { isAdminAction, runAdminAction } from "../../../../server/shareAdmin";
 import { requireAdmin } from "../../../../server/shares";
 import { isShareId } from "../../../../server/sharesCore";

@@ -1,16 +1,9 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
-import {
-  authLimited,
-  database,
-  fail,
-  json,
-  nowMs,
-  startSession,
-  unavailable,
-} from "../../../server/accounts";
+import { authLimited, database, nowMs, startSession, unavailable } from "../../../server/accounts";
 import { bearerToken, DEV_TEST_USER_ID, devLoginAllowed } from "../../../server/devLoginCore";
+import { fail, json } from "../../../server/http";
 
 // Signs into the one fixed test account, so automated checks can reach account
 // features without a passkey. Needs a preview or dev build, a host other than

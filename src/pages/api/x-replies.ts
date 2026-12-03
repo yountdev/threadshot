@@ -1,15 +1,9 @@
 import type { APIContext, APIRoute } from "astro";
 
 import { edgeCached } from "../../server/edge";
-import {
-  CACHED,
-  json,
-  NOT_CACHED,
-  NOT_FOUND_CACHE,
-  refuseXClient,
-  refuseXRateLimit,
-} from "../../server/xApi";
+import { json, NOT_CACHED } from "../../server/http";
 import { fetchXReplies, X_POST_ID, XApiError } from "../../server/x";
+import { CACHED, NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
 // A post is kept in Cloudflare's cache for an hour, so repeat requests for the
 // same conversation never reach FxTwitter again. Counts can lag by that much.

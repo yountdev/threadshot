@@ -2,14 +2,9 @@ import type { APIContext, APIRoute } from "astro";
 
 import { BSKY_ACTOR, BSKY_RKEY, BskyApiError, fetchBskyThread } from "../../server/bsky";
 import { edgeCached } from "../../server/edge";
+import { json, NOT_CACHED } from "../../server/http";
 import { countLoad } from "../../server/stats";
-import {
-  json,
-  NOT_CACHED,
-  NOT_FOUND_CACHE,
-  refuseXClient,
-  refuseXRateLimit,
-} from "../../server/xApi";
+import { NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
 // Replies come in quickly, so a thread is kept in Cloudflare's cache for ten
 // minutes, as a Hacker News thread is.

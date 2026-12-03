@@ -1,16 +1,13 @@
 import type { APIContext } from "astro";
 
 import { type LimitName, limitVisitor } from "./edge";
+import { json, NOT_CACHED } from "./http";
 import { isAllowedXClient } from "./xAccess";
 
 // Cache headers for Cloudflare's Cache API (see edgeCached), which keys on
 // s-maxage.
 export const CACHED = { "Cache-Control": "public, max-age=300, s-maxage=3600" };
 export const NOT_FOUND_CACHE = { "Cache-Control": "public, max-age=60, s-maxage=60" };
-export const NOT_CACHED = { "Cache-Control": "no-store" };
-
-export const json = (body: unknown, status: number, headers: HeadersInit) =>
-  Response.json(body, { status, headers });
 
 // Shared gate for the unauthenticated X routes: browser same-origin signal,
 // then the per-visitor Workers rate-limit binding. Returns a Response when

@@ -2,9 +2,10 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
 import { startOfUtcDay } from "../../../../lib/time";
-import { fail, json, nowMs, readJson, requireUser, unavailable } from "../../../../server/accounts";
+import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
 import type { QuotaStore } from "../../../../server/exportQuota";
+import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql, shareStore } from "../../../../server/shares";
 import {
   cleanShareEntry,
