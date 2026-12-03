@@ -127,5 +127,3 @@ export const explainStatus = (status: number): string => {
   }
   return `Reddit returned ${status}.`;
 };
-
-export { isSameOrigin } from "./sameOrigin";
