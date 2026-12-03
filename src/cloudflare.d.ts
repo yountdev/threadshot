@@ -23,6 +23,15 @@ interface CacheStorage {
   readonly default: Cache;
 }
 
+// Worker secrets, which `wrangler types` can't see.
+declare namespace Cloudflare {
+  interface Env {
+    TURNSTILE_SECRET_KEY?: string;
+    RECOVERY_CODE_KEY?: string;
+    DEV_LOGIN_TOKEN?: string;
+  }
+}
+
 declare module "cloudflare:workers" {
   export const env: Cloudflare.Env;
 }

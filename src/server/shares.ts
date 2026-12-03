@@ -7,7 +7,7 @@ import { hmacSha256Hex, sha256Hex } from "./authCore";
 import { shareKey, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
 
 // A version without the R2 binding can't make or show links.
-export const shareStore = () => ((env as unknown as Record<string, unknown>).SHARES as R2Bucket | undefined) ?? null;
+export const shareStore = () => (env.SHARES as R2Bucket | undefined) ?? null;
 
 export const deleteShareImages = async (ids: string[]) => {
   const store = shareStore();
@@ -32,8 +32,7 @@ export const ERASE_SHARES_SQL = `DELETE FROM shares
 // One person counts once per link. Keyed with a Worker secret when there is
 // one, so the hash can't be reversed by trying every address.
 export const reporterKey = async (visitor: string, shareId: string) => {
-  const vars = env as unknown as Record<string, unknown>;
-  const secret = (vars.SHARE_REPORT_KEY ?? vars.TURNSTILE_SECRET_KEY) as string | undefined;
+  const secret = env.SHARE_REPORT_KEY ?? env.TURNSTILE_SECRET_KEY;
   const text = `share-report|${shareId}|${visitor}`;
   return (secret ? await hmacSha256Hex(secret, text) : await sha256Hex(text)).slice(0, 32);
 };
@@ -45,7 +44,7 @@ export const requireAdmin = async (context: APIContext) => {
   if (auth instanceof Response) {
     return auth.status === 403 ? auth : new Response(null, { status: 404 });
   }
-  return isAdmin(auth.userId, (env as unknown as Record<string, string | undefined>).ADMIN_USER_IDS)
+  return isAdmin(auth.userId, env.ADMIN_USER_IDS)
     ? auth
     : new Response(null, { status: 404 });
 };

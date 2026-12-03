@@ -145,12 +145,9 @@ export const takeChallenge = async (db: D1Database, id: unknown) => {
   return row && row.expires_at > nowMs() ? row : null;
 };
 
-const recoveryCodeKey = () =>
-  ((env as unknown as Record<string, unknown>).RECOVERY_CODE_KEY as string | undefined) || null;
-
 // Lookup hashes for a recovery code: HMAC first when RECOVERY_CODE_KEY is set.
 export const recoveryCodeLookupHashes = (code: string) =>
-  recoveryCodeHashes(code, recoveryCodeKey());
+  recoveryCodeHashes(code, env.RECOVERY_CODE_KEY || null);
 
 // Replaces every recovery code the user has; returns the new ones, shown once.
 export const recoveryCodeStatements = async (db: D1Database, userId: string) => {
@@ -171,17 +168,11 @@ export const recoveryCodeStatements = async (db: D1Database, userId: string) => 
 
 // Turnstile runs only when a secret is configured (TURNSTILE_SECRET_KEY), so
 // without one the client isn't given a site key to wait on.
-export const turnstileSiteKey = () => {
-  const vars = env as unknown as Record<string, unknown>;
-  return vars.TURNSTILE_SECRET_KEY
-    ? ((vars.TURNSTILE_SITE_KEY as string | undefined) ?? null)
-    : null;
-};
+export const turnstileSiteKey = () =>
+  env.TURNSTILE_SECRET_KEY ? ((env.TURNSTILE_SITE_KEY as string | undefined) ?? null) : null;
 
 export const passesTurnstile = async (token: unknown, ip: string | null) => {
-  const secret = (env as unknown as Record<string, unknown>).TURNSTILE_SECRET_KEY as
-    | string
-    | undefined;
+  const secret = env.TURNSTILE_SECRET_KEY;
   if (!secret) {
     return true;
   }

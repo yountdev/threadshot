@@ -23,7 +23,7 @@ export const POST: APIRoute = async (context) => {
     return fail(429, "Too many attempts. Wait a minute and try again.");
   }
   const allowed = devLoginAllowed({
-    secret: (env as unknown as Record<string, unknown>).DEV_LOGIN_TOKEN,
+    secret: env.DEV_LOGIN_TOKEN,
     provided: bearerToken(context.request.headers.get("Authorization")),
     hostname: context.url.hostname,
   });
