@@ -1,4 +1,5 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
+import { fetchChecked } from "./apiFetch";
 import { sanitizeHtml } from "./sanitizeHtml";
 
 const MAX_DEPTH = 100;
@@ -62,23 +63,15 @@ export const cleanedThread = (thread: HnThread): HnThread => ({
   comments: thread.comments.map(cleanedComment),
 });
 
-export const fetchHnThread = async (
-  id: string,
-  signal?: AbortSignal,
-): Promise<HnThread> => {
-  const res = await fetch(`/api/hn?${new URLSearchParams({ id })}`, { signal });
-  const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (body as { error?: unknown } | null)?.error;
-    throw new Error(
-      typeof message === "string" ? message : `Request failed (${res.status})`,
-    );
-  }
-  if (!isHnThread(body)) {
-    throw new Error("Hacker News sent a post this app can't read.");
-  }
-  return cleanedThread(body);
-};
+export const fetchHnThread = async (id: string, signal?: AbortSignal): Promise<HnThread> =>
+  cleanedThread(
+    await fetchChecked(
+      `/api/hn?${new URLSearchParams({ id })}`,
+      isHnThread,
+      "Hacker News sent a post this app can't read.",
+      signal
+    )
+  );
 
 // "example.com" for a story's link, as HN shows it beside the title.
 export const hnSite = (url: string | undefined): string => {

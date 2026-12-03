@@ -1,4 +1,5 @@
 import type { XPost } from "../types/x";
+import { fetchChecked } from "./apiFetch";
 import { sanitizeHtml } from "./sanitizeHtml";
 
 const isHttpsUrl = (value: unknown) =>
@@ -41,21 +42,22 @@ export const cleanedXPost = (post: XPost): XPost => ({
   parent: post.parent && cleanedXPost(post.parent),
 });
 
-export const fetchXPost = async (
-  id: string,
-  signal?: AbortSignal
-): Promise<XPost> => {
-  const res = await fetch(`/api/x?${new URLSearchParams({ id })}`, { signal });
-  const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (body as { error?: unknown } | null)?.error;
-    throw new Error(typeof message === "string" ? message : `Request failed (${res.status})`);
-  }
-  if (!isXPost(body)) {
-    throw new Error("X sent a post this app can't read.");
-  }
-  return cleanedXPost(body);
+// A post and its replies, as the Bluesky and Mastodon routes send them.
+export const isXThread = (value: unknown): value is { post: XPost; replies: XPost[] } => {
+  const thread = value as { post?: unknown; replies?: unknown } | null;
+  return (
+    typeof thread === "object" &&
+    thread !== null &&
+    isXPost(thread.post) &&
+    Array.isArray(thread.replies) &&
+    thread.replies.every((reply) => isXPost(reply))
+  );
 };
+
+export const fetchXPost = async (id: string, signal?: AbortSignal): Promise<XPost> =>
+  cleanedXPost(
+    await fetchChecked(`/api/x?${new URLSearchParams({ id })}`, isXPost, "X sent a post this app can't read.", signal)
+  );
 
 export const fetchXReplies = async (
   id: string,
