@@ -1,17 +1,14 @@
 import { domToBlob, domToCanvas } from "modern-screenshot";
 import { tick } from "svelte";
 
+import type { CommentSort } from "../types/reddit";
 import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
-import { videoDuration } from "./videoDuration";
+import { captureOptions } from "./capture";
+import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
 import { canShareFile, fitShareImage, isTouchDevice } from "./exportFile";
-import { captureOptions } from "./capture";
-import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
-import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
-
-import type { RedactStyle } from "./censorText";
 import {
   formatCommentTimestamp,
   formatTimestamp,
@@ -19,8 +16,23 @@ import {
   type TimeDisplay,
   type TimeFormat,
 } from "./format";
-import type { CommentSort } from "../types/reddit";
 import { exportScale, type FrameBackground } from "./frame";
+import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
+import {
+  DEFAULTS_KEY,
+  readStoredDefaults,
+  SAVED_OPTIONS,
+  type SavedOption,
+  takeReopenSettings,
+} from "./savedOptions";
+import { trackExport } from "./stats";
+import type {
+  ExportDelivery,
+  ExportFormat,
+  ExportOutcome,
+  ExportReason,
+  LoadSource,
+} from "./statsEvent";
 import { STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
@@ -30,21 +42,8 @@ import {
   styleChanges,
   type StylePreset,
 } from "./stylePresets";
-import { trackExport } from "./stats";
-import type {
-  ExportDelivery,
-  ExportFormat,
-  ExportOutcome,
-  ExportReason,
-  LoadSource,
-} from "./statsEvent";
-import {
-  DEFAULTS_KEY,
-  readStoredDefaults,
-  SAVED_OPTIONS,
-  type SavedOption,
-  takeReopenSettings,
-} from "./savedOptions";
+import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
+import { videoDuration } from "./videoDuration";
 
 export type ScreenshotTheme = "light" | "dark";
 export type PostBodyMode = "full" | "snippet" | "off";
