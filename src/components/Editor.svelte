@@ -377,6 +377,8 @@
 
     return () => controller.abort();
   });
+
+  const card = $derived(xPost ? xCard : hnThread ? hnCard : data ? redditCard : null);
 </script>
 
 {#snippet xCard(id?: string)}
@@ -467,26 +469,11 @@
     <section
       class="order-1 min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6 lg:order-2"
     >
-      {#if xPost}
+      {#if card}
         <div bind:clientWidth={frameWidth}>
-          <div class="mx-auto w-fit" style:zoom={zoom}>
-            {@render framed(xCard)}
-          </div>
-        </div>
-      {:else if hnThread}
-        <div bind:clientWidth={frameWidth}>
-          <div class="mx-auto w-fit" style:zoom={zoom}>
-            {@render framed(hnCard)}
-          </div>
-        </div>
-      {:else if data}
-        <div bind:clientWidth={frameWidth}>
-          <div
-            class="mx-auto w-fit"
-            class:opacity-60={isLoading}
-            style:zoom={zoom}
-          >
-            {@render framed(redditCard)}
+          <!-- Only a Reddit thread reloads in place, when the sort changes. -->
+          <div class="mx-auto w-fit" class:opacity-60={card === redditCard && isLoading} style:zoom={zoom}>
+            {@render framed(card)}
           </div>
         </div>
       {:else if isLoading}
