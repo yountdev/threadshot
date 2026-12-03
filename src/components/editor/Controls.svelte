@@ -199,7 +199,7 @@
   };
 
   // Bluesky and Mastodon posts use the X card and its options.
-  const isX = $derived(platform === "x" || platform === "bsky" || platform === "mastodon");
+  const usesXCard = $derived(platform === "x" || platform === "bsky" || platform === "mastodon");
   const isReddit = $derived(platform === "reddit");
 
   const isTouch = isTouchDevice();
@@ -470,18 +470,18 @@
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">
     <!-- Only shown for posts these apply to. -->
-    {#if hasBody || (isX && (hasParent || hasLongText || hasCommunityNote))}
+    {#if hasBody || (usesXCard && (hasParent || hasLongText || hasCommunityNote))}
       <SettingsSection title="Post" summary={postSummary}>
-        {#if isX && hasParent}
+        {#if usesXCard && hasParent}
           <Switch
             label="Show the posts it replies to"
             bind:checked={editor.showParentPost}
           />
         {/if}
-        {#if isX && hasLongText}
+        {#if usesXCard && hasLongText}
           <Switch label="Full text of long posts" bind:checked={editor.showFullText} />
         {/if}
-        {#if isX && hasCommunityNote}
+        {#if usesXCard && hasCommunityNote}
           <Switch label="Community Note" bind:checked={editor.showCommunityNote} />
         {/if}
         {#if hasBody}
@@ -613,7 +613,7 @@
       </div>
     {/snippet}
 
-    {#if isX}
+    {#if usesXCard}
       <SettingsSection title="Replies" summary={replySummary}>
         <Switch label="Show replies" bind:checked={editor.showXReplies} />
         {#if editor.showXReplies}
@@ -646,7 +646,7 @@
       </SettingsSection>
     {/if}
 
-    {#if !isX}
+    {#if !usesXCard}
       <SettingsSection title="Comments" summary={commentSummary}>
         <Switch label="Show comments" bind:checked={editor.showComments} />
         {#if editor.showComments}
@@ -842,7 +842,7 @@
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
       <Switch label={`${PLATFORM_NAMES[platform]} logo`} bind:checked={editor.showLogo} />
-      {#if isX}
+      {#if usesXCard}
         <Switch label="Profile pictures" bind:checked={editor.showXProfileIcons} />
         <Segmented
           label="Reply and quote names"

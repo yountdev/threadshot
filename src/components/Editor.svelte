@@ -11,7 +11,7 @@
   import { hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
   import { sampleBskyThread } from "../lib/sampleBskyThread";
-  import { editor } from "../lib/editor.svelte";
+  import { editor, PREVIEW_ID } from "../lib/editor.svelte";
   import { keptTopLevel } from "../lib/pickComments";
   import {
     hnPickTree,
@@ -172,7 +172,6 @@
     const item = media.find((entry) => editor.isMediaShown(entry.key)) ?? media[0];
     return item && (editor.mediaFrames[item.key]?.src || item.src);
   });
-  const PREVIEW_ID = "reddit-preview";
   let receivedIcons = $state<UserIcons>({});
 
   // A link can't prove where it came from, so unlike a window message this data
