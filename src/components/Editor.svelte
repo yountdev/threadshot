@@ -6,7 +6,7 @@
     BOOKMARK_MESSAGE,
     REDDIT_ORIGINS,
   } from "../lib/bookmarklet";
-  import { countBotComments } from "../functions/util/isBot";
+  import { countBotComments } from "../lib/bots";
   import { credentials } from "../lib/credentials.svelte";
   import { hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";

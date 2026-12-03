@@ -8,7 +8,7 @@
   import GifFrames from "../icons/GifFrames.svelte";
   import { untrack } from "svelte";
 
-  import { formatDate, type DateFormat } from "../../functions/util/format";
+  import { formatDate, type DateFormat } from "../../lib/format";
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";

@@ -10,14 +10,14 @@ import { captureOptions } from "./capture";
 import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
 
-import type { RedactStyle } from "../functions/util/censorText";
+import type { RedactStyle } from "./censorText";
 import {
   formatCommentTimestamp,
   formatTimestamp,
   type DateFormat,
   type TimeDisplay,
   type TimeFormat,
-} from "../functions/util/format";
+} from "./format";
 import type { CommentSort } from "../types/reddit";
 import { exportScale, type FrameBackground } from "./frame";
 import { STYLE_DEFAULTS } from "./styleCode";

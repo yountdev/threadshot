@@ -5,7 +5,7 @@ import { xAltText, type AltOptions } from "../src/lib/altText.ts";
 import { editorTargetFor, editorTargetInText, mastodonTargetInText } from "../src/lib/links.ts";
 import { isPublicHost, mastodonStatusFrom, parseMastodonParam } from "../src/lib/mastodon.ts";
 import { pasteActionFor, platformName } from "../src/lib/pasteAnywhere.ts";
-import { applyCensoring } from "../src/functions/util/censorText.ts";
+import { applyCensoring } from "../src/lib/censorText.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {
   fetchMastodonThread,

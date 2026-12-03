@@ -1,4 +1,4 @@
-import { applyCensoring } from "../functions/util/censorText.ts";
+import { applyCensoring } from "./censorText.ts";
 import type { HnComment, HnStory } from "../types/hn";
 import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../functions/util/censorText";
+  import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import type { XPost } from "../../../types/x";
   import Username from "../Username.svelte";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { applyCensoring } from "../src/functions/util/censorText.ts";
+import { applyCensoring } from "../src/lib/censorText.ts";
 import { bskyRefFrom, editorTargetFor, editorTargetInText } from "../src/lib/links.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {

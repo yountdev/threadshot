@@ -1,5 +1,5 @@
-import { parseComments } from "../functions/util/parseComments";
-import { parseSubmission } from "../functions/util/parseSubmission";
+import { parseComments } from "./reddit/parseComments";
+import { parseSubmission } from "./reddit/parseSubmission";
 import type {
   CommentSort,
   ListedRawComment,

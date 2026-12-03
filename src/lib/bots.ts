@@ -1,4 +1,4 @@
-import type { MoreChildren, RedditComment } from "../../types/reddit";
+import type { MoreChildren, RedditComment } from "../types/reddit";
 
 // Reddit has no "is a bot" flag, so this reads the signs bots leave: the name
 // (AutoModerator, "...bot", "...-bot-..."), a flair that says bot or modbot, or

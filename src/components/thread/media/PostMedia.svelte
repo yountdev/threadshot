@@ -2,7 +2,7 @@
   import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOut";
   import Play from "phosphor-svelte/lib/Play";
 
-  import { applyCensoring } from "../../../functions/util/censorText";
+  import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import type { RedditSubmission } from "../../../types/reddit";
   import CroppedImage from "./CroppedImage.svelte";

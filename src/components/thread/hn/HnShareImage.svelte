@@ -3,8 +3,8 @@
   import ChatCircle from "phosphor-svelte/lib/ChatCircle";
   import Clock from "phosphor-svelte/lib/Clock";
 
-  import { applyCensoring } from "../../../functions/util/censorText";
-  import { formatCount } from "../../../functions/util/format";
+  import { applyCensoring } from "../../../lib/censorText";
+  import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
   import { hnSite, shownHnComments } from "../../../lib/hnData";
   import { pickEntries, type PickNode } from "../../../lib/pickComments";
