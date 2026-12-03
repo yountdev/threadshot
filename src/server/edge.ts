@@ -40,7 +40,7 @@ export const limitVisitor = async (name: LimitName, context: APIContext, key?: s
   return success ? 0 : LIMIT_PERIOD_SECONDS;
 };
 
-// Keeps a response with an s-maxage at this Cloudflare data centre for that
+// Keeps a response with an s-maxage at this Cloudflare data center for that
 // long, so repeat requests never reach X or Reddit. The Cache API does nothing
 // on *.workers.dev, only on a custom domain.
 export const edgeCached = async (

@@ -11,7 +11,7 @@
  *  1. The threadshot.app UI: ink on white, one vermilion accent, 6px radius,
  *     hairline borders, no shadows.
  *  2. The exported image (.ap): a phone-width share card with large type, a
- *     compact stats row and colour-coded reply bars, in iOS-style light and
+ *     compact stats row and color-coded reply bars, in iOS-style light and
  *     dark palettes. It is an image, not a screenshot of a web page.
  */
 @theme {
@@ -331,7 +331,7 @@
   --ap-t6: #bf5af2;
 }
 
-/* A redacted name: masked text covered by a box or scribble in the text colour. */
+/* A redacted name: masked text covered by a box or scribble in the text color. */
 .ap .redacted {
   background: var(--ap-text);
   border-radius: 4px;

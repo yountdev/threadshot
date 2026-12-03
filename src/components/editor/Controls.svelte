@@ -228,12 +228,12 @@
     { value: "dark", text: "Dark" },
   ] as const;
 
-  // Mastodon lists replies oldest first and calls likes favourites.
+  // Mastodon lists replies oldest first and calls likes favorites.
   const xReplySorts = $derived(
     platform === "mastodon"
       ? ([
           { value: "top", text: "Oldest" },
-          { value: "likes", text: "Most favourited" },
+          { value: "likes", text: "Most favorited" },
           { value: "new", text: "Newest" },
         ] as const)
       : ([

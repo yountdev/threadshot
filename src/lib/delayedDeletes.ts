@@ -13,7 +13,7 @@ const realTimers: Timers = {
 };
 
 // Holds deletes back so they can be undone. Only one waits at a time: a new
-// delete sends the one before it straight away.
+// delete sends the one before it right away.
 export class DelayedDeletes {
   #pending: { id: string; handle: unknown } | null = null;
   #commit: Commit;

@@ -115,7 +115,7 @@ const readNeedsPasskey = () => {
   }
 };
 
-const isCancelled = (error: unknown) =>
+const isCanceled = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
 
 const send = async <T>(path: string, method: string, body?: unknown, keepalive = false): Promise<T> => {
@@ -208,7 +208,7 @@ class AccountStore {
     this.isSheetOpen = false;
   };
 
-  // Returns the recovery codes to show once, or null if the person cancelled.
+  // Returns the recovery codes to show once, or null if the person canceled.
   createAccount = async (options: {
     historyEnabled: boolean;
     settings: Record<string, unknown>;
@@ -226,7 +226,7 @@ class AccountStore {
     try {
       response = await startRegistration({ optionsJSON: start.options });
     } catch (error) {
-      if (isCancelled(error)) {
+      if (isCanceled(error)) {
         return null;
       }
       throw new AccountError("This browser couldn't make a passkey.");
@@ -246,7 +246,7 @@ class AccountStore {
     return done.recoveryCodes;
   };
 
-  // True once signed in; false if the person cancelled.
+  // True once signed in; false if the person canceled.
   signIn = async () => {
     const { startAuthentication } = await import("@simplewebauthn/browser");
     const start = await send<{
@@ -257,7 +257,7 @@ class AccountStore {
     try {
       response = await startAuthentication({ optionsJSON: start.options });
     } catch (error) {
-      if (isCancelled(error)) {
+      if (isCanceled(error)) {
         return false;
       }
       throw new AccountError("This browser couldn't use a passkey.");
@@ -283,7 +283,7 @@ class AccountStore {
     try {
       response = await startRegistration({ optionsJSON: start.options });
     } catch (error) {
-      if (isCancelled(error)) {
+      if (isCanceled(error)) {
         return false;
       }
       if (error instanceof Error && error.name === "InvalidStateError") {

@@ -222,7 +222,7 @@ export const PLATFORM_NAMES: Record<string, string> = {
   mastodon: "Mastodon",
 };
 
-// Statuses that hold an image in shares/ and count towards the caps.
+// Statuses that hold an image in shares/ and count toward the caps.
 export const UP_STATUSES = "('pending', 'uploading', 'live', 'held')";
 
 // How a link looks to its owner in history and on the account page.

@@ -18,7 +18,7 @@
   import XName from "./XName.svelte";
   import XReply from "./XReply.svelte";
 
-  // Bluesky and Mastodon posts share this card, with their own logo and favourite star.
+  // Bluesky and Mastodon posts share this card, with their own logo and favorite star.
   let {
     id,
     post,

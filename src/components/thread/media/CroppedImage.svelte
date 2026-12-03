@@ -27,7 +27,7 @@
   let frameWidth = $state(0);
   let frameHeight = $state(0);
 
-  // The cropped part covers the frame, centred, the way object-cover would,
+  // The cropped part covers the frame, centered, the way object-cover would,
   // and the whole picture is laid out around it in percentages of the frame.
   // Only the frame's shape is needed, which zoom can't change: Safari counted
   // the preview's zoom twice in container units and drew the crop too small.

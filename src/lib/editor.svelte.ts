@@ -118,7 +118,7 @@ export const isTouchDevice = () => matchMedia("(pointer: coarse)").matches;
 export const canShareFile = (file: File) =>
   navigator.canShare?.({ files: [file] }) ?? false;
 
-const isCancelled = (error: unknown) =>
+const isCanceled = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
 
 // An error the export knows the reason for, for the usage counts.
@@ -346,7 +346,7 @@ class EditorState {
         await navigator.share({ files: [file] });
         return "share";
       } catch (error) {
-        if (isCancelled(error)) {
+        if (isCanceled(error)) {
           return null;
         }
       }
@@ -363,7 +363,7 @@ class EditorState {
       await navigator.share({ files: [this.exported.file] });
       this.closeExported();
     } catch (error) {
-      if (!isCancelled(error)) {
+      if (!isCanceled(error)) {
         alert("Sharing did not work. Press and hold the image to save it.");
       }
     }

@@ -35,7 +35,7 @@ const verdictsFor = (context: APIContext): Verdicts => ({
   origin: context.url.origin,
 });
 
-// Only requests the cache can't answer count towards the visitor's limit, and
+// Only requests the cache can't answer count toward the visitor's limit, and
 // hosts off the known list have a tighter one.
 const load = async (ref: MastodonRef, context: APIContext) => {
   const refused = await refuseXRateLimit(

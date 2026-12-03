@@ -1,7 +1,7 @@
 // Links to posts on Mastodon and servers that speak its API. Shared by the
 // link fields, /open, history and the Worker.
 
-// Well-known servers open straight away. Any other host is only tried when the
+// Well-known servers open right away. Any other host is only tried when the
 // visitor asks, since most links on the web are not Mastodon posts.
 export const MASTODON_HOSTS = new Set([
   "mastodon.social",

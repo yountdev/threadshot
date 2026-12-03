@@ -13,7 +13,7 @@ Viewfinder corners that close into a speech bubble, around two lines of text. A 
 | `concepts/` | The exploration that led here. |
 | `board.png` | The logo in use. |
 
-Each mark comes in five colour schemes:
+Each mark comes in five color schemes:
 
 - **`color`**: ink frame and vermilion lines, for white or light backgrounds.
 - **`reversed`**: white frame and vermilion lines, for ink.
@@ -50,7 +50,7 @@ The wordmark is Archivo ExtraBold at -0.02em tracking, outlined into `scripts/lo
 - **Lines:** 24-unit pills, 96 and 64 units long, set flush left.
 - **Small cut:** a 36-unit stroke, 44-unit gaps and 32-unit lines, so it holds at 16px.
 
-## Colour
+## Color
 
 | | HEX | RGB | Use |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Contrast ratios:
 - **Ink on white:** 18.5:1.
 - **Vermilion on ink:** 3.4:1. That's fine for the lines of the reversed mark, but too low for small text.
 
-Print colour codes (CMYK and Pantone) still need matching by a printer.
+Print color codes (CMYK and Pantone) still need matching by a printer.
 
 ## Clear space and minimum size
 
@@ -79,15 +79,15 @@ Print colour codes (CMYK and Pantone) still need matching by a printer.
 
 - Round the bottom-left corner, or move the tail to another corner.
 - Close the gaps in the frame, or change the number of lines.
-- Recolour the lines with anything but vermilion, or use the full-colour mark on vermilion. Use `white` there.
+- Recolor the lines with anything but vermilion, or use the full-color mark on vermilion. Use `white` there.
 - Stretch, rotate, outline or add effects such as shadows or gradients.
 - Set "threadshot" in another typeface, or re-space the outlined wordmark.
-- Put the colour mark on busy photos. Use `white` or `black` on a calm area instead.
+- Put the color mark on busy photos. Use `white` or `black` on a calm area instead.
 
 ## In the app
 
 - **Header:** the small symbol beside "threadshot.app" (`src/layouts/Base.astro`).
-- **Watermark:** a one-colour small symbol, at the watermark's faint opacity (`src/components/thread/Watermark.svelte`).
+- **Watermark:** a one-color small symbol, at the watermark's faint opacity (`src/components/thread/Watermark.svelte`).
 - **Icons:** the favicon, app icons and social preview in `public/`.
 
 ## Open items

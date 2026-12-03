@@ -1,4 +1,4 @@
-// Colours for Reddit's default avatar, generated from the name so a person
+// Colors for Reddit's default avatar, generated from the name so a person
 // keeps the same ones throughout. Lightness is adjusted until the outline has
 // at least 3:1 contrast with the background (WCAG's minimum for graphics) and
 // stays visible on the body.
@@ -63,7 +63,7 @@ export const defaultAvatarColors = (name: string): AvatarColors => {
   const saturation = 40 + ((seed >>> 9) % 31);
   let lightness = 45 + ((seed >>> 16) % 16);
 
-  // Rounded to whole 8-bit values first, so the checks measure the final colour.
+  // Rounded to whole 8-bit values first, so the checks measure the final color.
   const shade = (light: number) =>
     toRgb(hue, saturation, Math.max(0, light)).map(
       (value) => Math.round(value * 255) / 255

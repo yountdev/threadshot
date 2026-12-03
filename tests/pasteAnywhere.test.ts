@@ -34,7 +34,7 @@ test("the editor asks before replacing its post", () => {
   );
 });
 
-test("the post already open is recognised", () => {
+test("the post already open is recognized", () => {
   assert.deepEqual(pasteActionFor("https://x.com/b/status/20?s=46", editing("?x=20")), {
     kind: "same",
   });

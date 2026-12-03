@@ -1,6 +1,6 @@
 // Daily caps on animated (GIF/MP4) exports, per account, per IP address and
 // for the whole site, counted in KV. KV is eventually consistent, so a burst across
-// data centres can run a few past a cap; the per-minute limit covers that.
+// data centers can run a few past a cap; the per-minute limit covers that.
 
 export const ACCOUNT_DAILY_LIMIT = 10;
 export const VISITOR_DAILY_LIMIT = 30;

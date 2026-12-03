@@ -93,7 +93,7 @@ const view = stats && {
   device: named(sumBy(stats.breakdown, "device"), { touch: "Touch", desktop: "Desktop" }),
   signedIn: named(sumBy(stats.breakdown, "signed_in"), { yes: "Signed in", no: "Guest" }),
   reasons: named(sumBy(stats.outcomes, "reason", (row) => row.outcome !== "ok"), {
-    none: "Cancelled",
+    none: "Canceled",
     render: "Render failed",
     "video-length": "Video too long",
     limit: "Daily limit",

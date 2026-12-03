@@ -38,7 +38,7 @@ for (const name of readdirSync(svgDir).filter((entry) => entry.endsWith(".svg"))
 }
 
 const og = readFileSync(join(root, "public", "og.png")).toString("base64");
-const grey = (color) => `<span class="app" style="background:${color}"></span>`;
+const chip = (color) => `<span class="app" style="background:${color}"></span>`;
 const board = `<style>${fonts}
 *{box-sizing:border-box;margin:0}
 body{width:1440px;padding:56px;background:#fff;color:#0f1419;font:500 16px/1.4 Plex,sans-serif}
@@ -74,9 +74,9 @@ figcaption{padding:12px 16px;border-top:1px solid #d3d9df;color:#3a444d;font-siz
 <p class="sub">Direction C4: viewfinder corners that close into a speech bubble. Ink and vermilion, set with Archivo ExtraBold.</p>
 <div class="grid">
 <figure><div class="scene phone"><div class="home">
-  ${[["#3b82f6","Mail"],["#22c55e","Messages"],["#f59e0b","Notes"],["#64748b","Settings"],["#a855f7","Podcasts"]].map(([c,l]) => `<div>${grey(c)}${l}</div>`).join("")}
+  ${[["#3b82f6","Mail"],["#22c55e","Messages"],["#f59e0b","Notes"],["#64748b","Settings"],["#a855f7","Podcasts"]].map(([c,l]) => `<div>${chip(c)}${l}</div>`).join("")}
   <div><img class="app" src="${uri("threadshot-app-icon.svg")}">threadshot</div>
-  ${[["#ef4444","Calendar"],["#0ea5e9","Weather"]].map(([c,l]) => `<div>${grey(c)}${l}</div>`).join("")}
+  ${[["#ef4444","Calendar"],["#0ea5e9","Weather"]].map(([c,l]) => `<div>${chip(c)}${l}</div>`).join("")}
 </div></div><figcaption>App icon on a home screen</figcaption></figure>
 <figure><div class="scene tabs">
   <div class="tab" style="background:#fff"><img src="${uri("threadshot-favicon.svg")}">threadshot.app</div>

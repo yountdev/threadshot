@@ -12,7 +12,7 @@ interface List {
 const deleteButton = (id: string) =>
   document.querySelector<HTMLElement>(`[data-history-id="${CSS.escape(id)}"] [data-history-delete]`);
 
-// Hides a history row straight away and holds the delete back for a few
+// Hides a history row right away and holds the delete back for a few
 // seconds, so the toast can undo it. The thumbnail goes when the server
 // deletes the entry, so it stays until then.
 export class HistoryRemoval {
@@ -65,7 +65,7 @@ export class HistoryRemoval {
     }
     const rows = [...document.querySelectorAll<HTMLElement>("[data-history-id]")];
     const at = rows.findIndex((row) => row.dataset.historyId === id);
-    const neighbour = (rows[at + 1] ?? rows[at - 1])?.dataset.historyId;
+    const neighbor = (rows[at + 1] ?? rows[at - 1])?.dataset.historyId;
 
     const entry = entries[index];
     this.#removed[id] = { entry, index };
@@ -74,7 +74,7 @@ export class HistoryRemoval {
     this.last = entry;
 
     await tick();
-    const next = neighbour ? deleteButton(neighbour) : null;
+    const next = neighbor ? deleteButton(neighbor) : null;
     if (next) {
       next.focus();
     } else {

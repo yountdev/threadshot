@@ -110,7 +110,7 @@
       </div>
       <div class="border-t border-line pt-3">
         {#if isConfirmingDelete}
-          <p class="text-sm">Delete this link? The page stops working straight away.</p>
+          <p class="text-sm">Delete this link? The page stops working right away.</p>
           <div class="mt-2 flex gap-2">
             <button class="btn btn-primary btn-sm" disabled={isDeleting} onclick={remove} type="button">
               Delete link

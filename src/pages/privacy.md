@@ -70,7 +70,7 @@ password. An account holds:
   soon as you delete it from your history or account page, and its image is
   deleted. A short record that the link existed (without the image) is kept for
   another 30 days, so the page can say it expired or was deleted, and so
-  deleted links still count towards the day's limit. Deleting the history
+  deleted links still count toward the day's limit. Deleting the history
   entry or clearing your history deletes the link too; deleting your account
   deletes the links and their records at once. You can make up to 10 links a
   day and have 50 up at once. A link someone has reported is kept, hidden from

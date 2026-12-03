@@ -29,7 +29,7 @@ export const GET: APIRoute = async (context) => {
   return countLoad("hn", await edgeCached(context, () => load(Number(id), context)));
 };
 
-// Only requests the cache can't answer count towards the visitor's limit.
+// Only requests the cache can't answer count toward the visitor's limit.
 const load = async (id: number, context: APIContext) => {
   const refused = await refuseXRateLimit(
     context,

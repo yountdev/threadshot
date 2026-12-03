@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AvatarColors } from "../../functions/util/defaultAvatar";
 
-  // Reddit's default avatar, the Snoo seen from behind, in the given colours.
+  // Reddit's default avatar, the Snoo seen from behind, in the given colors.
   // Drawn inline so it needs no request and stays sharp at any size.
   let { colors, size = 20 }: { colors: AvatarColors; size?: number } =
     $props();

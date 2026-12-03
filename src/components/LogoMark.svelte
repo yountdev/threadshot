@@ -1,7 +1,7 @@
 <script lang="ts">
   import { INK, VERMILION, smallSymbol, symbol } from "../../scripts/logo/geometry.mjs";
 
-  // The threadshot symbol. One-colour marks follow the text colour, and the
+  // The threadshot symbol. One-color marks follow the text color, and the
   // small cut is drawn for sizes of 32px and under.
   let {
     class: className = "",

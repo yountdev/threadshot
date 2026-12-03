@@ -1,5 +1,5 @@
 // Writes the logo kit to design/logo/svg: the symbol, a small-size cut,
-// horizontal and stacked lockups and the wordmark, in each colour scheme.
+// horizontal and stacked lockups and the wordmark, in each color scheme.
 //
 //   node scripts/logo/build.mjs
 //

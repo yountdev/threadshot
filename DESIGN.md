@@ -33,10 +33,10 @@ Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
 2. **The exported image** (`.ap`, `src/components/thread/*`): an iOS-styled
    share card with its own light and dark palettes (`--ap-*`). Its fixed pixel
    sizes (`text-[15px]`, `text-[13px]`, `rounded-[10px]`, `w-[390px]`) and
-   colours (X like pink `#f91880`, reply bar colours) mimic the platforms on
+   colors (X like pink `#f91880`, reply bar colors) mimic the platforms on
    purpose. Out of scope for site tidy-ups.
 
-## Colour
+## Color
 
 | Token | Use |
 | --- | --- |
@@ -47,7 +47,7 @@ Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
 | `accent` / `-hover` / `-press` | Primary buttons, links, focus outline, on switches |
 | `white` | Page background, text on `ink` and `accent` |
 
-Overlays use `bg-black/60`. No other greys, no Tailwind palette colours.
+Overlays use `bg-black/60`. No other grays, no Tailwind palette colors.
 Text below `ink-2` contrast is not allowed. Errors use `accent` text.
 
 ## Typography
@@ -91,5 +91,5 @@ Text below `ink-2` contrast is not allowed. Errors use `accent` text.
 - Hover fills `canvas`, press fills `line`; primary goes accent → hover → press.
 - Disabled: `opacity-50` and `cursor-not-allowed`.
 - Loading: `ui/Spinner` plus text ending in `…`.
-- Motion: 150ms colour transitions; accordions and tabs 240ms. All of it is
+- Motion: 150ms color transitions; accordions and tabs 240ms. All of it is
   switched off under `prefers-reduced-motion`.

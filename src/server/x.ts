@@ -138,7 +138,7 @@ const unescapeHtml = (text: string) =>
   text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 // Indices count code points, so the text is split the same way. Links are
-// plain anchors with no href: the image needs the colour, not the target, and
+// plain anchors with no href: the image needs the color, not the target, and
 // a mention's href would keep a redacted handle in the page.
 const postHtml = (post: RawPost, cardUrl?: string, isFull = false) => {
   const chars = Array.from(post.text);
