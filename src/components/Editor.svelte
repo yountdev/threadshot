@@ -228,110 +228,71 @@
     isLoading = false;
   });
 
+  // Returns the effect's cleanup, which drops an answer that comes too late.
+  const load = <T,>(fetcher: (signal: AbortSignal) => Promise<T>, show: (value: T) => void) => {
+    const controller = new AbortController();
+    fetcher(controller.signal)
+      .then((value) => {
+        show(value);
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
+  };
+
+  const showThread = (thread: { post: XPost; replies: XPost[] }) => {
+    xPost = thread.post;
+    xReplies = thread.replies;
+  };
+
   $effect(() => {
     if (isXSample) {
       xPost = sampleXPost();
       isLoading = false;
-      return;
+    } else if (xPostId) {
+      return load((signal) => fetchXPost(xPostId, signal), (post) => (xPost = post));
     }
-    if (!xPostId) {
-      return;
-    }
-    const controller = new AbortController();
-    fetchXPost(xPostId, controller.signal)
-      .then((post) => {
-        xPost = post;
-        isLoading = false;
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) {
-          errorMessage = error.message;
-          isLoading = false;
-        }
-      });
-    return () => controller.abort();
   });
 
   $effect(() => {
     if (isBskySample) {
-      ({ post: xPost, replies: xReplies } = sampleBskyThread());
+      showThread(sampleBskyThread());
       isLoading = false;
-      return;
+    } else if (bskyRef) {
+      return load((signal) => fetchBskyThread(bskyRef, signal), showThread);
     }
-    if (!bskyRef) {
-      return;
-    }
-    const controller = new AbortController();
-    fetchBskyThread(bskyRef, controller.signal)
-      .then((thread) => {
-        xPost = thread.post;
-        xReplies = thread.replies;
-        isLoading = false;
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) {
-          errorMessage = error.message;
-          isLoading = false;
-        }
-      });
-    return () => controller.abort();
   });
 
   $effect(() => {
     if (isMastodonSample) {
-      const sample = sampleMastodonThread();
-      xPost = sample.post;
-      xReplies = sample.replies;
+      showThread(sampleMastodonThread());
       isLoading = false;
-      return;
-    }
-    if (!isMastodon) {
-      return;
-    }
-    if (!mastodonRef) {
+    } else if (isMastodon && !mastodonRef) {
       errorMessage = "That isn't a link to a Mastodon post.";
       isLoading = false;
-      return;
-    }
-    const controller = new AbortController();
-    fetchMastodonThread(mastodonRef, controller.signal)
-      .then((thread) => {
-        xPost = thread.post;
-        xReplies = thread.replies;
-        mastodonSourceUrl = thread.sourceUrl;
-        isLoading = false;
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) {
-          errorMessage = error.message;
-          isLoading = false;
+    } else if (mastodonRef) {
+      return load(
+        (signal) => fetchMastodonThread(mastodonRef, signal),
+        (thread) => {
+          showThread(thread);
+          mastodonSourceUrl = thread.sourceUrl;
         }
-      });
-    return () => controller.abort();
+      );
+    }
   });
 
   $effect(() => {
     if (isHnSample) {
       hnThread = sampleHnThread();
       isLoading = false;
-      return;
+    } else if (hnId) {
+      return load((signal) => fetchHnThread(hnId, signal), (thread) => (hnThread = thread));
     }
-    if (!hnId) {
-      return;
-    }
-    const controller = new AbortController();
-    fetchHnThread(hnId, controller.signal)
-      .then((thread) => {
-        hnThread = thread;
-        isLoading = false;
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) {
-          errorMessage = error.message;
-          isLoading = false;
-        }
-      });
-    return () => controller.abort();
   });
 
   // What export history records. Samples aren't real posts, so they have none.
