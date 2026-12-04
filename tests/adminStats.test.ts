@@ -6,6 +6,7 @@ import {
   breakdownSql,
   clampDays,
   dailyExportsSql,
+  describeFailure,
   funnelSql,
   isAdmin,
   outcomesSql,
@@ -51,4 +52,19 @@ test("query filters", () => {
   assert.doesNotMatch(outcomesSql("d", 30), /blob3 = 'ok'/);
   assert.match(animatedSql("d", 30), /index1 = 'animated'/);
   assert.match(funnelSql("d", 30), /!= 'sample'/);
+});
+
+test("failures read as plain sentences without raw API bodies", () => {
+  assert.match(describeFailure(403), /Account Analytics Read/);
+  assert.match(describeFailure(401), /ANALYTICS_READ_TOKEN/);
+  assert.match(describeFailure(429), /rate limiting/);
+  assert.match(describeFailure(503), /trouble/);
+  assert.match(describeFailure(0), /Could not reach/);
+  assert.match(describeFailure(200), /could not be read/);
+  assert.match(describeFailure(400), /status 400/);
+  const malformed = '{"success":false,"errors":[{"code":9106,"message":"Authentication failed (status: 400)"}]}';
+  assert.match(describeFailure(400, malformed), /Account Analytics Read/);
+  for (const status of [0, 200, 400, 401, 403, 429, 500]) {
+    assert.doesNotMatch(describeFailure(status), /[{}]/);
+  }
 });

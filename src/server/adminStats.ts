@@ -92,6 +92,28 @@ const sha256Hex = async (text: string) => {
 
 const CACHE_SECONDS = 300;
 
+// Plain sentences for the admin page; the raw API reply only goes to the Worker logs.
+const AUTH_FAILURE = /"code":\s*(9106|9109|10000|10001)\b|authentication/i;
+
+export const describeFailure = (status: number, detail = "") => {
+  if (status === 401 || status === 403 || AUTH_FAILURE.test(detail)) {
+    return "Cloudflare turned down the ANALYTICS_READ_TOKEN secret. It may have expired, been rolled or deleted, or lack the Account Analytics Read permission. Create a new token with that permission and set it again.";
+  }
+  if (status === 429) {
+    return "Cloudflare is rate limiting stats queries right now. Try again in a minute.";
+  }
+  if (status >= 500) {
+    return "Analytics Engine is having trouble right now. Try again in a few minutes.";
+  }
+  if (status === 0) {
+    return "Could not reach Analytics Engine. Try again in a few minutes.";
+  }
+  if (status === 200) {
+    return "Analytics Engine sent back a reply that could not be read. Try again in a few minutes.";
+  }
+  return `Analytics Engine could not run the stats queries (status ${status}). Details are in the Worker logs.`;
+};
+
 export const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> => {
   try {
     if (!env.ANALYTICS_READ_TOKEN) {
@@ -113,9 +135,15 @@ export const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryRes
     );
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 200);
-      return { ok: false, error: `Analytics Engine answered ${response.status}: ${detail}` };
+      console.error(`Analytics Engine answered ${response.status}: ${detail}`);
+      return { ok: false, error: describeFailure(response.status, detail) };
     }
-    const body = (await response.json()) as { data?: Record<string, unknown>[] };
+    const body = (await response.json().catch(() => null)) as {
+      data?: Record<string, unknown>[];
+    } | null;
+    if (!body) {
+      return { ok: false, error: describeFailure(200) };
+    }
     const rows = (body.data ?? []).map(toNumbers);
     await cache
       ?.put(
@@ -130,7 +158,8 @@ export const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryRes
       .catch(() => {});
     return { ok: true, rows };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Query failed" };
+    console.error("Analytics Engine query failed", error);
+    return { ok: false, error: describeFailure(0) };
   }
 };
 
