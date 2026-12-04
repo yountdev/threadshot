@@ -261,6 +261,9 @@
         {/if}
         {#if usesXCard && translateLabel}
           <Switch label={translateLabel} bind:checked={editor.showTranslation} />
+          {#if editor.showTranslation}
+            <Switch label="Show “Translated from”" bind:checked={editor.showTranslatedNote} />
+          {/if}
           {#if translateNote}
             <p class="pb-2 text-sm text-ink-2" role="status">{translateNote}</p>
           {/if}
