@@ -14,6 +14,7 @@ const isXPost = (value: unknown, depth = 0): value is XPost => {
     typeof post.html === "string" &&
     (post.fullHtml === undefined || typeof post.fullHtml === "string") &&
     (post.communityNote === undefined || typeof post.communityNote === "string") &&
+    (post.lang === undefined || typeof post.lang === "string") &&
     typeof post.createdUtc === "number" &&
     typeof post.author?.name === "string" &&
     typeof post.author.handle === "string" &&
@@ -74,4 +75,18 @@ export const fetchXReplies = async (
     throw new Error("Could not load the replies.");
   }
   return body.filter((reply) => isXPost(reply)).map(cleanedXPost);
+};
+
+// Null when X has no translation for the post.
+export const fetchXTranslation = async (
+  id: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<string | null> => {
+  const res = await fetch(`/api/x-translate?${new URLSearchParams({ id, lang })}`, { signal });
+  const body = (await res.json().catch(() => null)) as { html?: unknown } | null;
+  if (!res.ok || (typeof body?.html !== "string" && body?.html !== null)) {
+    throw new Error("Could not load the translation.");
+  }
+  return body.html === null ? null : sanitizeHtml(body.html);
 };

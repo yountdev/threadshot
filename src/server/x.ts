@@ -85,6 +85,7 @@ interface RawPost {
   birdwatch_pivot?: { subtitle?: RawNote };
   // A Community Note shown on the post, from FxTwitter.
   note?: CommunityNote;
+  lang?: string;
 }
 
 // A note's links come as UTF-16 ranges: X's own entities, or FxTwitter's
@@ -322,6 +323,7 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
     media: mediaOf(raw.mediaDetails),
     card,
     replyingTo: raw.in_reply_to_screen_name,
+    lang: typeof raw.lang === "string" ? raw.lang : undefined,
     communityNote: note && level === "main" ? noteHtml(note) : undefined,
     quoted:
       raw.quoted_tweet && level !== "quote" ? toPost(raw.quoted_tweet, "quote") : undefined,
@@ -521,6 +523,7 @@ interface FxStatus {
   replies?: number;
   reposts?: number;
   media?: { all?: FxMedia[] };
+  lang?: string;
 }
 
 const REPLIES_URL = "https://api.fxtwitter.com/2/conversation/";
@@ -552,6 +555,7 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
       verified_type:
         verifiedType === "business" ? "Business" : verifiedType === "government" ? "Government" : undefined,
     },
+    lang: status.lang,
     favorite_count: status.likes,
     conversation_count: status.replies,
     retweet_count: status.reposts,
@@ -590,4 +594,107 @@ export const fetchXReplies = async (id: string): Promise<XPost[]> => {
     .filter((raw): raw is RawPost => raw !== undefined)
     .slice(0, MAX_REPLIES)
     .map((raw) => toPost(raw, "quote"));
+};
+
+const TRANSLATE_URL = "https://api.fxtwitter.com/status/";
+const TRANSLATE_TIMEOUT_MS = 8000;
+
+export const TRANSLATE_LANG = /^[a-z]{2,3}(-[a-z]{2,4})?$/;
+
+export interface XTranslation {
+  html: string;
+  // The language X detected the post in.
+  from: string;
+}
+
+const TRANSLATED_LINK = /https?:\/\/[^\s<>"]*[^\s<>".,!?)）」』]|(?<![\p{L}\p{N}_@#＠＃&])(?:[@＠]\w{1,15}|[#＃](?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+)|\$[A-Za-z]{1,6}\b/gu;
+
+// How X shows a link it has no display text for: no scheme, cut short.
+const shortUrl = (url: string) => {
+  const bare = url.replace(/^https?:\/\/(www\.)?/, "");
+  return bare.length > 26 ? `${bare.slice(0, 25)}…` : bare;
+};
+
+// X's translation is plain text with links written out, so they are marked
+// the way postHtml marks them: a link shown as a card is left out, and others
+// keep X's display text when the post has it.
+export const translationHtml = (
+  text: string,
+  displays: ReadonlyMap<string, string> = new Map(),
+  cardUrl?: string
+) => {
+  let plain = unescapeHtml(text).trim();
+  if (cardUrl && plain.endsWith(cardUrl)) {
+    plain = plain.slice(0, -cardUrl.length).trimEnd();
+  }
+  let html = "";
+  let at = 0;
+  for (const match of plain.matchAll(TRANSLATED_LINK)) {
+    const [token] = match;
+    const label = /^https?:/.test(token) ? (displays.get(token) ?? shortUrl(token)) : token;
+    html += escapeHtml(plain.slice(at, match.index));
+    html += `<a>${escapeHtml(label)}</a>`;
+    at = match.index + token.length;
+  }
+  html += escapeHtml(plain.slice(at));
+  html = html.trim();
+  if (!html) {
+    return "";
+  }
+  return html
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`)
+    .join("");
+};
+
+// X's own translation of a post (made by Grok, as on x.com), which X's embed
+// API leaves out, so it comes from FxTwitter. Null when X has none.
+export const fetchXTranslation = async (
+  id: string,
+  lang: string
+): Promise<XTranslation | null> => {
+  const res = await fetch(`${TRANSLATE_URL}${id}/${lang}`, {
+    headers: JSON_HEADERS,
+    signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
+  }).catch(() => null);
+  if (res?.status === 404) {
+    throw new UpstreamError(404, "X could not find that post.");
+  }
+  if (!res?.ok) {
+    throw new UpstreamError(502, "Could not load the translation.");
+  }
+  const body = (await res.json().catch(() => null)) as {
+    tweet?: {
+      translation?: { text?: unknown; source_lang?: unknown };
+      raw_text?: { facets?: unknown };
+      card?: { url?: unknown };
+    };
+  } | null;
+  const translation = body?.tweet?.translation;
+  if (typeof translation?.text !== "string" || !translation.text.trim()) {
+    return null;
+  }
+  const facets = Array.isArray(body?.tweet?.raw_text?.facets)
+    ? (body.tweet.raw_text.facets as (FxFacet & { replacement?: unknown })[])
+    : [];
+  const displays = new Map(
+    facets.flatMap((facet) =>
+      facet?.type === "url" && typeof facet.replacement === "string" && facet.display
+        ? [[facet.replacement, facet.display] as const]
+        : []
+    )
+  );
+  const cardUrl = body?.tweet?.card?.url;
+  const html = translationHtml(
+    translation.text,
+    displays,
+    typeof cardUrl === "string" ? cardUrl : undefined
+  );
+  if (!html) {
+    return null;
+  }
+  return {
+    html,
+    from: typeof translation.source_lang === "string" ? translation.source_lang : "",
+  };
 };
