@@ -220,7 +220,7 @@
         <div class="accordion-clip">
           <div class="px-5 pb-5">
             <p class="text-sm text-ink-2">
-              A bookmark, Shortcut or browser extension sends the post you're
+              A bookmark, iOS Shortcut or browser extension sends the post you're
               reading straight here, with no copying.
             </p>
             <Start isSetupOnly />

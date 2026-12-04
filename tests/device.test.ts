@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { extensionBrowserFor } from "../src/lib/device.ts";
+import { extensionBrowserFor, optionsFor } from "../src/lib/device.ts";
 
 test("the Extension option matches the browser", () => {
   const cases: [string, string][] = [
@@ -15,4 +15,11 @@ test("the Extension option matches the browser", () => {
   for (const [userAgent, browser] of cases) {
     assert.equal(extensionBrowserFor(userAgent), browser, userAgent);
   }
+});
+
+test("every extension is offered, this browser's in place of the generic one", () => {
+  assert.deepEqual(optionsFor("mac-safari", "safari"), ["safari", "bookmark", "shortcut", "chrome", "firefox"]);
+  assert.deepEqual(optionsFor("desktop", "chrome"), ["bookmark", "chrome", "shortcut", "safari", "firefox"]);
+  assert.deepEqual(optionsFor("desktop", "edge"), ["bookmark", "edge", "shortcut", "safari", "chrome", "firefox"]);
+  assert.deepEqual(optionsFor("ios", "safari"), ["shortcut", "safari", "bookmark", "chrome", "firefox"]);
 });

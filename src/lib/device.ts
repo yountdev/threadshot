@@ -49,3 +49,14 @@ const EXTENSION_BROWSERS: [RegExp, ExtensionBrowser][] = [
 
 export const extensionBrowserFor = (userAgent: string): ExtensionBrowser =>
   EXTENSION_BROWSERS.find(([pattern]) => pattern.test(userAgent))?.[1] ?? "safari";
+
+// What the one-tap picker lists: the methods in order, with "extension" as this
+// browser's own, then the other browsers' extensions last.
+export type SendOption = Exclude<SendMethod, "extension"> | ExtensionBrowser;
+
+const LISTED_EXTENSIONS: ExtensionBrowser[] = ["safari", "chrome", "firefox"];
+
+export const optionsFor = (device: Device, browser: ExtensionBrowser): SendOption[] => [
+  ...methodsFor(device).map((method) => (method === "extension" ? browser : method)),
+  ...LISTED_EXTENSIONS.filter((other) => other !== browser),
+];
