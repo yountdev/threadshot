@@ -19,10 +19,10 @@
   const checkedIndex = $derived(options.findIndex((option) => option.value === value));
 </script>
 
-<div class={["option-row py-1", className]}>
+<div class={["option-row flex-wrap gap-y-1 py-1", className]}>
   <span class="text-sm" id={uid}>{label}</span>
   <div
-    class="option-control flex overflow-hidden rounded-ui border border-line"
+    class="option-control ml-auto flex overflow-hidden rounded-ui border border-line"
     aria-labelledby={uid}
     {@attach radioGroupKeys}
     role="radiogroup"
