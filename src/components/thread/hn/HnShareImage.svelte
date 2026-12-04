@@ -48,11 +48,13 @@
   });
 </script>
 
-<!-- A 390px share card, like a Reddit thread, laid out like a story on HN. -->
+<!-- A share card, like a Reddit thread, laid out like a story on HN. -->
 <div
   {id}
-  class="ap relative w-[390px] bg-ap-bg font-export text-left text-ap-text"
+  class="ap relative bg-ap-bg font-export text-left text-ap-text"
+  style:width="{editor.cardPixels}px"
   data-theme={editor.theme}
+  data-width={editor.cardSize}
 >
   {#if editor.showLogo}
     <SiteLogo site="hn" class="absolute top-5 right-4" />

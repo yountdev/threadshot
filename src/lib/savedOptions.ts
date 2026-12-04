@@ -40,6 +40,7 @@ export const SAVED_OPTIONS = [
   "frameShadow",
   "frameBlur",
   "frameDim",
+  "cardWidth",
 ] as const;
 export type SavedOption = (typeof SAVED_OPTIONS)[number];
 

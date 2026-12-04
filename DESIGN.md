@@ -32,7 +32,7 @@ Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
    or 2px ink borders, no shadows. Everything below is about this system.
 2. **The exported image** (`.ap`, `src/components/thread/*`): an iOS-styled
    share card with its own light and dark palettes (`--ap-*`). Its fixed pixel
-   sizes (`text-[15px]`, `text-[13px]`, `rounded-[10px]`, `w-[390px]`) and
+   sizes (`text-[15px]`, `text-[13px]`, `rounded-[10px]`, 390, 480 and 600px card widths) and
    colors (X like pink `#f91880`, reply bar colors) mimic the platforms on
    purpose. Out of scope for site tidy-ups.
 

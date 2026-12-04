@@ -5,7 +5,7 @@ import type { Options } from "modern-screenshot";
 // screen, so a title that wraps differently leaves a gap, and a shrink-to-fit
 // header that now needs one pixel more wraps onto a second line and pushes the
 // bottom out of the image. Let every cloned box size itself from its content
-// instead. The card keeps its 390px width, images keep their size, and boxes
+// instead. The card keeps its width, images keep their size, and boxes
 // that must stay fixed opt out with data-keep-size, or only their width with
 // data-keep-width. The size is passed in because the preview is zoomed out on
 // narrow screens, which would otherwise shrink and clip the image.

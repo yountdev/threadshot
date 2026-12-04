@@ -64,6 +64,7 @@ const STYLE_RULES: Record<SavedOption, Rule> = {
   frameShadow: flag(true),
   frameBlur: int(24, 4, 60),
   frameDim: int(20, 0, 80),
+  cardWidth: choice("auto", ["auto", "narrow", "medium", "wide"]),
 };
 
 export type Style = Record<SavedOption, string | number | boolean>;

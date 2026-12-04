@@ -18,7 +18,7 @@ The app UI is deliberately plain: ink on white, one vermilion accent, 6px
 radius, hairline borders, Archivo and IBM Plex Sans.
 
 The exported image is a separate system (`.ap` in `src/styles/global.css`):
-a 390px phone-width share card, exported at 3x, with large type, a compact
+a 390px phone-width share card (480 or 600px for long text), exported at 3x, with large type, a compact
 stats row and color-coded reply bars. It is modeled on the share-as-image
 style of Apollo for Reddit, in iOS-style light and dark palettes, set in Inter
 with Phosphor icons. Fonts are self-hosted so modern-screenshot can embed them in the PNG.

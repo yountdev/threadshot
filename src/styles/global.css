@@ -387,6 +387,15 @@
   margin-top: 0.5rem;
 }
 
+/* Long text on a wider card: more room between lines and paragraphs. */
+.ap:not([data-width="narrow"]) [data-post-body] {
+  line-height: 1.55;
+}
+
+.ap:not([data-width="narrow"]) [data-post-body].md p + p {
+  margin-top: 0.75rem;
+}
+
 .ap .md a {
   color: var(--ap-link);
   overflow-wrap: anywhere;

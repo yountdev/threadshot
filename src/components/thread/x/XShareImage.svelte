@@ -68,11 +68,13 @@
   />
 {/snippet}
 
-<!-- The same 390px share card as a Reddit thread, laid out like a post on X. -->
+<!-- The same share card as a Reddit thread, laid out like a post on X. -->
 <div
   {id}
-  class="ap relative w-[390px] bg-ap-bg font-export text-left text-[15px] text-ap-text"
+  class="ap relative bg-ap-bg font-export text-left text-[15px] text-ap-text"
+  style:width="{editor.cardPixels}px"
   data-theme={editor.theme}
+  data-width={editor.cardSize}
 >
   {#if editor.showLogo}
     <SiteLogo {site} size={20} class="absolute top-4 right-4" />
