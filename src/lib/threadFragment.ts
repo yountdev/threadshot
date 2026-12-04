@@ -1,7 +1,7 @@
 // A #t= fragment is base64, sometimes gzip. A few hundred kilobytes of gzip
 // can expand without bound, so stop once the thread is larger than the editor
 // can render. The shortcut already refuses a URL past about 1.9 MB of base64.
-export const MAX_THREAD_BYTES = 16 * 1024 * 1024;
+const MAX_THREAD_BYTES = 16 * 1024 * 1024;
 
 const GZIP_MAGIC_BYTE = 0x1f;
 

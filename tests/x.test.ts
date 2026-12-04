@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { UpstreamError } from "../src/server/upstream.ts";
 import {
   fetchXPost,
   fetchXReplies,
@@ -8,7 +9,6 @@ import {
   MAX_ANCESTORS,
   MAX_REPLIES,
   translationHtml,
-  XApiError,
 } from "../src/server/x.ts";
 import { allXPosts, needsTranslation, translateTarget, xPostHtml } from "../src/lib/xTranslate.ts";
 import type { XPost } from "../src/types/x.ts";
@@ -97,9 +97,9 @@ test("keeps emoji intact, since positions count code points", async () => {
 
 test("reports deleted and missing posts", async () => {
   respondWith({ __typename: "TweetTombstone" });
-  await assert.rejects(fetchXPost("3"), (error: unknown) => error instanceof XApiError && error.status === 404);
+  await assert.rejects(fetchXPost("3"), (error: unknown) => error instanceof UpstreamError && error.status === 404);
   respondWith({}, 404);
-  await assert.rejects(fetchXPost("4"), (error: unknown) => error instanceof XApiError && error.status === 404);
+  await assert.rejects(fetchXPost("4"), (error: unknown) => error instanceof UpstreamError && error.status === 404);
 });
 
 test("loads the parent on its own to get the post it quotes", async () => {
@@ -424,13 +424,13 @@ test("reads a note in X's own shape", async () => {
 
 test("marks links, mentions and tags in X's translation and drops the card link", () => {
   const html = translationHtml(
-    "Hi @bob & #虎に翼 fans, mail a@b.co about #1.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
+    "Hi @bob & #虎に翼 fans, mail a@b.co about #1 or A$AP.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
     new Map([["https://www.nhk.jp/long/path/here?cid=1", "nhk.jp/long/path…"]]),
     "https://card.example/x"
   );
   assert.equal(
     html,
-    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans, mail a@b.co about #1.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
+    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans, mail a@b.co about #1 or A$AP.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
   );
 });
 
@@ -499,4 +499,6 @@ test("shows a translation in place of the text only when switched on", () => {
   assert.equal(xPostHtml(main, { showFullText: true, showTranslation: true, translations }), "<p>translated</p>");
   assert.equal(xPostHtml(main.quoted!, { showFullText: true, showTranslation: true, translations }), "<p>2</p>");
   assert.deepEqual(allXPosts(main, [post("4")]).map((item) => item.id), ["1", "2", "3", "4"]);
+  assert.deepEqual(allXPosts(main, [], false).map((item) => item.id), ["1", "2"]);
+  assert.equal(translationHtml("见 https://example.com/a详情"), "<p>见 <a>example.com/a</a>详情</p>");
 });

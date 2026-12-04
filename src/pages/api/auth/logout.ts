@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
 
-import { database, endSession, fail, isAllowedRequest, json } from "../../../server/accounts";
+import { database, endSession, isAllowedRequest } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
+import { fail, json } from "../../../server/http";
 
 export const POST: APIRoute = async (context) => {
   if (!isAllowedRequest(context)) {

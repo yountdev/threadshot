@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../functions/util/censorText";
+  import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";

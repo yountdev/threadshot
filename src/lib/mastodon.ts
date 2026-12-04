@@ -3,7 +3,7 @@
 
 // Well-known servers open right away. Any other host is only tried when the
 // visitor asks, since most links on the web are not Mastodon posts.
-export const MASTODON_HOSTS = new Set([
+const MASTODON_HOSTS = new Set([
   "mastodon.social",
   "mastodon.online",
   "mastodon.world",
@@ -74,7 +74,7 @@ export const isPublicHost = (host: string): boolean =>
 export const isKnownMastodonHost = (host: string) => MASTODON_HOSTS.has(host);
 
 // Mastodon ids are numbers; Pleroma, Akkoma and GoToSocial use letters too.
-export const MASTODON_STATUS_ID = /^[0-9A-Za-z]{1,40}$/;
+const MASTODON_STATUS_ID = /^[0-9A-Za-z]{1,40}$/;
 
 // Where a server puts one post:
 //   /@user/123 and /@user@other.server/123 (Mastodon)

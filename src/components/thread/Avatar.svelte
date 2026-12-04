@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { defaultAvatarColors } from "../../functions/util/defaultAvatar";
+  import { defaultAvatarColors } from "../../lib/defaultAvatar";
   import DefaultAvatar from "./DefaultAvatar.svelte";
   import { proxiedImageSrc } from "./media/proxy";
 

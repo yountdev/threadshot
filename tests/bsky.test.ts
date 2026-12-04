@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { applyCensoring } from "../src/functions/util/censorText.ts";
+import { applyCensoring } from "../src/lib/censorText.ts";
 import { bskyRefFrom, editorTargetFor, editorTargetInText } from "../src/lib/links.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {
   BSKY_ACTOR,
-  BskyApiError,
   bskyHtml,
   fetchBskyThread,
   MAX_REPLIES,
@@ -14,6 +13,7 @@ import {
   type PostView,
   type ThreadNode,
 } from "../src/server/bsky.ts";
+import { UpstreamError } from "../src/server/upstream.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -183,7 +183,7 @@ test("threadOf drops hidden, blocked and signed-in-only replies, and caps the re
 test("threadOf refuses a missing post and a signed-in-only author", () => {
   assert.throws(
     () => threadOf({ thread: { $type: "app.bsky.feed.defs#notFoundPost", notFound: true } }),
-    (error) => error instanceof BskyApiError && error.status === 404,
+    (error) => error instanceof UpstreamError && error.status === 404,
   );
   assert.throws(
     () =>
@@ -193,7 +193,7 @@ test("threadOf refuses a missing post and a signed-in-only author", () => {
           author: author("priv.bsky.social", { labels: [{ val: "!no-unauthenticated" }] }),
         }),
       }),
-    (error) => error instanceof BskyApiError && error.status === 403,
+    (error) => error instanceof UpstreamError && error.status === 403,
   );
 });
 
@@ -223,11 +223,11 @@ test("fetchBskyThread asks the AppView once and maps its errors", async () => {
   globalThis.fetch = (async () =>
     Response.json({ error: "NotFound", message: "Post not found" }, { status: 400 })) as typeof fetch;
   await assert.rejects(fetchBskyThread("alice.bsky.social", "3a"), (error) =>
-    error instanceof BskyApiError && error.status === 404);
+    error instanceof UpstreamError && error.status === 404);
 
   globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
   await assert.rejects(fetchBskyThread("alice.bsky.social", "3a"), (error) =>
-    error instanceof BskyApiError && error.status === 502);
+    error instanceof UpstreamError && error.status === 502);
 });
 
 test("BSKY_ACTOR takes handles and DIDs but not paths or bare words", () => {

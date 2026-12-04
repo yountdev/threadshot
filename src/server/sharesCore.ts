@@ -1,9 +1,9 @@
 // Public share pages: limits and checks with no Worker bindings, so the tests
 // can load them.
 
-import { canonicalSourceUrl, cleanTitle, type ExportPlatform } from "./historyCore.ts";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import type { Platform } from "../lib/platforms.ts";
+import { DAY_MS } from "../lib/time.ts";
+import { canonicalSourceUrl, cleanTitle } from "./historyCore.ts";
 
 export const SHARE_DAYS = 30;
 export const SHARE_TTL_MS = SHARE_DAYS * DAY_MS;
@@ -31,9 +31,7 @@ export const REMOVED_KEEP_MS = 365 * DAY_MS;
 // Resolved reports, after the link is gone.
 export const DELETED_KEEP_MS = SHARE_TTL_MS;
 
-export type ShareStatus = "pending" | "uploading" | "live" | "held" | "expired" | "deleted" | "removed";
-
-export const SHARE_ID_LENGTH = 8;
+const SHARE_ID_LENGTH = 8;
 const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const SHARE_ID = new RegExp(`^[${ID_ALPHABET}]{${SHARE_ID_LENGTH}}$`);
 
@@ -51,14 +49,14 @@ export const shareKey = (id: string) => `shares/${id}`;
 export const preservedKey = (id: string) => `preserved/${id}`;
 
 export interface ShareEntry {
-  platform: ExportPlatform;
+  platform: Platform;
   sourceUrl: string;
   title: string;
   altText: string;
   exportId: string | null;
 }
 
-export const cleanAltText = (input: unknown) => {
+const cleanAltText = (input: unknown) => {
   if (typeof input !== "string") {
     return null;
   }
@@ -214,16 +212,10 @@ export const shareView = (row: { status: string; expires_at: number } | null, no
   return row.status === "held" ? { state: "held" } : row.status === "live" ? { state: "live" } : { state: "missing" };
 };
 
-export const PLATFORM_NAMES: Record<string, string> = {
-  x: "X",
-  reddit: "Reddit",
-  hn: "Hacker News",
-  bsky: "Bluesky",
-  mastodon: "Mastodon",
-};
-
 // Statuses that hold an image in shares/ and count toward the caps.
 export const UP_STATUSES = "('pending', 'uploading', 'live', 'held')";
+// Statuses of a link whose page is up.
+export const LIVE_STATUSES = "('live', 'held')";
 
 // How a link looks to its owner in history and on the account page.
 export interface ShareRow {

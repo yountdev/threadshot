@@ -1,14 +1,7 @@
 import type { APIRoute } from "astro";
 
-import {
-  fail,
-  json,
-  nowMs,
-  readJson,
-  requireUser,
-  sanitizedSettingsJson,
-  unavailable,
-} from "../../../server/accounts";
+import { nowMs, requireUser, sanitizedSettingsJson, unavailable } from "../../../server/accounts";
+import { fail, json, readJson } from "../../../server/http";
 
 // Saves "Save as default" to the account. The last save wins.
 export const PUT: APIRoute = async (context) => {

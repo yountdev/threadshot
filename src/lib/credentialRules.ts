@@ -1,7 +1,7 @@
 // Shared by the form (so mistakes are caught before sending) and the server
 // (which never trusts the client).
-export const CLIENT_ID_PATTERN = /^[\w-]{8,40}$/;
-export const CLIENT_SECRET_PATTERN = /^[\w-]{8,80}$/;
+const CLIENT_ID_PATTERN = /^[\w-]{8,40}$/;
+const CLIENT_SECRET_PATTERN = /^[\w-]{8,80}$/;
 
 export const checkCredentials = (
   clientId: string,

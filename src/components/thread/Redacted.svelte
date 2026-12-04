@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { redactedHtml } from "../../functions/util/censorText";
+  import { redactedHtml } from "../../lib/censorText";
   import { editor } from "../../lib/editor.svelte";
 
   let { name }: { name: string } = $props();

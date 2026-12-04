@@ -3,9 +3,9 @@
   import Medal from "phosphor-svelte/lib/Medal";
   import PushPin from "phosphor-svelte/lib/PushPin";
 
-  import { applyCensoring } from "../../functions/util/censorText";
-  import { withoutBots } from "../../functions/util/isBot";
-  import { formatCount } from "../../functions/util/format";
+  import { applyCensoring } from "../../lib/censorText";
+  import { withoutBots } from "../../lib/bots";
+  import { formatCount } from "../../lib/format";
   import { editor } from "../../lib/editor.svelte";
   import type { PickEntry } from "../../lib/pickComments";
   import type { MoreChildren, RedditComment } from "../../types/reddit";

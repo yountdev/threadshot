@@ -1,7 +1,9 @@
 import type { APIRoute } from "astro";
 
-import { fail, json, nowMs, requireUser, unavailable } from "../../../../../server/accounts";
+import { nowMs, requireUser, unavailable } from "../../../../../server/accounts";
+import { toHex } from "../../../../../server/authCore";
 import { limitVisitor } from "../../../../../server/edge";
+import { fail, json } from "../../../../../server/http";
 import { shareStore } from "../../../../../server/shares";
 import {
   imageInfo,
@@ -10,9 +12,6 @@ import {
   SHARE_UPLOAD_WINDOW_MS,
   shareKey,
 } from "../../../../../server/sharesCore";
-
-const hex = (buffer: ArrayBuffer | undefined) =>
-  buffer ? [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("") : null;
 
 // The image for a link just made, once. The link goes live with it.
 export const PUT: APIRoute = async (context) => {
@@ -60,7 +59,7 @@ export const PUT: APIRoute = async (context) => {
     }
     // R2 works out the MD5 itself, which keeps hashing off the Worker's CPU.
     const object = await store.put(key, bytes, { httpMetadata: { contentType: info.type } });
-    const md5 = hex(object.checksums?.md5);
+    const md5 = object.checksums?.md5 ? toHex(object.checksums.md5) : null;
     const [blocked, live] = await auth.db.batch([
       auth.db
         .prepare(

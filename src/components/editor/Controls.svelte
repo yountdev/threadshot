@@ -1,38 +1,23 @@
 <script lang="ts">
-  import CaretDown from "phosphor-svelte/lib/CaretDown";
   import Check from "phosphor-svelte/lib/Check";
-  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
-  import Export from "phosphor-svelte/lib/Export";
-  import FilmStrip from "phosphor-svelte/lib/FilmStrip";
-  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
-  import GifFrames from "../icons/GifFrames.svelte";
-  import { untrack } from "svelte";
 
-  import { formatDate, type DateFormat } from "../../functions/util/format";
   import { account } from "../../lib/account.svelte";
-  import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { snippetFromSelection } from "../../lib/bodySnippet";
+  import { editor } from "../../lib/editor.svelte";
+  import { isTouchDevice } from "../../lib/exportFile";
+  import { formatDate, type DateFormat } from "../../lib/format";
+  import { PLATFORM_NAMES, type Platform } from "../../lib/platforms";
   import { savedStylePreset } from "../../lib/stylePresets";
-  import { radioGroupKeys, radioTabIndex } from "../../lib/radioKeys";
-  import { videoDuration } from "../../lib/videoDuration";
-  import { editor, isTouchDevice } from "../../lib/editor.svelte";
-  import {
-    FRAME_SWATCHES,
-    RATIO_PRESETS,
-    isFrameSwatch,
-    SOCIAL_PRESETS,
-    presetById,
-  } from "../../lib/frame";
   import { SORT_TYPES } from "../../types/reddit";
   import NumberField from "../ui/NumberField.svelte";
-  import Range from "../ui/Range.svelte";
   import Segmented from "../ui/Segmented.svelte";
   import Select from "../ui/Select.svelte";
-  import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
-  import AltText from "./AltText.svelte";
   import CropDialog from "./CropDialog.svelte";
+  import ExportActions from "./ExportActions.svelte";
   import ExportPreview from "./ExportPreview.svelte";
+  import FrameSection from "./FrameSection.svelte";
+  import type { EditorMedia } from "./media";
   import ShareLinkDialog from "./ShareLinkDialog.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import StyleActions from "./StyleActions.svelte";
@@ -57,7 +42,7 @@
     hasBody: boolean;
     isAlbum: boolean;
     botCount: number;
-    platform?: "reddit" | "x" | "hn" | "bsky" | "mastodon";
+    platform?: Platform;
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
@@ -65,31 +50,9 @@
     translateLabel?: string;
     translateNote?: string;
     replyStatus?: "loading" | "error" | "empty" | "ready";
-    media?: {
-      key: string;
-      src: string;
-      isVideo?: boolean;
-      isGif?: boolean;
-      video?: string;
-      duration?: number;
-    }[];
+    media?: EditorMedia[];
     hasBlurImage?: boolean;
   } = $props();
-
-  const frameBackgrounds = [
-    { value: "color", text: "Color" },
-    { value: "blur", text: "Blurred picture" },
-  ] as const;
-  // Posts without a picture have nothing to blur, so they use the color.
-  const isFrameBlur = $derived(editor.frameBackground === "blur" && hasBlurImage);
-  const framePixels = $derived(presetById(editor.framePreset).pixels);
-  const swatchIndex = $derived(
-    FRAME_SWATCHES.findIndex((swatch) => swatch.value === editor.frameColor),
-  );
-  // The color picker only takes plain hex colors, so gradients show as white.
-  const pickerColor = $derived(
-    /^#[0-9a-f]{6}$/i.test(editor.frameColor) ? editor.frameColor : "#ffffff"
-  );
 
   const shownCount = $derived(
     media.filter((item) => editor.isMediaShown(item.key)).length
@@ -101,100 +64,6 @@
     media.some((item) => editor.mediaFrames[item.key])
   );
   const hasVideo = $derived(media.some((item) => item.isVideo));
-  // An animated export plays exactly one GIF or video and shows no other
-  // media, so with more showing, one has to be picked first.
-  const moving = $derived(media.filter((item) => item.isVideo));
-  const shownMedia = $derived(media.filter((item) => editor.isMediaShown(item.key)));
-  const animatedItem = $derived(
-    shownMedia.length === 1 && shownMedia[0].isVideo ? shownMedia[0] : undefined
-  );
-  const animatedLabel = $derived(
-    animatedItem
-      ? animatedKind(animatedItem).toUpperCase()
-      : moving.every((item) => item.isGif)
-        ? "GIF"
-        : moving.some((item) => item.isGif)
-          ? "GIF or MP4"
-          : "MP4"
-  );
-  // GIF gets its own icon; MP4 and a mix of both keep the film strip.
-  const AnimatedIcon = $derived(animatedLabel === "GIF" ? GifFrames : FilmStrip);
-  let isPickingAnimated = $state(false);
-  const hasMoving = $derived(moving.length > 0);
-  // Checked again whenever someone signs in or out.
-  $effect(() => {
-    if (hasMoving) {
-      // untrack: onChange reads account state synchronously.
-      return untrack(() =>
-        account.onChange(() => {
-          editor.checkAnimated();
-        })
-      );
-    }
-  });
-
-  const exportAnimated = () => {
-    if (editor.animatedStatus === "signin") {
-      account.openSheet("GIF and MP4 exports need an account. It's free.");
-    } else if (animatedItem) {
-      editor.downloadAnimated(animatedKind(animatedItem));
-    } else {
-      isPickingAnimated = !isPickingAnimated;
-    }
-  };
-
-  // A short video can also go out as a GIF, once it's the one showing. When
-  // the post's data has no length, it's read from the video file.
-  let probedDurations = $state<Record<string, number | null>>({});
-  $effect(() => {
-    const item = animatedItem;
-    if (!item || item.isGif || item.duration !== undefined || !item.video || item.key in probedDurations) {
-      return;
-    }
-    probedDurations[item.key] = null;
-    videoDuration(item.video).then((seconds) => {
-      probedDurations[item.key] = seconds;
-    });
-  });
-  const canSaveAsGif = $derived(
-    animatedItem !== undefined &&
-      canSaveVideoAsGif({
-        ...animatedItem,
-        duration: animatedItem.duration ?? probedDurations[animatedItem.key] ?? undefined,
-      }) &&
-      editor.animatedStatus === "available"
-  );
-
-  let isRenderingVideoGif = $state(false);
-  const saveVideoAsGif = async () => {
-    isRenderingVideoGif = true;
-    try {
-      await editor.downloadAnimated("gif", true);
-    } finally {
-      isRenderingVideoGif = false;
-    }
-  };
-
-  const pickAnimated = (item: (typeof media)[number]) => {
-    editor.showOnlyMedia(item.key, media.map((other) => other.key));
-    isPickingAnimated = false;
-    editor.downloadAnimated(animatedKind(item));
-  };
-  const progressText = $derived(
-    editor.animatedProgress === null
-      ? "Rendering…"
-      : `Rendering ${Math.round(editor.animatedProgress * 100)}%…`
-  );
-
-  // One live region for all export buttons, stepped so screen readers aren't flooded.
-  const renderStatus = $derived(
-    !editor.isDownloading
-      ? ""
-      : editor.animatedProgress === null
-        ? "Rendering…"
-        : `Rendering ${Math.floor(editor.animatedProgress * 4) * 25}%…`
-  );
-
   const resetCrops = () => {
     for (const item of media) {
       editor.setCrop(item.key, null);
@@ -203,15 +72,8 @@
   };
 
   // Bluesky and Mastodon posts use the X card and its options.
-  const isX = $derived(platform === "x" || platform === "bsky" || platform === "mastodon");
+  const usesXCard = $derived(platform === "x" || platform === "bsky" || platform === "mastodon");
   const isReddit = $derived(platform === "reddit");
-  const LOGO_NAMES = {
-    reddit: "Reddit logo",
-    x: "X logo",
-    hn: "Hacker News logo",
-    bsky: "Bluesky logo",
-    mastodon: "Mastodon logo",
-  };
 
   const isTouch = isTouchDevice();
 
@@ -340,9 +202,6 @@
   const privacySummary = $derived(
     editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits) ? "Redacted" : "Off"
   );
-  const frameSummary = $derived(
-    editor.frameEnabled ? presetById(editor.framePreset).text : "Off"
-  );
   const appearanceSummary = $derived(
     [
       editor.theme === "dark" ? "Dark" : "Light",
@@ -376,113 +235,7 @@
   };
 </script>
 
-<!-- On small screens this sits between the preview and the options. -->
-<span class="sr-only" role="status">{renderStatus}</span>
-<button
-  class="btn btn-primary w-full"
-  disabled={!canDownload || editor.isDownloading}
-  onclick={editor.download}
-  type="button"
->
-  {#if editor.isDownloading && editor.animatedProgress === null}
-    <Spinner />
-    Rendering…
-  {:else if isTouch}
-    <Export size={20} weight="bold" aria-hidden="true" />
-    Share image
-  {:else}
-    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-    Download PNG
-  {/if}
-</button>
-
-{#if moving.length}
-  <!-- A short video can go out as an MP4 or a GIF, side by side. -->
-  <div class="mt-2 flex gap-2">
-    <button
-      class="btn btn-secondary min-w-0 flex-1"
-      aria-expanded={animatedItem ? undefined : isPickingAnimated}
-      disabled={!canDownload || editor.isDownloading || editor.animatedStatus === "unavailable"}
-      onclick={exportAnimated}
-      type="button"
-    >
-      {#if editor.animatedStatus === "unavailable"}
-        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
-        {animatedLabel} export isn't available right now
-      {:else if editor.animatedStatus === "signin"}
-        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
-        Sign in to {isTouch ? "share" : "download"} {animatedLabel}
-      {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
-        <Spinner />
-        {progressText}
-      {:else}
-        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
-        {isTouch ? "Share" : "Download"} {animatedLabel}
-      {/if}
-    </button>
-    {#if canSaveAsGif}
-      <button
-        class="btn btn-secondary min-w-0 flex-1"
-        disabled={!canDownload || editor.isDownloading}
-        onclick={saveVideoAsGif}
-        type="button"
-      >
-        {#if isRenderingVideoGif && editor.animatedProgress !== null}
-          <Spinner />
-          {progressText}
-        {:else}
-          <GifFrames size={20} weight="bold" aria-hidden="true" />
-          {isTouch ? "Share" : "Download"} GIF
-        {/if}
-      </button>
-    {/if}
-  </div>
-  {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
-    <div class="box mt-2 p-3">
-      <p class="text-sm text-ink-2">
-        An animated export shows one GIF or video and no other pictures. Pick it:
-      </p>
-      <div class="grid grid-cols-4 gap-2 pt-2">
-        {#each moving as item, index (item.key)}
-          <button
-            class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
-            aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
-            onclick={() => pickAnimated(item)}
-            type="button"
-          >
-            <img class="size-full object-cover" alt="" src={item.src} />
-            <span
-              class="absolute bottom-1 left-1 rounded-ui bg-black/60 px-1 text-xs font-semibold text-white"
-            >
-              {item.isGif ? "GIF" : "Video"}
-            </span>
-          </button>
-        {/each}
-      </div>
-    </div>
-  {/if}
-{/if}
-
-{#if editor.post && editor.alt}
-  <button
-    class="btn btn-secondary mt-2 w-full"
-    disabled={!canDownload || editor.isDownloading || editor.isSharing}
-    onclick={editor.getLink}
-    type="button"
-  >
-    {#if editor.isSharing}
-      <Spinner />
-      Making your link…
-    {:else}
-      <LinkSimple size={20} weight="bold" aria-hidden="true" />
-      {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
-    {/if}
-  </button>
-{/if}
-
-{#if canDownload && editor.alt}
-  <AltText class="mt-2" text={editor.alt.text} />
-{/if}
+<ExportActions {canDownload} {media} />
 
 <div class="mt-6 lg:mt-4">
   <StylePicker {savedStyles}>
@@ -495,24 +248,24 @@
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">
     <!-- Only shown for posts these apply to. -->
-    {#if hasBody || (isX && (hasParent || hasLongText || hasCommunityNote || translateLabel))}
+    {#if hasBody || (usesXCard && (hasParent || hasLongText || hasCommunityNote || translateLabel))}
       <SettingsSection title="Post" summary={postSummary}>
-        {#if isX && hasParent}
+        {#if usesXCard && hasParent}
           <Switch
             label="Show the posts it replies to"
             bind:checked={editor.showParentPost}
           />
         {/if}
-        {#if isX && hasLongText}
+        {#if usesXCard && hasLongText}
           <Switch label="Full text of long posts" bind:checked={editor.showFullText} />
         {/if}
-        {#if isX && translateLabel}
+        {#if usesXCard && translateLabel}
           <Switch label={translateLabel} bind:checked={editor.showTranslation} />
           {#if translateNote}
             <p class="pb-2 text-sm text-ink-2" role="status">{translateNote}</p>
           {/if}
         {/if}
-        {#if isX && hasCommunityNote}
+        {#if usesXCard && hasCommunityNote}
           <Switch label="Community Note" bind:checked={editor.showCommunityNote} />
         {/if}
         {#if hasBody}
@@ -644,7 +397,7 @@
       </div>
     {/snippet}
 
-    {#if isX}
+    {#if usesXCard}
       <SettingsSection title="Replies" summary={replySummary}>
         <Switch label="Show replies" bind:checked={editor.showXReplies} />
         {#if editor.showXReplies}
@@ -677,7 +430,7 @@
       </SettingsSection>
     {/if}
 
-    {#if !isX}
+    {#if !usesXCard}
       <SettingsSection title="Comments" summary={commentSummary}>
         <Switch label="Show comments" bind:checked={editor.showComments} />
         {#if editor.showComments}
@@ -771,110 +524,14 @@
       {/if}
     </SettingsSection>
 
-    <SettingsSection title="Frame" summary={frameSummary}>
-      <Switch label="Add a frame" bind:checked={editor.frameEnabled} />
-      {#if editor.frameEnabled}
-        <label class="option-row">
-          <span class="text-sm">Size</span>
-          <span class="relative w-44 pointer-coarse:w-52">
-            <select
-              class="field option-control w-full appearance-none pr-6 pl-2 text-sm pointer-coarse:text-base"
-              bind:value={editor.framePreset}
-            >
-              <optgroup label="Social media">
-                {#each SOCIAL_PRESETS as preset (preset.id)}
-                  <option value={preset.id}>{preset.text}</option>
-                {/each}
-              </optgroup>
-              <optgroup label="Aspect ratio">
-                {#each RATIO_PRESETS as preset (preset.id)}
-                  <option value={preset.id}>{preset.text}</option>
-                {/each}
-              </optgroup>
-            </select>
-            <span
-              class="pointer-events-none absolute inset-y-0 right-1.5 flex items-center"
-            >
-              <CaretDown size={14} weight="bold" aria-hidden="true" />
-            </span>
-          </span>
-        </label>
-        {#if framePixels}
-          <p class="pb-1 text-right text-sm text-ink-2 tabular-nums">
-            {framePixels[0]} × {framePixels[1]} px
-          </p>
-        {/if}
-        {#if hasBlurImage}
-          <Segmented
-            label="Background"
-            options={frameBackgrounds}
-            bind:value={editor.frameBackground}
-          />
-        {/if}
-        {#if isFrameBlur}
-          <Range label="Blur" max={60} min={4} bind:value={editor.frameBlur} />
-          <Range
-            label="Darken"
-            max={80}
-            min={0}
-            unit="%"
-            bind:value={editor.frameDim}
-          />
-        {:else}
-          <div
-            class="flex flex-wrap gap-2 py-2"
-            aria-label="Frame color"
-            {@attach radioGroupKeys}
-            role="radiogroup"
-          >
-            {#each FRAME_SWATCHES as swatch, index (swatch.value)}
-              <button
-                class={[
-                  "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
-                  editor.frameColor === swatch.value ? "border-accent" : "border-line hover:border-ink-2",
-                ]}
-                style:background={swatch.value}
-                aria-checked={editor.frameColor === swatch.value}
-                aria-label={swatch.name}
-                onclick={() => (editor.frameColor = swatch.value)}
-                role="radio"
-                tabindex={radioTabIndex(index, swatchIndex)}
-                title={swatch.name}
-                type="button"
-              ></button>
-            {/each}
-            <label
-              class={[
-                "relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 pointer-coarse:size-9 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
-                isFrameSwatch(editor.frameColor)
-                  ? "border-line hover:border-ink-2"
-                  : "border-accent",
-              ]}
-              style:background="conic-gradient(#ff4f4f, #f4c542, #2f9e6e, #1d9bf0, #7c4dff, #ff4f81, #ff4f4f)"
-              title="Custom color"
-            >
-              <span class="sr-only">Custom color</span>
-              <input
-                class="absolute inset-0 size-full cursor-pointer opacity-0"
-                oninput={(event) => (editor.frameColor = event.currentTarget.value)}
-                type="color"
-                value={pickerColor}
-              />
-            </label>
-          </div>
-        {/if}
-        <Range label="Padding" max={160} min={0} step={4} bind:value={editor.framePadding} />
-        <Range label="Corners" max={40} min={0} bind:value={editor.frameRadius} />
-        <Switch label="Shadow" bind:checked={editor.frameShadow} />
-      {/if}
-    </SettingsSection>
+    <FrameSection {hasBlurImage} />
 
     <SettingsSection title="Appearance" summary={appearanceSummary}>
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
       <Segmented label="Width" options={cardWidths} bind:value={editor.cardWidth} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
-      <Switch label={LOGO_NAMES[platform]} bind:checked={editor.showLogo} />
-      {#if isX}
+      <Switch label={`${PLATFORM_NAMES[platform]} logo`} bind:checked={editor.showLogo} />
+      {#if usesXCard}
         <Switch label="Profile pictures" bind:checked={editor.showXProfileIcons} />
         <Segmented
           label="Reply and quote names"

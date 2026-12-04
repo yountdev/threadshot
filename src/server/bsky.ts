@@ -1,5 +1,7 @@
+import { escapeHtml } from "../lib/escapeHtml.ts";
 import type { BskyThread } from "../types/bsky";
 import type { XAuthor, XLinkCard, XMedia, XPost } from "../types/x";
+import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Bluesky's public AppView answers without an account. One request reads the
 // post, the posts above it and its replies.
@@ -8,26 +10,12 @@ const TIMEOUT_MS = 5000;
 const PARENT_HEIGHT = 3;
 export const MAX_REPLIES = 100;
 
-const HEADERS = {
-  Accept: "application/json",
-  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
-};
-
 // A handle (alice.bsky.social) or a DID, then the post's record key.
 export const BSKY_ACTOR = /^(?:did:(?:plc|web):[a-zA-Z0-9._:%-]{1,200}|[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,10})$/;
 export const BSKY_RKEY = /^[a-zA-Z0-9._~-]{1,64}$/;
 
 // Accounts that asked to be hidden from people who aren't signed in.
 const LOGGED_OUT_HIDDEN = "!no-unauthenticated";
-
-export class BskyApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const NOT_FOUND = "That Bluesky post doesn't exist or was deleted.";
 const NO_ANSWER = "Bluesky did not answer. Try again in a moment.";
@@ -115,9 +103,6 @@ interface ThreadResponse {
 
 const isHidden = (author: ProfileView | undefined) =>
   !author || Boolean(author.labels?.some((label) => label.val === LOGGED_OUT_HIDDEN));
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const LINK_FEATURES = new Set([
   "app.bsky.richtext.facet#link",
@@ -298,10 +283,10 @@ const withParents = (post: XPost, node: ThreadNode | undefined, height = PARENT_
 export const threadOf = (response: ThreadResponse): BskyThread => {
   const root = response.thread;
   if (!isPostNode(root)) {
-    throw new BskyApiError(404, NOT_FOUND);
+    throw new UpstreamError(404, NOT_FOUND);
   }
   if (isHidden(root.post.author)) {
-    throw new BskyApiError(403, SIGNED_IN_ONLY);
+    throw new UpstreamError(403, SIGNED_IN_ONLY);
   }
   const post = withParents(postOf(root.post), root.parent);
   if (isPostNode(root.parent)) {
@@ -326,20 +311,20 @@ export const fetchBskyThread = async (actor: string, rkey: string): Promise<Bsky
   let res: Response;
   try {
     res = await fetch(`${API_URL}?${params}`, {
-      headers: HEADERS,
+      headers: JSON_HEADERS,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new BskyApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
   if (res.status === 400) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     if (body?.error === "NotFound" || body?.error === "InvalidRequest") {
-      throw new BskyApiError(404, NOT_FOUND);
+      throw new UpstreamError(404, NOT_FOUND);
     }
   }
   if (!res.ok) {
-    throw new BskyApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
   return threadOf((await res.json()) as ThreadResponse);
 };

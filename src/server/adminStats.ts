@@ -1,6 +1,8 @@
 // Admin stats: SQL for Workers Analytics Engine, a cached reader, and the D1
 // account counts. Pure helpers only at module level so node tests can import it.
 
+import { sha256Hex } from "./authCore.ts";
+
 export const RANGES = [7, 30, 90] as const;
 export type Range = (typeof RANGES)[number];
 
@@ -85,11 +87,6 @@ const toNumbers = (row: Record<string, unknown>): Row =>
     ])
   );
 
-const sha256Hex = async (text: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-
 const CACHE_SECONDS = 300;
 
 // Plain sentences for the admin page; the raw API reply only goes to the Worker logs.
@@ -114,7 +111,7 @@ export const describeFailure = (status: number, detail = "") => {
   return `Analytics Engine could not run the stats queries (status ${status}). Details are in the Worker logs.`;
 };
 
-export const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> => {
+const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> => {
   try {
     if (!env.ANALYTICS_READ_TOKEN) {
       return { ok: false, error: "ANALYTICS_READ_TOKEN is not set" };
@@ -267,11 +264,17 @@ export const mockStats = (range: unknown): Stats => {
     daily.push({ day: at, kind: "png", events: Math.round(140 * wave) });
     daily.push({ day: at, kind: "gif", events: Math.round(22 * wave) });
     daily.push({ day: at, kind: "mp4", events: Math.round(14 * wave) });
-    if (i % 3) daily.push({ day: at, kind: "gif-video", events: Math.round(5 * wave) });
+    if (i % 3) {
+      daily.push({ day: at, kind: "gif-video", events: Math.round(5 * wave) });
+    }
     animated.push({ day: at, result: "granted", events: Math.round(30 * wave) });
     animated.push({ day: at, result: "signin", events: Math.round(9 * wave) });
-    if (i % 2) animated.push({ day: at, result: "account", events: Math.round(4 * wave) });
-    if (i % 5 === 0) animated.push({ day: at, result: "site", events: 3 });
+    if (i % 2) {
+      animated.push({ day: at, result: "account", events: Math.round(4 * wave) });
+    }
+    if (i % 5 === 0) {
+      animated.push({ day: at, result: "site", events: 3 });
+    }
   });
   const scale = days / 30;
   const dims: [string, string, string, string, string, number][] = [
