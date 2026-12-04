@@ -5,7 +5,7 @@
   import type { Snippet } from "svelte";
 
   import { credentials } from "../lib/credentials.svelte";
-  import { detectDevice, extensionBrowserFor, methodsFor, type SendMethod } from "../lib/device";
+  import { detectDevice, extensionBrowserFor, optionsFor, type SendOption } from "../lib/device";
   import { editorTargetInText, mastodonTargetInText } from "../lib/links";
   import { PLATFORM_NAMES, type Platform } from "../lib/platforms";
   import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
@@ -22,14 +22,13 @@
     firefox: { name: "Firefox", page: "about:debugging#/runtime/this-firefox" },
   } as const;
   const extensionBrowser = extensionBrowserFor(navigator.userAgent);
-  const betaExtension = extensionBrowser === "safari" ? null : BETA_EXTENSIONS[extensionBrowser];
 
-  const METHODS: Record<SendMethod, { tab: string; title: string }> = {
-    shortcut: { tab: "Shortcut", title: "iOS Shortcut" },
-    extension: {
-      tab: "Extension",
-      title: betaExtension ? `${betaExtension.name} extension (Beta)` : "Safari extension",
-    },
+  const METHODS: Record<SendOption, { tab: string; title: string }> = {
+    shortcut: { tab: "iOS Shortcut", title: "iOS Shortcut" },
+    safari: { tab: "Safari extension", title: "Safari extension" },
+    chrome: { tab: "Chrome extension", title: "Chrome extension (Beta)" },
+    edge: { tab: "Edge extension", title: "Edge extension (Beta)" },
+    firefox: { tab: "Firefox extension", title: "Firefox extension (Beta)" },
     bookmark: { tab: "Bookmark", title: "Browser bookmark" },
   };
 
@@ -37,7 +36,7 @@
   let { isSetupOnly = false }: { isSetupOnly?: boolean } = $props();
 
   const device = detectDevice();
-  const methods = methodsFor(device);
+  const methods = optionsFor(device, extensionBrowser);
 
   // Links to "/#no-key" (from the key form, the guide, error screens) open the
   // method that fits this device. A saved key means this visitor uses it.
@@ -55,10 +54,14 @@
   // Only the bookmark and the beta extensions run on Hacker News and bsky.app.
   const available = $derived(
     platform === "hn" || platform === "bsky"
-      ? methods.filter((id) => id === "bookmark" || (id === "extension" && betaExtension))
+      ? methods.filter((id) => id !== "shortcut" && id !== "safari")
       : methods
   );
   const shownMethod = $derived(available.includes(method) ? method : available[0]);
+  const isExtension = $derived(shownMethod !== "shortcut" && shownMethod !== "bookmark");
+  const shownBeta = $derived(
+    shownMethod in BETA_EXTENSIONS ? BETA_EXTENSIONS[shownMethod as keyof typeof BETA_EXTENSIONS] : null
+  );
 
   $effect(() => {
     document.body.dataset.platform = platform;
@@ -78,9 +81,10 @@
     if (hash === "key") {
       platform = "reddit";
       isUsingKey = true;
-    } else if (hash === "no-key" || Object.hasOwn(METHODS, hash)) {
+    } else if (hash === "no-key" || hash === "extension" || Object.hasOwn(METHODS, hash)) {
       platform = "reddit";
-      method = hash === "no-key" ? methods[0] : (hash as SendMethod);
+      method =
+        hash === "no-key" ? methods[0] : hash === "extension" ? extensionBrowser : (hash as SendOption);
       isUsingKey = false;
       isOneTapOpen = true;
     }
@@ -95,7 +99,7 @@
     clearHash();
   };
 
-  const chooseMethod = (next: SendMethod) => {
+  const chooseMethod = (next: SendOption) => {
     method = next;
     isUsingKey = false;
     clearHash();
@@ -294,10 +298,10 @@
       {/if}
     </div>
     <SendSteps
-      method={shownMethod}
+      method={isExtension ? "extension" : (shownMethod as "shortcut" | "bookmark")}
       {device}
       {platform}
-      {betaExtension}
+      betaExtension={shownBeta}
       bind:installTool
       {copyState}
       oncopy={copy}
