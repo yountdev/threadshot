@@ -5,7 +5,13 @@
   import type { Snippet } from "svelte";
 
   import { credentials } from "../lib/credentials.svelte";
-  import { detectDevice, extensionBrowserFor, optionsFor, type SendOption } from "../lib/device";
+  import {
+    detectDevice,
+    extensionBrowserFor,
+    methodsFor,
+    type ExtensionBrowser,
+    type SendMethod,
+  } from "../lib/device";
   import { editorTargetInText, mastodonTargetInText } from "../lib/links";
   import { PLATFORM_NAMES, type Platform } from "../lib/platforms";
   import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
@@ -13,6 +19,7 @@
   import PasteHint from "./PasteHint.svelte";
   import SendSteps, { type CopyState, type CopyTarget, type InstallTool } from "./SendSteps.svelte";
   import TryMastodon from "./TryMastodon.svelte";
+  import Segmented from "./ui/Segmented.svelte";
 
   // The Chrome, Edge and Firefox extensions are not in their stores yet, so
   // they come from the repository's latest release.
@@ -23,20 +30,26 @@
   } as const;
   const extensionBrowser = extensionBrowserFor(navigator.userAgent);
 
-  const METHODS: Record<SendOption, { tab: string; title: string }> = {
-    shortcut: { tab: "iOS Shortcut", title: "iOS Shortcut" },
-    safari: { tab: "Safari extension", title: "Safari extension" },
-    chrome: { tab: "Chrome extension", title: "Chrome extension (Beta)" },
-    edge: { tab: "Edge extension", title: "Edge extension (Beta)" },
-    firefox: { tab: "Firefox extension", title: "Firefox extension (Beta)" },
+  const METHODS: Record<SendMethod, { tab: string; title: string }> = {
+    shortcut: { tab: "Siri Shortcut", title: "Siri Shortcut" },
+    extension: { tab: "Browser extension", title: "Browser extension" },
     bookmark: { tab: "Bookmark", title: "Browser bookmark" },
   };
+
+  // The extension option picks a browser, starting with the visitor's own.
+  const EXTENSION_CHOICES: { value: ExtensionBrowser; text: string }[] = [
+    { value: "safari", text: "Safari" },
+    { value: "chrome", text: "Chrome" },
+    { value: "edge", text: "Edge" },
+    { value: "firefox", text: "Firefox" },
+  ];
+  let extensionChoice = $state<ExtensionBrowser>(extensionBrowser);
 
   // On the signed-in home, only the one-tap setup shows; it has its own link box.
   let { isSetupOnly = false }: { isSetupOnly?: boolean } = $props();
 
   const device = detectDevice();
-  const methods = optionsFor(device, extensionBrowser);
+  const methods = methodsFor(device);
 
   // Links to "/#no-key" (from the key form, the guide, error screens) open the
   // method that fits this device. A saved key means this visitor uses it.
@@ -54,14 +67,20 @@
   // Only the bookmark and the beta extensions run on Hacker News and bsky.app.
   const available = $derived(
     platform === "hn" || platform === "bsky"
-      ? methods.filter((id) => id !== "shortcut" && id !== "safari")
+      ? methods.filter((id) => id !== "shortcut")
       : methods
   );
   const shownMethod = $derived(available.includes(method) ? method : available[0]);
-  const isExtension = $derived(shownMethod !== "shortcut" && shownMethod !== "bookmark");
-  const shownBeta = $derived(
-    shownMethod in BETA_EXTENSIONS ? BETA_EXTENSIONS[shownMethod as keyof typeof BETA_EXTENSIONS] : null
+  // The Safari extension runs only on Reddit and X.
+  const extensionChoices = $derived(
+    platform === "hn" || platform === "bsky"
+      ? EXTENSION_CHOICES.filter(({ value }) => value !== "safari")
+      : EXTENSION_CHOICES
   );
+  $effect(() => {
+    if (!extensionChoices.some(({ value }) => value === extensionChoice)) extensionChoice = "chrome";
+  });
+  const shownBeta = $derived(extensionChoice === "safari" ? null : BETA_EXTENSIONS[extensionChoice]);
 
   $effect(() => {
     document.body.dataset.platform = platform;
@@ -81,10 +100,9 @@
     if (hash === "key") {
       platform = "reddit";
       isUsingKey = true;
-    } else if (hash === "no-key" || hash === "extension" || Object.hasOwn(METHODS, hash)) {
+    } else if (hash === "no-key" || Object.hasOwn(METHODS, hash)) {
       platform = "reddit";
-      method =
-        hash === "no-key" ? methods[0] : hash === "extension" ? extensionBrowser : (hash as SendOption);
+      method = hash === "no-key" ? methods[0] : (hash as SendMethod);
       isUsingKey = false;
       isOneTapOpen = true;
     }
@@ -99,7 +117,7 @@
     clearHash();
   };
 
-  const chooseMethod = (next: SendOption) => {
+  const chooseMethod = (next: SendMethod) => {
     method = next;
     isUsingKey = false;
     clearHash();
@@ -297,8 +315,11 @@
         <span class="text-sm text-ink-2">Best for this device</span>
       {/if}
     </div>
+    {#if shownMethod === "extension"}
+      <Segmented class="w-fit" label="Browser" options={extensionChoices} bind:value={extensionChoice} />
+    {/if}
     <SendSteps
-      method={isExtension ? "extension" : (shownMethod as "shortcut" | "bookmark")}
+      method={shownMethod}
       {device}
       {platform}
       betaExtension={shownBeta}
