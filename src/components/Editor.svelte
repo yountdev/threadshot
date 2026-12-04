@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import {
     BOOKMARK_ACK,
@@ -40,7 +41,8 @@
   import { parseMastodonParam } from "../lib/mastodon";
   import { fetchMastodonThread } from "../lib/mastodonData";
   import { sampleMastodonThread } from "../lib/sampleMastodonThread";
-  import { fetchXPost, fetchXReplies } from "../lib/xData";
+  import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
+  import { allXPosts, languageName, needsTranslation, translateTarget } from "../lib/xTranslate";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
   import Controls from "./editor/Controls.svelte";
@@ -427,6 +429,80 @@
     }
   });
 
+  // X's own translations, into the reader's language, loaded once the switch
+  // is turned on. Each post is asked for once; one X can't translate keeps its
+  // own text.
+  const translateTo = translateTarget(navigator.languages);
+  const toTranslate = $derived(
+    isX && !isXSample
+      ? allXPosts(xPost, editor.showXReplies ? xReplies : []).filter((post) =>
+          needsTranslation(post, translateTo)
+        )
+      : []
+  );
+  const translateLabel = $derived(
+    toTranslate.length ? `Translate to ${languageName(translateTo, translateTo)}` : ""
+  );
+  const askedTranslations = new SvelteSet<string>();
+  let translateStatus = $state<"idle" | "loading" | "error">("idle");
+  const translateNote = $derived.by(() => {
+    if (!editor.showTranslation || !toTranslate.length) {
+      return "";
+    }
+    if (translateStatus === "loading") {
+      return "Loading X's translation…";
+    }
+    if (translateStatus === "error") {
+      return "Couldn't load X's translation. Try again in a minute.";
+    }
+    return toTranslate.some((post) => editor.translations.has(post.id))
+      ? ""
+      : "X has no translation for this post.";
+  });
+  $effect(() => {
+    if (!editor.showTranslation) {
+      return;
+    }
+    const posts = toTranslate;
+    const wanted = untrack(() => posts.filter((post) => !askedTranslations.has(post.id)));
+    if (!wanted.length) {
+      return;
+    }
+    const controller = new AbortController();
+    const settled: string[] = [];
+    translateStatus = "loading";
+    for (const post of wanted) {
+      askedTranslations.add(post.id);
+    }
+    Promise.allSettled(
+      wanted.map((post) =>
+        fetchXTranslation(post.id, translateTo, controller.signal)
+          .then((html) => {
+            if (html) {
+              editor.translations.set(post.id, html);
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) {
+              settled.push(post.id);
+            }
+          })
+      )
+    ).then((results) => {
+      if (!controller.signal.aborted) {
+        translateStatus = results.some((result) => result.status === "rejected") ? "error" : "idle";
+      }
+    });
+    return () => {
+      controller.abort();
+      for (const post of wanted) {
+        if (!settled.includes(post.id)) {
+          askedTranslations.delete(post.id);
+        }
+      }
+    };
+  });
+
   // Replies are loaded only once they are asked for.
   $effect(() => {
     if (!editor.showXReplies || !xPost || xReplies || isBsky || isMastodon) {
@@ -567,6 +643,8 @@
         hasParent={Boolean(xPost?.parent)}
         hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
         hasCommunityNote={Boolean(xPost?.communityNote)}
+        {translateLabel}
+        {translateNote}
         botCount={data ? countBotComments(data[1]) : 0}
         hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
         {replyStatus}

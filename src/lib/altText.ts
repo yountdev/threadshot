@@ -2,6 +2,7 @@ import { applyCensoring } from "../functions/util/censorText.ts";
 import type { HnComment, HnStory } from "../types/hn";
 import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
+import { type XTextOptions, xPostHtml } from "./xTranslate.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
 // built from the post and the editor's choices, so what is redacted or left
@@ -17,12 +18,11 @@ const REDACTED = "[redacted]";
 // The marker with whatever prefix it kept, so "r/" or "@" don't end up alone.
 const REDACTED_NAME = /(?:\b[ru]\/|@)?\[redacted\]/gi;
 
-export interface AltOptions {
+export interface AltOptions extends XTextOptions {
   isCensorUsernames: boolean;
   isCensorSubreddits: boolean;
   postBody: "full" | "snippet" | "off";
   bodySnippet: string | null;
-  showFullText: boolean;
   showParentPost: boolean;
   showCommunityNote: boolean;
   hiddenMedia: string[];
@@ -187,7 +187,7 @@ const xBodyHtml = (post: XPost, options: AltOptions, isMain: boolean) => {
   if (isMain && options.postBody === "snippet" && options.bodySnippet) {
     return options.bodySnippet;
   }
-  return (options.showFullText && post.fullHtml) || post.html;
+  return xPostHtml(post, options);
 };
 
 const xText = (html: string, options: AltOptions) =>

@@ -1,5 +1,6 @@
 import { domToBlob, domToCanvas } from "modern-screenshot";
 import { tick } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 
 import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
@@ -167,6 +168,10 @@ class EditorState {
   showParentPost = $state<boolean>(initial("showParentPost"));
   showFullText = $state<boolean>(initial("showFullText"));
   showCommunityNote = $state<boolean>(initial("showCommunityNote"));
+  // X's own translations, shown in place of each post's text. Off for every
+  // new post, so it is not a saved default.
+  showTranslation = $state(false);
+  readonly translations = new SvelteMap<string, string>();
   // X posts had no replies at first, so they stay off until asked for.
   showXReplies = $state<boolean>(initial("showXReplies"));
   xReplyCount = $state<number>(initial("xReplyCount"));

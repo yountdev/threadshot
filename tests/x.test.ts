@@ -4,10 +4,14 @@ import { afterEach, test } from "node:test";
 import {
   fetchXPost,
   fetchXReplies,
+  fetchXTranslation,
   MAX_ANCESTORS,
   MAX_REPLIES,
+  translationHtml,
   XApiError,
 } from "../src/server/x.ts";
+import { allXPosts, needsTranslation, translateTarget, xPostHtml } from "../src/lib/xTranslate.ts";
+import type { XPost } from "../src/types/x.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -416,4 +420,82 @@ test("reads a note in X's own shape", async () => {
   };
   const post = await fetchXPost("51");
   assert.equal(post.communityNote, "<p>See &lt;b&gt; <a>x.com/y</a></p>");
+});
+
+test("marks links, mentions and tags in X's translation and drops the card link", () => {
+  const html = translationHtml(
+    "Hi @bob & #虎に翼 fans.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
+    new Map([["https://www.nhk.jp/long/path/here?cid=1", "nhk.jp/long/path…"]]),
+    "https://card.example/x"
+  );
+  assert.equal(
+    html,
+    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
+  );
+});
+
+test("loads X's translation through FxTwitter", async () => {
+  let asked = "";
+  globalThis.fetch = async (input) => {
+    asked = String(input);
+    return Response.json({
+      tweet: {
+        translation: { text: "Hello world https://t.example/card", source_lang: "ja", provider: "grok" },
+        card: { url: "https://t.example/card" },
+      },
+    });
+  };
+  const translation = await fetchXTranslation("123", "en");
+  assert.equal(asked, "https://api.fxtwitter.com/status/123/en");
+  assert.deepEqual(translation, { html: "<p>Hello world</p>", from: "ja" });
+});
+
+test("reports no translation when X has none", async () => {
+  respondWith({ tweet: { text: "hello" } });
+  assert.equal(await fetchXTranslation("123", "en"), null);
+});
+
+test("keeps the language X detected", async () => {
+  respondWith({
+    __typename: "Tweet",
+    id_str: "9",
+    created_at: "2023-07-25T19:23:35.000Z",
+    text: "こんにちは",
+    lang: "ja",
+    user,
+  });
+  const post = await fetchXPost("9");
+  assert.equal(post.lang, "ja");
+});
+
+const post = (id: string, lang?: string, extra: Partial<XPost> = {}): XPost => ({
+  id,
+  lang,
+  html: `<p>${id}</p>`,
+  createdUtc: 0,
+  likes: 0,
+  replies: 0,
+  media: [],
+  author: { name: "A", handle: "a", isSquare: false, verified: null },
+  ...extra,
+});
+
+test("translates only posts in another language with words in them", () => {
+  assert.equal(translateTarget(["en-US", "fr"]), "en");
+  assert.equal(translateTarget(["zh-TW"]), "zh-tw");
+  assert.equal(translateTarget([]), "en");
+  assert.equal(needsTranslation(post("1", "ja"), "en"), true);
+  assert.equal(needsTranslation(post("1", "en"), "en"), false);
+  assert.equal(needsTranslation(post("1", "und"), "en"), false);
+  assert.equal(needsTranslation(post("1", "qme"), "en"), false);
+  assert.equal(needsTranslation(post("1"), "en"), false);
+});
+
+test("shows a translation in place of the text only when switched on", () => {
+  const main = post("1", "ja", { fullHtml: "<p>full</p>", quoted: post("2", "ja"), parent: post("3", "de") });
+  const translations = new Map([["1", "<p>translated</p>"]]);
+  assert.equal(xPostHtml(main, { showFullText: true, showTranslation: false, translations }), "<p>full</p>");
+  assert.equal(xPostHtml(main, { showFullText: true, showTranslation: true, translations }), "<p>translated</p>");
+  assert.equal(xPostHtml(main.quoted!, { showFullText: true, showTranslation: true, translations }), "<p>2</p>");
+  assert.deepEqual(allXPosts(main, [post("4")]).map((item) => item.id), ["1", "2", "3", "4"]);
 });

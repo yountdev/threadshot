@@ -17,6 +17,7 @@ interface __BaseEnv_Env {
 	MASTODON_LOOKUP_LIMIT: RateLimit;
 	STATS_LIMIT: RateLimit;
 	SHARE_LIMIT: RateLimit;
+	X_TRANSLATE_LIMIT: RateLimit;
 	REPORT_LIMIT: RateLimit;
 	EVENTS: AnalyticsEngineDataset;
 	ASSETS: Fetcher;

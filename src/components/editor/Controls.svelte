@@ -47,6 +47,8 @@
     hasParent = false,
     hasLongText = false,
     hasCommunityNote = false,
+    translateLabel = "",
+    translateNote = "",
     replyStatus = "ready",
     media = [],
     hasBlurImage = false,
@@ -59,6 +61,9 @@
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
+    // Set when X can translate a post on the card.
+    translateLabel?: string;
+    translateNote?: string;
     replyStatus?: "loading" | "error" | "empty" | "ready";
     media?: {
       key: string;
@@ -490,7 +495,7 @@
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">
     <!-- Only shown for posts these apply to. -->
-    {#if hasBody || (isX && (hasParent || hasLongText || hasCommunityNote))}
+    {#if hasBody || (isX && (hasParent || hasLongText || hasCommunityNote || translateLabel))}
       <SettingsSection title="Post" summary={postSummary}>
         {#if isX && hasParent}
           <Switch
@@ -500,6 +505,12 @@
         {/if}
         {#if isX && hasLongText}
           <Switch label="Full text of long posts" bind:checked={editor.showFullText} />
+        {/if}
+        {#if isX && translateLabel}
+          <Switch label={translateLabel} bind:checked={editor.showTranslation} />
+          {#if translateNote}
+            <p class="pb-2 text-sm text-ink-2" role="status">{translateNote}</p>
+          {/if}
         {/if}
         {#if isX && hasCommunityNote}
           <Switch label="Community Note" bind:checked={editor.showCommunityNote} />
