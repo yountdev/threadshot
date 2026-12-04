@@ -526,7 +526,7 @@
   <div class="mx-auto w-full max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
     <div class="max-w-xl">
       <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">
-        No thread selected
+        No post open yet
       </h1>
       <p class="mt-3 text-ink-2">
         Send a post here from Reddit with the iOS Shortcut, browser extension or

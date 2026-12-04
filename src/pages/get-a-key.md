@@ -25,8 +25,8 @@ an app on your own Reddit account.
 
 ## Which app type?
 
-- **Preferred — Installed app:** cannot keep a secret, so Reddit gives it
-  none.
+- **Installed app (use this one):** it can't keep a secret, so Reddit gives
+  it none.
 - **Script:** for something running on a machine you control. It has a secret;
   paste that into threadshot.app's optional Client secret field. It only talks
   to Reddit as your account.
@@ -41,7 +41,7 @@ bookmark. Each one reads the Reddit page you already have open.
 
 ## Reddit's documentation
 
-- [Reddit OAuth2 documentation](https://github.com/reddit-archive/reddit/wiki/OAuth2)
-  — app types, client IDs, and installed-app login.
-- [Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy)
-  — Reddit's rules for creating an app and using the API.
+- [Reddit OAuth2 documentation](https://github.com/reddit-archive/reddit/wiki/OAuth2):
+  app types, client IDs, and installed-app login.
+- [Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy):
+  Reddit's rules for creating an app and using the API.
