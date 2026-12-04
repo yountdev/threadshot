@@ -5,6 +5,8 @@ import Bars from "../../components/admin/Bars.astro";
 import DailyBars from "../../components/admin/DailyBars.astro";
 import { env } from "cloudflare:workers";
 import { PLATFORM_NAMES } from "../../lib/platforms";
+import { FRAME_PRESETS } from "../../lib/frame";
+import { BUILT_IN_STYLES } from "../../lib/stylePresets";
 import { currentUserId, database } from "../../server/accounts";
 import {
   accountCounts,
@@ -73,6 +75,17 @@ const nf = new Intl.NumberFormat("en-US");
 const num = (events: number) => nf.format(Math.round(events));
 const SOURCE_NAMES: Record<string, string> = { ...PLATFORM_NAMES, sample: "Sample" };
 const FORMAT_COLORS = { png: "#0f1419", gif: "#bf3b0f", mp4: "#3a444d", "gif-video": "#d3d9df" };
+const FORMAT_NAMES = { png: "PNG", gif: "GIF", mp4: "MP4", "gif-video": "GIF from video" };
+const STYLE_NAMES: Record<string, string> = {
+  ...Object.fromEntries(BUILT_IN_STYLES.map((style) => [style.id, style.name])),
+  saved: "Saved style",
+  custom: "Custom",
+};
+const FRAME_NAMES: Record<string, string> = {
+  off: "Off",
+  ...Object.fromEntries(FRAME_PRESETS.map((preset) => [preset.id, preset.text])),
+  x: "X post",
+};
 const named = (rows: { label: string; value: number }[], names: Record<string, string>) =>
   rows.map((row) => ({ ...row, label: names[row.label] ?? row.label }));
 const top = (rows: { label: string; value: number }[], count: number) => {
@@ -89,8 +102,8 @@ const view = stats && {
   daily: dailySeries(stats.daily, "kind", keys, formats),
   formatTotals: sumBy(stats.daily, "kind"),
   source: named(sumBy(stats.breakdown, "source"), SOURCE_NAMES),
-  style: top(sumBy(stats.breakdown, "style"), 8),
-  frame: top(sumBy(stats.breakdown, "frame"), 8),
+  style: top(named(sumBy(stats.breakdown, "style"), STYLE_NAMES), 8),
+  frame: top(named(sumBy(stats.breakdown, "frame"), FRAME_NAMES), 8),
   device: named(sumBy(stats.breakdown, "device"), { touch: "Touch", desktop: "Desktop" }),
   signedIn: named(sumBy(stats.breakdown, "signed_in"), { yes: "Signed in", no: "Guest" }),
   reasons: named(sumBy(stats.outcomes, "reason", (row) => row.outcome !== "ok"), {
@@ -201,7 +214,7 @@ const tiles = [
           <DailyBars
             label="Exports"
             days={view.daily}
-            series={formats.map((format) => ({ key: format, label: format.toUpperCase(), color: FORMAT_COLORS[format] }))}
+            series={formats.map((format) => ({ key: format, label: FORMAT_NAMES[format], color: FORMAT_COLORS[format] }))}
             height={200}
           />
         </Card>
