@@ -1,4 +1,5 @@
 import type { XAuthor, XLinkCard, XMedia, XPost, XVerified } from "../types/x";
+import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // FxTwitter's public API, which has the whole text of a long post.
 const FULL_TEXT_URL = "https://api.fxtwitter.com/status/";
@@ -8,23 +9,7 @@ const FULL_TEXT_TIMEOUT_MS = 4000;
 // key; the token is derived from the id the same way X's embed script does.
 const SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result";
 
-// Workers send no User-Agent of their own, and both APIs refuse requests
-// without one. FxTwitter asks for one that names the app.
-const HEADERS = {
-  Accept: "application/json",
-  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
-};
-
 export const X_POST_ID = /^\d{1,25}$/;
-
-export class XApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const tokenFor = (id: string) =>
   ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
@@ -100,7 +85,6 @@ interface RawPost {
   birdwatch_pivot?: { subtitle?: RawNote };
   // A Community Note shown on the post, from FxTwitter.
   note?: CommunityNote;
-  lang?: string;
 }
 
 // A note's links come as UTF-16 ranges: X's own entities, or FxTwitter's
@@ -251,8 +235,12 @@ const noteHtml = ({ text, links }: CommunityNote) => {
 };
 
 const verifiedOf = (user: RawUser): XVerified => {
-  if (user.verified_type === "Business") return "business";
-  if (user.verified_type === "Government") return "government";
+  if (user.verified_type === "Business") {
+    return "business";
+  }
+  if (user.verified_type === "Government") {
+    return "government";
+  }
   return user.is_blue_verified || user.verified ? "blue" : null;
 };
 
@@ -334,7 +322,6 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
     media: mediaOf(raw.mediaDetails),
     card,
     replyingTo: raw.in_reply_to_screen_name,
-    lang: typeof raw.lang === "string" ? raw.lang : undefined,
     communityNote: note && level === "main" ? noteHtml(note) : undefined,
     quoted:
       raw.quoted_tweet && level !== "quote" ? toPost(raw.quoted_tweet, "quote") : undefined,
@@ -348,31 +335,31 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
   url.searchParams.set("lang", "en");
   url.searchParams.set("token", tokenFor(id));
 
-  const res = await fetch(url, { headers: HEADERS });
+  const res = await fetch(url, { headers: JSON_HEADERS });
   if (res.status === 404) {
-    throw new XApiError(404, "X could not find that post.");
+    throw new UpstreamError(404, "X could not find that post.");
   }
   if (!res.ok) {
-    throw new XApiError(502, `X returned ${res.status}.`);
+    throw new UpstreamError(502, `X returned ${res.status}.`);
   }
   const data = (await res.json().catch(() => null)) as RawPost | null;
   if (data?.__typename === "TweetTombstone") {
-    throw new XApiError(404, "That post is not available. It may be deleted, private or age-restricted.");
+    throw new UpstreamError(404, "That post is not available. It may be deleted, private or age-restricted.");
   }
   if (!data?.id_str || !data.user) {
-    throw new XApiError(404, "X could not find that post.");
+    throw new UpstreamError(404, "X could not find that post.");
   }
   return data;
 };
 
 // What a facet should cover in the text, to tell whether its positions count
 // code points, as X's do, or UTF-16 units.
-const facetText = (facet: FxFacet) => {
-  if (facet.type === "hashtag") return `#${facet.original}`;
-  if (facet.type === "cashtag") return `$${facet.original}`;
-  if (facet.type === "mention") return `@${facet.original}`;
-  return facet.original;
-};
+const FACET_PREFIXES: Record<string, string> = { hashtag: "#", cashtag: "$", mention: "@" };
+
+const facetText = (facet: FxFacet) =>
+  Object.hasOwn(FACET_PREFIXES, facet.type)
+    ? `${FACET_PREFIXES[facet.type]}${facet.original}`
+    : facet.original;
 
 const codePointIndex = (text: string, units: number) =>
   Array.from(text.slice(0, units)).length;
@@ -424,7 +411,7 @@ const isLongerText = (full: string, truncated: string) =>
 const fetchFullText = async (post: RawPost): Promise<FullText | undefined> => {
   try {
     const res = await fetch(FULL_TEXT_URL + post.id_str, {
-      headers: HEADERS,
+      headers: JSON_HEADERS,
       signal: AbortSignal.timeout(FULL_TEXT_TIMEOUT_MS),
     });
     const body = (await res.json()) as {
@@ -460,7 +447,7 @@ const NOTE_TIMEOUT_MS = 4000;
 const fetchNote = async (id: string): Promise<CommunityNote | undefined> => {
   try {
     const res = await fetch(NOTE_URL + id, {
-      headers: HEADERS,
+      headers: JSON_HEADERS,
       signal: AbortSignal.timeout(NOTE_TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -534,7 +521,6 @@ interface FxStatus {
   replies?: number;
   reposts?: number;
   media?: { all?: FxMedia[] };
-  lang?: string;
 }
 
 const REPLIES_URL = "https://api.fxtwitter.com/2/conversation/";
@@ -566,7 +552,6 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
       verified_type:
         verifiedType === "business" ? "Business" : verifiedType === "government" ? "Government" : undefined,
     },
-    lang: status.lang,
     favorite_count: status.likes,
     conversation_count: status.replies,
     retweet_count: status.reposts,
@@ -592,11 +577,11 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
 // so they come from FxTwitter.
 export const fetchXReplies = async (id: string): Promise<XPost[]> => {
   const res = await fetch(REPLIES_URL + id, {
-    headers: HEADERS,
+    headers: JSON_HEADERS,
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (!res?.ok) {
-    throw new XApiError(502, "Could not load the replies.");
+    throw new UpstreamError(502, "Could not load the replies.");
   }
   const body = (await res.json().catch(() => null)) as { replies?: unknown } | null;
   const replies = Array.isArray(body?.replies) ? (body.replies as FxStatus[]) : [];
@@ -605,107 +590,4 @@ export const fetchXReplies = async (id: string): Promise<XPost[]> => {
     .filter((raw): raw is RawPost => raw !== undefined)
     .slice(0, MAX_REPLIES)
     .map((raw) => toPost(raw, "quote"));
-};
-
-const TRANSLATE_URL = "https://api.fxtwitter.com/status/";
-const TRANSLATE_TIMEOUT_MS = 8000;
-
-export const TRANSLATE_LANG = /^[a-z]{2,3}(-[a-z]{2,4})?$/;
-
-export interface XTranslation {
-  html: string;
-  // The language X detected the post in.
-  from: string;
-}
-
-const TRANSLATED_LINK = /https?:\/\/[^\s<>"]*[^\s<>".,!?)）」』]|(?<![\p{L}\p{N}_@#＠＃&])(?:[@＠]\w{1,15}|[#＃](?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+)|\$[A-Za-z]{1,6}\b/gu;
-
-// How X shows a link it has no display text for: no scheme, cut short.
-const shortUrl = (url: string) => {
-  const bare = url.replace(/^https?:\/\/(www\.)?/, "");
-  return bare.length > 26 ? `${bare.slice(0, 25)}…` : bare;
-};
-
-// X's translation is plain text with links written out, so they are marked
-// the way postHtml marks them: a link shown as a card is left out, and others
-// keep X's display text when the post has it.
-export const translationHtml = (
-  text: string,
-  displays: ReadonlyMap<string, string> = new Map(),
-  cardUrl?: string
-) => {
-  let plain = unescapeHtml(text).trim();
-  if (cardUrl && plain.endsWith(cardUrl)) {
-    plain = plain.slice(0, -cardUrl.length).trimEnd();
-  }
-  let html = "";
-  let at = 0;
-  for (const match of plain.matchAll(TRANSLATED_LINK)) {
-    const [token] = match;
-    const label = /^https?:/.test(token) ? (displays.get(token) ?? shortUrl(token)) : token;
-    html += escapeHtml(plain.slice(at, match.index));
-    html += `<a>${escapeHtml(label)}</a>`;
-    at = match.index + token.length;
-  }
-  html += escapeHtml(plain.slice(at));
-  html = html.trim();
-  if (!html) {
-    return "";
-  }
-  return html
-    .split(/\n{2,}/)
-    .map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`)
-    .join("");
-};
-
-// X's own translation of a post (made by Grok, as on x.com), which X's embed
-// API leaves out, so it comes from FxTwitter. Null when X has none.
-export const fetchXTranslation = async (
-  id: string,
-  lang: string
-): Promise<XTranslation | null> => {
-  const res = await fetch(`${TRANSLATE_URL}${id}/${lang}`, {
-    headers: HEADERS,
-    signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
-  }).catch(() => null);
-  if (res?.status === 404) {
-    throw new XApiError(404, "X could not find that post.");
-  }
-  if (!res?.ok) {
-    throw new XApiError(502, "Could not load the translation.");
-  }
-  const body = (await res.json().catch(() => null)) as {
-    tweet?: {
-      translation?: { text?: unknown; source_lang?: unknown };
-      raw_text?: { facets?: unknown };
-      card?: { url?: unknown };
-    };
-  } | null;
-  const translation = body?.tweet?.translation;
-  if (typeof translation?.text !== "string" || !translation.text.trim()) {
-    return null;
-  }
-  const facets = Array.isArray(body?.tweet?.raw_text?.facets)
-    ? (body.tweet.raw_text.facets as (FxFacet & { replacement?: unknown })[])
-    : [];
-  const displays = new Map(
-    facets.flatMap((facet) =>
-      facet?.type === "url" && typeof facet.replacement === "string" && facet.display
-        ? [[facet.replacement, facet.display] as const]
-        : []
-    )
-  );
-  const cardUrl = body?.tweet?.card?.url;
-  const html = translationHtml(
-    translation.text,
-    displays,
-    typeof cardUrl === "string" ? cardUrl : undefined
-  );
-  if (!html) {
-    return null;
-  }
-  return {
-    html,
-    from: typeof translation.source_lang === "string" ? translation.source_lang : "",
-  };
 };

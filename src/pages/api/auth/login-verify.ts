@@ -5,16 +5,14 @@ import type { APIRoute } from "astro";
 import {
   authLimited,
   database,
-  fail,
   isAllowedRequest,
-  json,
   nowMs,
-  readJson,
   startSession,
   takeChallenge,
   unavailable,
 } from "../../../server/accounts";
 import { relyingParty } from "../../../server/authCore";
+import { fail, json, readJson } from "../../../server/http";
 
 type AuthResponse = Parameters<typeof verifyAuthenticationResponse>[0]["response"];
 

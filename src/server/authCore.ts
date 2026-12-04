@@ -5,7 +5,7 @@ import { SAVED_OPTIONS } from "../lib/savedOptions.ts";
 export const SESSION_COOKIE = "ts_session";
 export const SESSION_DAYS = 60;
 export const CHALLENGE_SECONDS = 5 * 60;
-export const RECOVERY_CODE_COUNT = 10;
+const RECOVERY_CODE_COUNT = 10;
 
 const MAX_SETTINGS_BYTES = 8 * 1024;
 const MAX_NAME_LENGTH = 60;
@@ -19,10 +19,11 @@ export const base64url = (bytes: Uint8Array) =>
 export const randomToken = (byteCount = 32) =>
   base64url(crypto.getRandomValues(new Uint8Array(byteCount)));
 
-export const sha256Hex = async (text: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-};
+export const toHex = (bytes: ArrayBuffer) =>
+  [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+export const sha256Hex = async (text: string) =>
+  toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
 export const hmacSha256Hex = async (key: string, text: string) => {
   const cryptoKey = await crypto.subtle.importKey(
@@ -32,8 +33,7 @@ export const hmacSha256Hex = async (key: string, text: string) => {
     false,
     ["sign"]
   );
-  const mac = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(text));
-  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return toHex(await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(text)));
 };
 
 // Hashes to look a recovery code up by, newest scheme first. With a key, codes
@@ -46,7 +46,7 @@ const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 10;
 
 // 32 symbols divide 256 evenly, so taking each byte mod 32 is unbiased.
-export const generateRecoveryCode = () => {
+const generateRecoveryCode = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
   const chars = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
   return `${chars.slice(0, 5)}-${chars.slice(5)}`;
@@ -96,6 +96,17 @@ export const cleanPasskeyName = (input: unknown) => {
   return name || null;
 };
 
+// Checked in order: Android also says it's Linux.
+const DEVICE_NAMES: [RegExp, string][] = [
+  [/iPhone/, "iPhone"],
+  [/iPad/, "iPad"],
+  [/Android/, "Android"],
+  [/Macintosh/, "Mac"],
+  [/Windows/, "Windows"],
+  [/CrOS/, "Chromebook"],
+  [/Linux/, "Linux"],
+];
+
 // A starting name for a new passkey; people can rename it on /account.
 export const defaultPasskeyName = (userAgent: string, transports: string[] = []) => {
   const isExternal =
@@ -104,12 +115,5 @@ export const defaultPasskeyName = (userAgent: string, transports: string[] = [])
   if (isExternal) {
     return "Security key";
   }
-  if (/iPhone/.test(userAgent)) return "iPhone";
-  if (/iPad/.test(userAgent)) return "iPad";
-  if (/Android/.test(userAgent)) return "Android";
-  if (/Macintosh/.test(userAgent)) return "Mac";
-  if (/Windows/.test(userAgent)) return "Windows";
-  if (/CrOS/.test(userAgent)) return "Chromebook";
-  if (/Linux/.test(userAgent)) return "Linux";
-  return "Passkey";
+  return DEVICE_NAMES.find(([pattern]) => pattern.test(userAgent))?.[1] ?? "Passkey";
 };

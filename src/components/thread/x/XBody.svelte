@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../functions/util/censorText";
+  import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
-  import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Username from "../Username.svelte";
   import XCard from "./XCard.svelte";
@@ -24,7 +23,7 @@
     if (isLarge && editor.postBody === "snippet" && editor.bodySnippet) {
       return editor.bodySnippet;
     }
-    return xPostHtml(post, editor);
+    return (editor.showFullText && post.fullHtml) || post.html;
   });
   const body = $derived(
     applyCensoring(html, {

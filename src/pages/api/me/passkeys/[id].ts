@@ -1,15 +1,9 @@
 import type { APIRoute } from "astro";
 
-import {
-  fail,
-  json,
-  otherSessionsStatement,
-  readJson,
-  requireUser,
-  unavailable,
-} from "../../../../server/accounts";
+import { otherSessionsStatement, requireUser, unavailable } from "../../../../server/accounts";
 import { LAST_PASSKEY_MESSAGE, passkeyRemovalBlock } from "../../../../lib/passkeyRemoval";
 import { cleanPasskeyName } from "../../../../server/authCore";
+import { fail, json, readJson } from "../../../../server/http";
 
 export const PATCH: APIRoute = async (context) => {
   const auth = await requireUser(context);

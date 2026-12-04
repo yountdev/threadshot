@@ -1,8 +1,9 @@
-import { applyCensoring } from "../functions/util/censorText.ts";
+import { applyCensoring } from "./censorText.ts";
 import type { HnComment, HnStory } from "../types/hn";
 import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
-import { type XTextOptions, xPostHtml } from "./xTranslate.ts";
+import { escapeHtml } from "./escapeHtml.ts";
+import { PLATFORM_NAMES } from "./platforms.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
 // built from the post and the editor's choices, so what is redacted or left
@@ -13,16 +14,17 @@ export const ALT_TEXT_MAX = 1000;
 const MAIN_TEXT_MAX = 420;
 const SIDE_TEXT_MAX = 160;
 const SLUG_MAX = 60;
-export const FILE_SUFFIX = "threadshot";
+const FILE_SUFFIX = "threadshot";
 const REDACTED = "[redacted]";
 // The marker with whatever prefix it kept, so "r/" or "@" don't end up alone.
 const REDACTED_NAME = /(?:\b[ru]\/|@)?\[redacted\]/gi;
 
-export interface AltOptions extends XTextOptions {
+export interface AltOptions {
   isCensorUsernames: boolean;
   isCensorSubreddits: boolean;
   postBody: "full" | "snippet" | "off";
   bodySnippet: string | null;
+  showFullText: boolean;
   showParentPost: boolean;
   showCommunityNote: boolean;
   hiddenMedia: string[];
@@ -122,7 +124,7 @@ const lengthOf = (seconds: number) =>
     : `${Math.round(seconds / 60)}-minute`;
 
 // "a photo", "2 photos and a GIF", "a 42-second video".
-export const mediaWords = (media: MediaDetail[]) => {
+const mediaWords = (media: MediaDetail[]) => {
   if (media.length === 1 && media[0].kind === "video" && media[0].seconds) {
     return `a ${lengthOf(media[0].seconds)} video`;
   }
@@ -187,7 +189,7 @@ const xBodyHtml = (post: XPost, options: AltOptions, isMain: boolean) => {
   if (isMain && options.postBody === "snippet" && options.bodySnippet) {
     return options.bodySnippet;
   }
-  return xPostHtml(post, options);
+  return (options.showFullText && post.fullHtml) || post.html;
 };
 
 const xText = (html: string, options: AltOptions) =>
@@ -205,8 +207,6 @@ const xWho = (post: XPost, options: AltOptions) =>
     ? "a redacted account"
     : `${post.author.name} (@${post.author.handle})`;
 
-const SITE_NAMES = { x: "X", bsky: "Bluesky", mastodon: "Mastodon" };
-
 // Bluesky and Mastodon posts are drawn on the same card, so they read the same way.
 export const xAltText = (
   post: XPost,
@@ -216,7 +216,7 @@ export const xAltText = (
 ): AltResult => {
   const sentences: string[] = [];
   const parent = options.showParentPost ? post.parent : undefined;
-  const on = `on ${SITE_NAMES[site]}`;
+  const on = `on ${PLATFORM_NAMES[site]}`;
 
   if (parent) {
     const parentMedia = mediaWords(xMedia(parent.media, options.hiddenMedia));
@@ -313,9 +313,6 @@ const listedMedia = (media: MediaItem[], hidden: string[]): MediaDetail[] =>
       kind: item.isGif ? "gif" : item.isVideo ? "video" : "photo",
       seconds: item.duration,
     }));
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export const redditAltText = (
   submission: RedditSubmission,

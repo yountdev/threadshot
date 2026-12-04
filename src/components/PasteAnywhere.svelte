@@ -191,7 +191,9 @@
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     ondragover={onDragOver}
     ondragleave={(event) => {
-      if (!event.relatedTarget) endDrag();
+      if (!event.relatedTarget) {
+        endDrag();
+      }
     }}
     ondrop={onDrop}
     role="presentation"

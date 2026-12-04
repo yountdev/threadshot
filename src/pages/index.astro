@@ -5,8 +5,7 @@ import HnShareImage from "../components/thread/hn/HnShareImage.svelte";
 import Home from "../components/Home.svelte";
 import Start from "../components/Start.svelte";
 import UpdateBanner from "../components/UpdateBanner.astro";
-import { parseComments } from "../functions/util/parseComments";
-import { parseSubmission } from "../functions/util/parseSubmission";
+import { parseComments, parseSubmission } from "../lib/redditParse";
 import { sampleRedditResponse } from "../lib/sampleThread";
 import { sampleXPost } from "../lib/sampleXPost";
 import { sampleHnThread } from "../lib/sampleHnThread";
@@ -38,8 +37,8 @@ const [submissionListing, commentListing] = sampleRedditResponse();
 const bsky = sampleBskyThread();
 const mastodonSample = sampleMastodonThread();
 const sample = {
-  submission: parseSubmission(submissionListing.data.children[0].data, ""),
-  comments: parseComments(commentListing.data.children, ""),
+  submission: parseSubmission(submissionListing.data.children[0].data),
+  comments: parseComments(commentListing.data.children),
 };
 ---
 

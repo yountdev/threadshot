@@ -1,6 +1,7 @@
 import type { APIContext } from "astro";
 import { env } from "cloudflare:workers";
 
+import { DAY_MS, DAY_SECONDS } from "../lib/time";
 import {
   CHALLENGE_SECONDS,
   generateRecoveryCodes,
@@ -11,18 +12,12 @@ import {
   SESSION_DAYS,
   sha256Hex,
 } from "./authCore";
+import { isAllowedClient } from "./clientAccess";
 import { limitVisitor } from "./edge";
+import { fail } from "./http";
 import { isSameOrigin } from "./sameOrigin";
-import { isAllowedXClient } from "./xAccess";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const nowMs = () => Date.now();
-
-export const json = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-
-export const fail = (status: number, error: string) => json({ error }, status);
 
 // A version without the D1 binding, or D1 over its daily Free plan limit,
 // turns accounts off; the editor keeps working without them.
@@ -31,19 +26,10 @@ export const unavailable = () =>
 
 export const database = () => (env.DB as D1Database | undefined) ?? null;
 
-export const readJson = async (request: Request): Promise<Record<string, unknown>> => {
-  try {
-    const body = await request.json();
-    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-};
-
 // Writes need the page's own Origin; reads accept any same-site browser fetch.
 export const isAllowedRequest = (context: APIContext) =>
   context.request.method === "GET"
-    ? isAllowedXClient(context.request, context.url)
+    ? isAllowedClient(context.request, context.url)
     : isSameOrigin(context.request, context.url);
 
 export const authLimited = async (context: APIContext) =>
@@ -69,7 +55,7 @@ export const setSessionCookie = (context: APIContext, token: string) => {
     secure: context.url.protocol === "https:",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
+    maxAge: SESSION_DAYS * DAY_SECONDS,
   });
 };
 
@@ -145,12 +131,9 @@ export const takeChallenge = async (db: D1Database, id: unknown) => {
   return row && row.expires_at > nowMs() ? row : null;
 };
 
-const recoveryCodeKey = () =>
-  ((env as unknown as Record<string, unknown>).RECOVERY_CODE_KEY as string | undefined) || null;
-
 // Lookup hashes for a recovery code: HMAC first when RECOVERY_CODE_KEY is set.
 export const recoveryCodeLookupHashes = (code: string) =>
-  recoveryCodeHashes(code, recoveryCodeKey());
+  recoveryCodeHashes(code, env.RECOVERY_CODE_KEY || null);
 
 // Replaces every recovery code the user has; returns the new ones, shown once.
 export const recoveryCodeStatements = async (db: D1Database, userId: string) => {
@@ -171,17 +154,11 @@ export const recoveryCodeStatements = async (db: D1Database, userId: string) => 
 
 // Turnstile runs only when a secret is configured (TURNSTILE_SECRET_KEY), so
 // without one the client isn't given a site key to wait on.
-export const turnstileSiteKey = () => {
-  const vars = env as unknown as Record<string, unknown>;
-  return vars.TURNSTILE_SECRET_KEY
-    ? ((vars.TURNSTILE_SITE_KEY as string | undefined) ?? null)
-    : null;
-};
+export const turnstileSiteKey = () =>
+  env.TURNSTILE_SECRET_KEY ? ((env.TURNSTILE_SITE_KEY as string | undefined) ?? null) : null;
 
 export const passesTurnstile = async (token: unknown, ip: string | null) => {
-  const secret = (env as unknown as Record<string, unknown>).TURNSTILE_SECRET_KEY as
-    | string
-    | undefined;
+  const secret = env.TURNSTILE_SECRET_KEY;
   if (!secret) {
     return true;
   }

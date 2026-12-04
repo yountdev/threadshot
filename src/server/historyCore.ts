@@ -1,6 +1,8 @@
 // Export history helpers with no Worker bindings, so the tests can load them.
 
+import type { ExportKind } from "../lib/animated.ts";
 import { mastodonStatusFrom } from "../lib/mastodon.ts";
+import type { Platform } from "../lib/platforms.ts";
 import { sanitizeSettings } from "./authCore.ts";
 
 export const HISTORY_PAGE_SIZE = 30;
@@ -13,11 +15,9 @@ export const HISTORY_DAILY_CAP = 100;
 const MAX_TITLE_LENGTH = 140;
 const KINDS = new Set(["png", "gif", "mp4"]);
 
-export type ExportPlatform = "x" | "reddit" | "hn" | "bsky" | "mastodon";
-export type ExportKind = "png" | "gif" | "mp4";
 
 export interface ExportEntry {
-  platform: ExportPlatform;
+  platform: Platform;
   sourceUrl: string;
   title: string;
   kind: ExportKind;
@@ -31,7 +31,7 @@ const MASTODON_POST = /^\/@([\w.-]{1,64}(?:@[\w.-]{1,253})?)\/[0-9A-Za-z]{1,40}$
 
 // The post's link rebuilt from its parts, or null for anything that isn't a
 // post on x.com, reddit.com, news.ycombinator.com or bsky.app.
-export const canonicalSourceUrl = (input: unknown): { platform: ExportPlatform; url: string } | null => {
+export const canonicalSourceUrl = (input: unknown): { platform: Platform; url: string } | null => {
   if (typeof input !== "string" || input.length > 500) {
     return null;
   }
@@ -110,7 +110,7 @@ export const cleanExportEntry = (body: Record<string, unknown>): ExportEntry | n
 
 // The key that makes repeat exports of a post one entry. X posts go by their
 // status id, since the handle in the link can differ for the same post.
-export const postKey = (platform: ExportPlatform, sourceUrl: string) => {
+export const postKey = (platform: Platform, sourceUrl: string) => {
   const status = platform === "x" ? /\/status\/(\d+)$/.exec(sourceUrl) : null;
   return status ? `x:${status[1]}` : sourceUrl;
 };
@@ -119,7 +119,7 @@ export const postKey = (platform: ExportPlatform, sourceUrl: string) => {
 // that entry moves to the top with the new format added to its list, and
 // keeps its pin, tags, public link and thumbnail. Binds: ?1 id, ?2 user id,
 // ?3 time, ?4 platform, ?5 link, ?6 post key, ?7 title, ?8 kind, ?9 settings,
-// ?10 the day (historyEditDay) and ?11 the daily cap. COUNT_SAVE_SQL runs
+// ?10 the day (utcDay) and ?11 the daily cap. COUNT_SAVE_SQL runs
 // first in the same batch.
 export const RECORD_EXPORT_SQL = `INSERT INTO exports
     (id, user_id, created_at, platform, source_url, post_key, title, kind, kinds, settings)
@@ -138,7 +138,7 @@ export const RECORD_EXPORT_SQL = `INSERT INTO exports
   RETURNING id, has_thumbnail`;
 
 // Counts every recorded export, merged ones too, since each is a D1 write.
-// Binds: ?1 the day (historyEditDay), ?2 user id, ?3 the daily cap. It stops
+// Binds: ?1 the day (utcDay), ?2 user id, ?3 the daily cap. It stops
 // one past the cap, so refused saves can't grow it.
 export const COUNT_SAVE_SQL = `UPDATE users SET
   history_saves = CASE WHEN history_saves_day = ?1 THEN MIN(history_saves + 1, ?3 + 1) ELSE 1 END,
@@ -162,9 +162,6 @@ export const parseCursor = (input: string | null): { createdAt: number; id: stri
 
 export const cursorFor = (entry: { created_at: number; id: string }) => `${entry.created_at}.${entry.id}`;
 
-// Midnight UTC, when the daily cap and D1's own daily limits start over.
-export const startOfUtcDay = (now: number) => now - (now % (24 * 60 * 60 * 1000));
-
 export interface ExportRow {
   id: string;
   created_at: number;
@@ -181,6 +178,8 @@ export interface ExportRow {
 }
 
 // The columns toExport reads, with the entry's tag names as a JSON array.
+// The share's statuses are LIVE_STATUSES, written out because sharesCore
+// imports this module.
 export const EXPORT_COLUMNS = `exports.id, exports.created_at, exports.platform, exports.source_url,
   exports.title, exports.kind, exports.kinds, exports.settings, exports.has_thumbnail, exports.pinned_at,
   (SELECT json_group_array(name) FROM (
@@ -262,8 +261,6 @@ export const cleanTagList = (input: unknown): string[] | null => {
   return names.size <= TAGS_PER_ENTRY ? [...names.values()] : null;
 };
 
-export const historyEditDay = (now: number) => Math.floor(startOfUtcDay(now) / 86_400_000);
-
 // Counts one change and returns the new count. It stops one past the cap, so
 // a run of refused changes can't grow it.
 export const countEditSql = `UPDATE users SET
@@ -310,7 +307,7 @@ export const searchTerms = (input: unknown): string[] => {
 
 // An FTS5 query that matches every term as a word prefix, within one account.
 // Terms are only letters and digits, so quoting them is enough.
-export const searchMatch = (terms: string[], ownerHex: string) =>
+const searchMatch = (terms: string[], ownerHex: string) =>
   `owner : "${ownerHex}" AND {title source} : (${terms.map((term) => `"${term}"*`).join(" AND ")})`;
 
 // What SQLite's hex() gives for the user id, so the owner column matches.

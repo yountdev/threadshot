@@ -1,10 +1,12 @@
 import { checkCredentials } from "../lib/credentialRules";
+import { sha256Hex } from "./authCore";
+import { APP_VERSION, UpstreamError } from "./upstream";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
 // request, are used to get a token, and are never stored or logged here; only
 // the short-lived token is cached in memory, under a hash of the credentials.
 
-export const USER_AGENT = "web:threadshot:2.0.0 (visitor-supplied credentials)";
+export const USER_AGENT = `web:threadshot:${APP_VERSION} (visitor-supplied credentials)`;
 
 export interface RedditCredentials {
   clientId: string;
@@ -13,15 +15,6 @@ export interface RedditCredentials {
 
 // The credentials are missing, malformed or rejected by Reddit.
 export class CredentialsError extends Error {}
-
-export class RedditApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string
-  ) {
-    super(message);
-  }
-}
 
 export const parseCredentials = (value: unknown): RedditCredentials => {
   const { clientId, clientSecret } = (value ?? {}) as Record<string, unknown>;
@@ -39,15 +32,8 @@ export const parseCredentials = (value: unknown): RedditCredentials => {
 const tokens = new Map<string, { token: string; expiresAt: number }>();
 const MAX_CACHED_TOKENS = 200;
 
-const tokenKey = async ({ clientId, clientSecret }: RedditCredentials) => {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${clientId}:${clientSecret ?? ""}`)
-  );
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-};
+const tokenKey = ({ clientId, clientSecret }: RedditCredentials) =>
+  sha256Hex(`${clientId}:${clientSecret ?? ""}`);
 
 // An app with a secret (script or web) uses the standard app login. An
 // installed app has no secret, so it uses Reddit's installed-client login.
@@ -72,7 +58,7 @@ const requestToken = async (credentials: RedditCredentials) => {
     );
   }
   if (!res.ok) {
-    throw new RedditApiError(res.status, `Reddit's login returned ${res.status}.`);
+    throw new UpstreamError(res.status, `Reddit's login returned ${res.status}.`);
   }
 
   const json = (await res.json()) as {
@@ -135,5 +121,3 @@ export const explainStatus = (status: number): string => {
   }
   return `Reddit returned ${status}.`;
 };
-
-export { isSameOrigin } from "./sameOrigin";

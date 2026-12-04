@@ -45,6 +45,4 @@ export interface XPost {
   replyingTo?: string;
   // The Community Note shown under the main post, as HTML.
   communityNote?: string;
-  // The language X detected, such as "ja".
-  lang?: string;
 }

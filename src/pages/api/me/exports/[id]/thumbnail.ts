@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 
-import { fail, json, nowMs, requireUser, unavailable } from "../../../../../server/accounts";
+import { nowMs, requireUser, unavailable } from "../../../../../server/accounts";
 import { limitVisitor } from "../../../../../server/edge";
 import {
   isThumbnail,
@@ -8,6 +8,7 @@ import {
   THUMBNAIL_WINDOW_MS,
   thumbnailKey,
 } from "../../../../../server/historyCore";
+import { fail, json } from "../../../../../server/http";
 import { thumbnailStore } from "../../../../../server/thumbnails";
 
 const ID = /^[\w-]{1,64}$/;

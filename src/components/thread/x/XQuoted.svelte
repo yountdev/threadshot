@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../functions/util/censorText";
+  import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
-  import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
   import XMediaGrid from "./XMediaGrid.svelte";
@@ -17,7 +16,7 @@
     editor.commentTimestamp(post.createdUtc, quotedBy.createdUtc)
   );
   const body = $derived(
-    applyCensoring(xPostHtml(post, editor), {
+    applyCensoring((editor.showFullText && post.fullHtml) || post.html, {
       usernames: false,
       subreddits: false,
       handles: editor.isCensorUsernames,

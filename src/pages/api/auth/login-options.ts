@@ -4,13 +4,12 @@ import type { APIRoute } from "astro";
 import {
   authLimited,
   database,
-  fail,
   isAllowedRequest,
-  json,
   saveChallenge,
   unavailable,
 } from "../../../server/accounts";
 import { relyingParty } from "../../../server/authCore";
+import { fail, json } from "../../../server/http";
 
 // No username: the browser offers whichever passkeys it holds for this site.
 export const POST: APIRoute = async (context) => {

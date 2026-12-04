@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 
-import { fail, json, requireUser, unavailable } from "../../../../server/accounts";
+import { requireUser, unavailable } from "../../../../server/accounts";
+import { fail, json } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
 import { isShareId } from "../../../../server/sharesCore";
 

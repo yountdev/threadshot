@@ -2,6 +2,7 @@ import { isKnownMastodonHost, isPublicHost, type MastodonRef } from "../lib/mast
 import type { MastodonThread } from "../types/mastodon";
 import type { XLinkCard, XMedia, XPost } from "../types/x";
 import { ALLOWED_IMAGE_HOST, readLimitedBody } from "./img.ts";
+import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Posts are read from the server's public API: the post, then its context
 // (the posts above it and the replies under it). A server that isn't on the
@@ -21,23 +22,9 @@ const NOT_SERVER_SECONDS = 3600;
 const UNREACHABLE_SECONDS = 600;
 const MEDIA_HOST_SECONDS = 86_400;
 
-const HEADERS = {
-  Accept: "application/json",
-  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
-};
-
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
 const NOT_FOUND = "That post doesn't exist, was deleted or isn't public.";
-export const NOT_MASTODON = "That link isn't on a Mastodon server.";
-
-export class MastodonApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+const NOT_MASTODON = "That link isn't on a Mastodon server.";
 
 // Redirects are refused, so a server can't send the Worker somewhere else.
 // Bodies are read only up to `maxBytes`.
@@ -45,30 +32,30 @@ const getJson = async (url: string, maxBytes: number): Promise<unknown> => {
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: HEADERS,
+      headers: JSON_HEADERS,
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new MastodonApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
   if (res.status === 404 || res.status === 410) {
     return null;
   }
   if (res.status === 401 || res.status === 403) {
-    throw new MastodonApiError(403, "That server only shows this post to people signed in to it.");
+    throw new UpstreamError(403, "That server only shows this post to people signed in to it.");
   }
   if (!res.ok || !/\bjson\b/i.test(res.headers.get("content-type") ?? "")) {
-    throw new MastodonApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
   const bytes = await readLimitedBody(res, maxBytes).catch(() => null);
   if (!bytes) {
-    throw new MastodonApiError(502, "That post is too big to load.");
+    throw new UpstreamError(502, "That post is too big to load.");
   }
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw new MastodonApiError(502, NO_ANSWER);
+    throw new UpstreamError(502, NO_ANSWER);
   }
 };
 
@@ -76,7 +63,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 // Mastodon, Pleroma, Akkoma and GoToSocial all describe themselves here.
-export const looksLikeInstance = (value: unknown) =>
+const looksLikeInstance = (value: unknown) =>
   isObject(value) &&
   typeof value.version === "string" &&
   (typeof value.uri === "string" || typeof value.domain === "string");
@@ -130,7 +117,7 @@ export const isMastodonServer = async (host: string, verdicts: Verdicts): Promis
       (await getJson(`https://${host}/api/v1/instance`, MAX_INSTANCE_BYTES)) ??
       (await getJson(`https://${host}/api/v2/instance`, MAX_INSTANCE_BYTES));
   } catch (error) {
-    const isUnreachable = error instanceof MastodonApiError && error.status === 502;
+    const isUnreachable = error instanceof UpstreamError && error.status === 502;
     await writeVerdict(
       verdicts,
       "server",
@@ -420,14 +407,14 @@ export const fetchMastodonThread = async (
   verdicts: Verdicts
 ): Promise<MastodonThread> => {
   if (!(await isMastodonServer(host, verdicts))) {
-    throw new MastodonApiError(422, NOT_MASTODON);
+    throw new UpstreamError(422, NOT_MASTODON);
   }
   const [found, context] = await Promise.all([
     getJson(statusUrl(host, id), MAX_STATUS_BYTES),
     getJson(`${statusUrl(host, id)}/context`, MAX_CONTEXT_BYTES).catch(() => null),
   ]);
   if (!isStatus(found)) {
-    throw new MastodonApiError(404, NOT_FOUND);
+    throw new UpstreamError(404, NOT_FOUND);
   }
   // A link to a boost shows the post that was boosted.
   if (isStatus(found.reblog)) {

@@ -3,15 +3,13 @@ import type { APIRoute } from "astro";
 import {
   currentUserId,
   database,
-  fail,
   isAllowedRequest,
-  json,
-  readJson,
   requireUser,
   turnstileSiteKey,
   unavailable,
 } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
+import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
 import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL } from "../../../server/shares";
 
@@ -67,7 +65,7 @@ export const GET: APIRoute = async (context) => {
         thumbnailsAvailable: thumbnailStore() !== null,
         settings: settingsRow ? JSON.parse(settingsRow.settings) : null,
         settingsVersion: settingsRow?.version ?? 0,
-        passkeys: (passkeys.results as unknown as PasskeyRow[]).map((row) => ({
+        passkeys: (passkeys.results as PasskeyRow[]).map((row) => ({
           id: row.id,
           name: row.name,
           synced: row.backed_up === 1,

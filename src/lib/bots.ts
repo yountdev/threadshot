@@ -1,4 +1,4 @@
-import type { MoreChildren, RedditComment } from "../../types/reddit";
+import type { MoreChildren, RedditComment } from "../types/reddit";
 
 // Reddit has no "is a bot" flag, so this reads the signs bots leave: the name
 // (AutoModerator, "...bot", "...-bot-..."), a flair that says bot or modbot, or
@@ -10,7 +10,7 @@ const BOT_FLAIR = /\b(?:mod)?bot\b/i;
 const BOT_NOTICE =
   /\bi am a bot\b|performed automatically|generated automatically|\bbeep boop\b/i;
 
-export const isBotComment = (comment: RedditComment): boolean =>
+const isBotComment = (comment: RedditComment): boolean =>
   comment.author.toLowerCase() === "automoderator" ||
   BOT_NAME.test(comment.author) ||
   BOT_FLAIR.test(comment.flair?.text ?? "") ||

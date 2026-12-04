@@ -1,6 +1,7 @@
 import type { MediaCrop } from "./editor.svelte";
 
 export type AnimatedKind = "gif" | "mp4";
+export type ExportKind = "png" | AnimatedKind;
 
 // GIFs grow quickly with length and size, so they are kept shorter and smaller.
 export const MAX_SECONDS: Record<AnimatedKind, number> = { gif: 15, mp4: 60 };
@@ -12,7 +13,7 @@ export const VIDEO_GIF_MAX_SECONDS = 20;
 export const VIDEO_GIF_MAX_FRAMES = 150;
 export const VIDEO_GIF_PIXEL_BUDGET = 35_000_000;
 const VIDEO_GIF_MIN_WIDTH = 320;
-export const MAX_MP4_FPS = 30;
+const MAX_MP4_FPS = 30;
 // GIF delays are whole hundredths of a second, so 70ms plays evenly.
 export const GIF_FRAME_MS = 70;
 const GIF_MAX_WIDTH = 600;

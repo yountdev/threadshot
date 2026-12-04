@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AvatarColors } from "../../functions/util/defaultAvatar";
+  import type { AvatarColors } from "../../lib/defaultAvatar";
 
   // Reddit's default avatar, the Snoo seen from behind, in the given colors.
   // Drawn inline so it needs no request and stays sharp at any size.

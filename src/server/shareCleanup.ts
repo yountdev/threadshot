@@ -3,21 +3,24 @@
 // handful of D1 queries and R2 calls, and anything left over is picked up
 // the next night.
 
+import { HOUR_MS } from "../lib/time.ts";
 import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
 import {
   DELETED_KEEP_MS,
   isShareId,
+  LIVE_STATUSES,
   preservedKey,
   UNDER_CHILD_SAFETY_SQL,
   REMOVED_KEEP_MS,
   shareKey,
   SHARE_UPLOAD_WINDOW_MS,
+  UP_STATUSES,
 } from "./sharesCore.ts";
 
 export const BATCH = 1000;
 export const SWEEP_PAGES = 2;
 // Leaves keys alone while an upload may still be in flight.
-export const SWEEP_GRACE_MS = 60 * 60 * 1000;
+export const SWEEP_GRACE_MS = HOUR_MS;
 export const SWEEP_CURSOR_KEY = "share-cleanup:after";
 
 export interface ShareCleanupResult {
@@ -49,7 +52,7 @@ export const cleanupShares = async (
       await db
         .prepare(
           `UPDATE shares SET status = 'expired' WHERE id IN (
-             SELECT id FROM shares WHERE status IN ('live', 'held') AND expires_at <= ?
+             SELECT id FROM shares WHERE status IN ${LIVE_STATUSES} AND expires_at <= ?
                AND NOT ${UNDER_CHILD_SAFETY_SQL} LIMIT ?)
            RETURNING id`
         )
@@ -118,7 +121,7 @@ export const cleanupShares = async (
       const { results } = await db
         .prepare(
           `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
-             AND status IN ('pending', 'uploading', 'live', 'held') AND (expires_at > ? OR status = 'held')`
+             AND status IN ${UP_STATUSES} AND (expires_at > ? OR status = 'held')`
         )
         .bind(JSON.stringify(candidates), now)
         .all<{ id: string }>();

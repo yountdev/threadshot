@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { downloadBlob } from "../../lib/download";
+
   let { codes }: { codes: string[] } = $props();
 
   let copyState = $state<"idle" | "copied" | "failed">("idle");
@@ -19,15 +21,8 @@
     resetTimer = setTimeout(() => (copyState = "idle"), 2000);
   };
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    const link = document.createElement("a");
-    link.download = "threadshot-recovery-codes.txt";
-    link.href = url;
-    link.click();
-    // Revoking at once cancels the download in some WebKit versions.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  };
+  const download = () =>
+    downloadBlob(new Blob([text], { type: "text/plain" }), "threadshot-recovery-codes.txt");
 </script>
 
 <div class="flex flex-col gap-3">
