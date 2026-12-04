@@ -42,7 +42,13 @@
   import { fetchMastodonThread } from "../lib/mastodonData";
   import { sampleMastodonThread } from "../lib/sampleMastodonThread";
   import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
-  import { allXPosts, languageName, needsTranslation, translateTarget } from "../lib/xTranslate";
+  import {
+    allXPosts,
+    languageName,
+    needsTranslation,
+    translateTarget,
+    xPostHtml,
+  } from "../lib/xTranslate";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
   import Controls from "./editor/Controls.svelte";
@@ -127,13 +133,13 @@
       editor.postBody === "off"
         ? 0
         : textLength((editor.postBody === "snippet" && editor.bodySnippet) || html || "");
-    const full = (post?: XPost) => (post ? textLength((editor.showFullText && post.fullHtml) || post.html) : 0);
+    const full = (post?: XPost) => (post ? textLength(xPostHtml(post, editor)) : 0);
     let parents = 0;
     for (let above = editor.showParentPost ? xPost?.parent : undefined; above; above = above.parent) {
       parents += full(above);
     }
     editor.textLength = xPost
-      ? body((editor.showFullText && xPost.fullHtml) || xPost.html) + full(xPost.quoted) + parents
+      ? body(xPostHtml(xPost, editor)) + full(xPost.quoted) + parents
       : hnThread
         ? body(hnThread.story.html)
         : data
@@ -313,16 +319,19 @@
         };
   });
 
+  const shownReplies = $derived(
+    !editor.showXReplies
+      ? []
+      : editor.pickedIds
+        ? keptTopLevel(xTree, editor.pickedIds)
+        : shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount)
+  );
+
   // Alt text and the file name follow the card as it changes.
   $effect(() => {
     const picked = editor.pickedIds;
     if (xPost) {
-      const replies = !editor.showXReplies
-        ? []
-        : picked
-          ? keptTopLevel(xTree, picked)
-          : shownXReplies(xReplies, editor.xReplySort, editor.xReplyCount);
-      editor.alt = xAltText(xPost, replies, editor, xSite);
+      editor.alt = xAltText(xPost, shownReplies, editor, xSite);
     } else if (data) {
       const comments =
         picked && editor.showComments ? keptTopLevel(redditTree, picked) : shownComments(data[1], editor);
@@ -342,7 +351,7 @@
   const translateTo = translateTarget(navigator.languages);
   const toTranslate = $derived(
     isX && !isXSample
-      ? allXPosts(xPost, editor.showXReplies ? xReplies : []).filter((post) =>
+      ? allXPosts(xPost, shownReplies, editor.showParentPost).filter((post) =>
           needsTranslation(post, translateTo)
         )
       : []
@@ -399,6 +408,16 @@
         },
         () => translateState.set(post.id, "error")
       );
+    }
+  });
+
+  // A snippet is picked from the text as shown, so it goes when the language
+  // changes.
+  let wasTranslated = false;
+  $effect(() => {
+    if (editor.showTranslation !== wasTranslated) {
+      wasTranslated = editor.showTranslation;
+      untrack(() => (editor.bodySnippet = null));
     }
   });
 

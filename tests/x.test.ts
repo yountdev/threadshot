@@ -424,13 +424,13 @@ test("reads a note in X's own shape", async () => {
 
 test("marks links, mentions and tags in X's translation and drops the card link", () => {
   const html = translationHtml(
-    "Hi @bob & #虎に翼 fans, mail a@b.co about #1.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
+    "Hi @bob & #虎に翼 fans, mail a@b.co about #1 or A$AP.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
     new Map([["https://www.nhk.jp/long/path/here?cid=1", "nhk.jp/long/path…"]]),
     "https://card.example/x"
   );
   assert.equal(
     html,
-    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans, mail a@b.co about #1.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
+    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans, mail a@b.co about #1 or A$AP.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
   );
 });
 
@@ -499,4 +499,6 @@ test("shows a translation in place of the text only when switched on", () => {
   assert.equal(xPostHtml(main, { showFullText: true, showTranslation: true, translations }), "<p>translated</p>");
   assert.equal(xPostHtml(main.quoted!, { showFullText: true, showTranslation: true, translations }), "<p>2</p>");
   assert.deepEqual(allXPosts(main, [post("4")]).map((item) => item.id), ["1", "2", "3", "4"]);
+  assert.deepEqual(allXPosts(main, [], false).map((item) => item.id), ["1", "2"]);
+  assert.equal(translationHtml("见 https://example.com/a详情"), "<p>见 <a>example.com/a</a>详情</p>");
 });

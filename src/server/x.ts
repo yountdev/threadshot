@@ -607,7 +607,7 @@ export interface XTranslation {
   from: string;
 }
 
-const TRANSLATED_LINK = /https?:\/\/[^\s<>"]*[^\s<>".,!?)）」』]|(?<![\p{L}\p{N}_@#＠＃&])(?:[@＠]\w{1,15}|[#＃](?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+)|\$[A-Za-z]{1,6}\b/gu;
+const TRANSLATED_LINK = /https?:\/\/[\w\-.~:/?#[\]@!$&'()*+,;=%]*[\w\-~/#=&%+]|(?<![\p{L}\p{N}_@#＠＃&])(?:[@＠]\w{1,15}|[#＃](?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+)|(?<![\p{L}\p{N}_$])\$[A-Za-z]{1,6}\b/gu;
 
 // How X shows a link it has no display text for: no scheme, cut short.
 const shortUrl = (url: string) => {

@@ -26,7 +26,7 @@ export const translateTarget = (languages: readonly string[] = []) => {
 };
 
 // X still uses some old codes, where browsers use the new ones.
-const OLD_CODES: Record<string, string> = { in: "id", iw: "he", ji: "yi", fil: "tl" };
+const OLD_CODES: Record<string, string> = { in: "id", iw: "he", ji: "yi", fil: "tl", nb: "no", nn: "no" };
 const baseLanguage = (code: string) => {
   const base = code.split("-")[0];
   return OLD_CODES[base] ?? base;
@@ -54,11 +54,10 @@ export const languageName = (code: string, inLanguage: string) => {
   }
 };
 
-// The main post, the posts above it, their quotes and the replies: every post
-// the card can show.
-export const allXPosts = (post: XPost | undefined, replies: XPost[] = []) => {
+// The main post, the posts above it, their quotes and the replies shown.
+export const allXPosts = (post: XPost | undefined, replies: XPost[] = [], showParents = true) => {
   const posts: XPost[] = [];
-  for (let at = post; at; at = at.parent) {
+  for (let at = post; at; at = showParents ? at.parent : undefined) {
     posts.push(at);
     if (at.quoted) {
       posts.push(at.quoted);
