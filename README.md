@@ -32,7 +32,7 @@ device first (`src/lib/device.ts`). All three read the post from the Reddit page
 you have open, as an ordinary same-origin load with your own session, IP and
 user agent.
 
-1. **The iOS Shortcut.** iOS Safari won't run bookmarks like this, so iPhones
+1. **The Siri Shortcut.** iOS Safari won't run bookmarks like this, so iPhones
    and iPads get a Share sheet shortcut. It opens the editor in the same tab
    with the compressed thread in the URL fragment, which is never sent to a
    server. A link can't prove where it came from, so thread HTML is sanitized
@@ -68,11 +68,11 @@ need to approve your app first.
 ## Posts on X
 
 Paste an x.com or twitter.com link on the home page, or swap the host of one for
-threadshot.app. The bookmark, the browser extensions and the iOS Shortcut work on
+threadshot.app. The bookmark, the browser extensions and the Siri Shortcut work on
 X too, and since X posts need nothing from the page, they only pass the link:
 
 - **Bookmark and extension:** on a post on x.com, they open the editor.
-- **iOS Shortcut:** share a post from the X app (or anywhere) and choose
+- **Siri Shortcut:** share a post from the X app (or anywhere) and choose
   threadshot. Run it with no input, from the Home Screen, a widget, Siri or the
   Action button, and it reads a copied link instead, so no Share sheet is
   needed. X links never run a script, so "Allow Running Scripts" is only for
