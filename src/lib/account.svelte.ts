@@ -42,6 +42,8 @@ export interface HistoryEntry {
   sourceUrl: string;
   title: string;
   kind: ExportKind;
+  // Every format made from the post.
+  kinds: ExportKind[];
   settings: Record<string, unknown> | null;
   hasThumbnail: boolean;
   pinnedAt: number | null;

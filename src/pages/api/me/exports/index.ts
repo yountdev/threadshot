@@ -1,12 +1,13 @@
 import type { APIRoute } from "astro";
 
-import { startOfUtcDay } from "../../../../lib/time";
+import { utcDay } from "../../../../lib/time";
 import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
 import {
   cleanExportEntry,
   cleanTagName,
+  COUNT_SAVE_SQL,
   cursorFor,
   type ExportRow,
   HISTORY_DAILY_CAP,
@@ -14,6 +15,8 @@ import {
   HISTORY_PAGE_SIZE,
   historyListQuery,
   parseCursor,
+  postKey,
+  RECORD_EXPORT_SQL,
   searchTerms,
   toExport,
   TRIM_EXPORTS_SQL,
@@ -87,25 +90,21 @@ export const POST: APIRoute = async (context) => {
   }
   const now = nowMs();
   const id = randomToken(12);
+  const day = utcDay(now);
+  const count = auth.db.prepare(COUNT_SAVE_SQL).bind(day, auth.userId, HISTORY_DAILY_CAP);
   const insert = auth.db
-    .prepare(
-      `INSERT INTO exports (id, user_id, created_at, platform, source_url, title, kind, settings)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND history_enabled = 1)
-         AND (SELECT COUNT(*) FROM exports WHERE user_id = ? AND created_at >= ?) < ?`
-    )
+    .prepare(RECORD_EXPORT_SQL)
     .bind(
       id,
       auth.userId,
       now,
       entry.platform,
       entry.sourceUrl,
+      postKey(entry.platform, entry.sourceUrl),
       entry.title,
       entry.kind,
       entry.settings,
-      auth.userId,
-      auth.userId,
-      startOfUtcDay(now),
+      day,
       HISTORY_DAILY_CAP
     );
   const thumbnails = auth.db
@@ -115,10 +114,11 @@ export const POST: APIRoute = async (context) => {
   // ten. Pinned entries are never trimmed.
   const trim = auth.db.prepare(TRIM_EXPORTS_SQL).bind(auth.userId, HISTORY_KEEP);
   try {
-    const [result, user, trimmed] = await auth.db.batch(
-      Math.random() < 0.1 ? [insert, thumbnails, trim] : [insert, thumbnails]
+    const [, result, user, trimmed] = await auth.db.batch(
+      Math.random() < 0.1 ? [count, insert, thumbnails, trim] : [count, insert, thumbnails]
     );
-    const recorded = result.meta.changes > 0;
+    // A repeat export of a post comes back with that post's entry.
+    const saved = result.results[0] as { id: string; has_thumbnail: number } | undefined;
     if (trimmed) {
       const gone = (trimmed.results as { id: string; has_thumbnail: number }[])
         .filter((row) => row.has_thumbnail === 1)
@@ -128,9 +128,9 @@ export const POST: APIRoute = async (context) => {
     const wantsThumbnail =
       (user.results[0] as { thumbnails_enabled: number } | undefined)?.thumbnails_enabled === 1;
     return json({
-      recorded,
-      id: recorded ? id : null,
-      thumbnail: recorded && wantsThumbnail && thumbnailStore() !== null,
+      recorded: saved !== undefined,
+      id: saved?.id ?? null,
+      thumbnail: saved?.has_thumbnail === 0 && wantsThumbnail && thumbnailStore() !== null,
     });
   } catch {
     return unavailable();
