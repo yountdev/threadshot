@@ -180,8 +180,9 @@ const tiles = [
 
     {queryError && (
       <section class="panel max-w-none p-4 sm:p-5" role="alert">
-        <h2 class="heading text-xl">Could not read Analytics Engine</h2>
-        <p class="mt-2 break-words text-accent">{queryError}</p>
+        <h2 class="heading text-xl">Export stats are unavailable</h2>
+        <p class="mt-2 max-w-2xl text-ink-2">{queryError}</p>
+        <p class="mt-2 max-w-2xl text-sm text-ink-2">Account numbers below still work.</p>
       </section>
     )}
 
