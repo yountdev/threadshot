@@ -24,7 +24,7 @@
   $effect(() => () => clearTimeout(timer));
 </script>
 
-<div class={["box p-3", className]}>
+<div class={["box p-4", className]}>
   <div class="flex items-center justify-between gap-3">
     <h2 class="text-sm font-semibold">Alt text</h2>
     <button class="btn btn-secondary btn-sm" onclick={copy} type="button">

@@ -230,7 +230,7 @@
     </section>
   </section>
 
-  <section class="flex min-w-0 flex-col gap-4" aria-labelledby="home-history">
+  <section class="flex min-w-0 flex-col gap-6" aria-labelledby="home-history">
     <div class="flex items-baseline justify-between gap-4">
       <h2 id="home-history" class="heading text-4xl leading-[1.02] sm:text-5xl">History</h2>
       {#if hasMore}
