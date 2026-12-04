@@ -7,7 +7,8 @@ export interface XTextOptions {
   translations?: ReadonlyMap<string, string>;
 }
 
-// The text a post shows on the card and in its alt text.
+// The text a post shows on the card and in its alt text. X translates a long
+// post's whole text, so its translation is shown whole either way.
 export const xPostHtml = (post: XPost, options: XTextOptions) =>
   (options.showTranslation && options.translations?.get(post.id)) ||
   (options.showFullText && post.fullHtml) ||
@@ -24,6 +25,13 @@ export const translateTarget = (languages: readonly string[] = []) => {
   return /^[a-z]{2,3}$/.test(base) ? base : "en";
 };
 
+// X still uses some old codes, where browsers use the new ones.
+const OLD_CODES: Record<string, string> = { in: "id", iw: "he", ji: "yi", fil: "tl" };
+const baseLanguage = (code: string) => {
+  const base = code.split("-")[0];
+  return OLD_CODES[base] ?? base;
+};
+
 // X marks posts with no words to translate with "und", "zxx" or a "q" code
 // (only hashtags, only links, only media).
 export const needsTranslation = (post: XPost, target: string) => {
@@ -34,7 +42,7 @@ export const needsTranslation = (post: XPost, target: string) => {
   if (["und", "zxx", "art"].includes(lang)) {
     return false;
   }
-  return lang.split("-")[0] !== target.split("-")[0];
+  return baseLanguage(lang) !== baseLanguage(target);
 };
 
 // "Japanese" for "ja", in the reader's language.

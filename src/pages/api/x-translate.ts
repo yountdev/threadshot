@@ -25,7 +25,7 @@ export const GET: APIRoute = async (context) => {
     return json({ error: "Invalid post id or language" }, 400, NOT_CACHED);
   }
 
-  return edgeCached(context, () => load(id, lang.toLowerCase(), context));
+  return edgeCached(context, () => load(id, lang, context));
 };
 
 const load = async (id: string, lang: string, context: APIContext) => {
@@ -39,10 +39,8 @@ const load = async (id: string, lang: string, context: APIContext) => {
   }
 
   try {
-    const translation = await fetchXTranslation(id, lang);
-    return translation
-      ? json(translation, 200, CACHED)
-      : json({ error: "X has no translation for this post." }, 404, NOT_FOUND_CACHE);
+    // A post X can't translate is an answer too, so it is cached like one.
+    return json((await fetchXTranslation(id, lang)) ?? { html: null }, 200, CACHED);
   } catch (error) {
     const status = error instanceof XApiError ? error.status : 502;
     return json(

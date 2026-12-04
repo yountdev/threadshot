@@ -610,7 +610,7 @@ export const fetchXReplies = async (id: string): Promise<XPost[]> => {
 const TRANSLATE_URL = "https://api.fxtwitter.com/status/";
 const TRANSLATE_TIMEOUT_MS = 8000;
 
-export const TRANSLATE_LANG = /^[a-z]{2,3}(-[a-z]{2,4})?$/i;
+export const TRANSLATE_LANG = /^[a-z]{2,3}(-[a-z]{2,4})?$/;
 
 export interface XTranslation {
   html: string;
@@ -618,7 +618,7 @@ export interface XTranslation {
   from: string;
 }
 
-const TRANSLATED_LINK = /https?:\/\/[^\s<>"]*[^\s<>".,!?)）」』]|[@＠]\w{1,15}|[#＃][\p{L}\p{N}_]+|\$[A-Za-z]{1,6}\b/gu;
+const TRANSLATED_LINK = /https?:\/\/[^\s<>"]*[^\s<>".,!?)）」』]|(?<![\p{L}\p{N}_@#＠＃&])(?:[@＠]\w{1,15}|[#＃](?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+)|\$[A-Za-z]{1,6}\b/gu;
 
 // How X shows a link it has no display text for: no scheme, cut short.
 const shortUrl = (url: string) => {

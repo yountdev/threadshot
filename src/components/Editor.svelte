@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { SvelteMap } from "svelte/reactivity";
 
   import {
     BOOKMARK_ACK,
@@ -443,8 +443,16 @@
   const translateLabel = $derived(
     toTranslate.length ? `Translate to ${languageName(translateTo, translateTo)}` : ""
   );
-  const askedTranslations = new SvelteSet<string>();
-  let translateStatus = $state<"idle" | "loading" | "error">("idle");
+  // Each post is asked for once. Failed ones are asked again the next time
+  // the switch is turned on.
+  const translateState = new SvelteMap<string, "loading" | "done" | "error">();
+  const translateStatus = $derived(
+    toTranslate.some((post) => translateState.get(post.id) === "loading")
+      ? "loading"
+      : toTranslate.some((post) => translateState.get(post.id) === "error")
+        ? "error"
+        : "idle"
+  );
   const translateNote = $derived.by(() => {
     if (!editor.showTranslation || !toTranslate.length) {
       return "";
@@ -453,7 +461,7 @@
       return "Loading X's translation…";
     }
     if (translateStatus === "error") {
-      return "Couldn't load X's translation. Try again in a minute.";
+      return "Couldn't load X's translation. Turn it off and on to try again.";
     }
     return toTranslate.some((post) => editor.translations.has(post.id))
       ? ""
@@ -461,46 +469,30 @@
   });
   $effect(() => {
     if (!editor.showTranslation) {
-      return;
-    }
-    const posts = toTranslate;
-    const wanted = untrack(() => posts.filter((post) => !askedTranslations.has(post.id)));
-    if (!wanted.length) {
-      return;
-    }
-    const controller = new AbortController();
-    const settled: string[] = [];
-    translateStatus = "loading";
-    for (const post of wanted) {
-      askedTranslations.add(post.id);
-    }
-    Promise.allSettled(
-      wanted.map((post) =>
-        fetchXTranslation(post.id, translateTo, controller.signal)
-          .then((html) => {
-            if (html) {
-              editor.translations.set(post.id, html);
-            }
-          })
-          .finally(() => {
-            if (!controller.signal.aborted) {
-              settled.push(post.id);
-            }
-          })
-      )
-    ).then((results) => {
-      if (!controller.signal.aborted) {
-        translateStatus = results.some((result) => result.status === "rejected") ? "error" : "idle";
-      }
-    });
-    return () => {
-      controller.abort();
-      for (const post of wanted) {
-        if (!settled.includes(post.id)) {
-          askedTranslations.delete(post.id);
+      untrack(() => {
+        for (const [id, state] of translateState) {
+          if (state === "error") {
+            translateState.delete(id);
+          }
         }
+      });
+      return;
+    }
+    for (const post of toTranslate) {
+      if (untrack(() => translateState.has(post.id))) {
+        continue;
       }
-    };
+      translateState.set(post.id, "loading");
+      fetchXTranslation(post.id, translateTo).then(
+        (html) => {
+          if (html) {
+            editor.translations.set(post.id, html);
+          }
+          translateState.set(post.id, "done");
+        },
+        () => translateState.set(post.id, "error")
+      );
+    }
   });
 
   // Replies are loaded only once they are asked for.

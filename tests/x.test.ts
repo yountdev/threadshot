@@ -424,13 +424,13 @@ test("reads a note in X's own shape", async () => {
 
 test("marks links, mentions and tags in X's translation and drops the card link", () => {
   const html = translationHtml(
-    "Hi @bob & #虎に翼 fans.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
+    "Hi @bob & #虎に翼 fans, mail a@b.co about #1.\n\nSee https://www.nhk.jp/long/path/here?cid=1 and https://example.com/a.\nhttps://card.example/x",
     new Map([["https://www.nhk.jp/long/path/here?cid=1", "nhk.jp/long/path…"]]),
     "https://card.example/x"
   );
   assert.equal(
     html,
-    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
+    "<p>Hi <a>@bob</a> &amp; <a>#虎に翼</a> fans, mail a@b.co about #1.</p><p>See <a>nhk.jp/long/path…</a> and <a>example.com/a</a>.</p>"
   );
 });
 
@@ -487,6 +487,7 @@ test("translates only posts in another language with words in them", () => {
   assert.equal(needsTranslation(post("1", "ja"), "en"), true);
   assert.equal(needsTranslation(post("1", "en"), "en"), false);
   assert.equal(needsTranslation(post("1", "und"), "en"), false);
+  assert.equal(needsTranslation(post("1", "in"), "id"), false);
   assert.equal(needsTranslation(post("1", "qme"), "en"), false);
   assert.equal(needsTranslation(post("1"), "en"), false);
 });

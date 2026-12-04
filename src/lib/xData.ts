@@ -77,12 +77,9 @@ export const fetchXTranslation = async (
   signal?: AbortSignal
 ): Promise<string | null> => {
   const res = await fetch(`/api/x-translate?${new URLSearchParams({ id, lang })}`, { signal });
-  if (res.status === 404) {
-    return null;
-  }
   const body = (await res.json().catch(() => null)) as { html?: unknown } | null;
-  if (!res.ok || typeof body?.html !== "string") {
+  if (!res.ok || (typeof body?.html !== "string" && body?.html !== null)) {
     throw new Error("Could not load the translation.");
   }
-  return sanitizeHtml(body.html);
+  return body.html === null ? null : sanitizeHtml(body.html);
 };
