@@ -141,6 +141,7 @@ class EditorState {
   // X's own translations, shown in place of each post's text. Off for every
   // new post, so it is not a saved default.
   showTranslation = $state(false);
+  showTranslatedNote = $state(true);
   readonly translations = new SvelteMap<string, string>();
   // The language each translated post was written in, as X detected it.
   readonly translatedFrom = new SvelteMap<string, string>();
