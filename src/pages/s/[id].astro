@@ -102,35 +102,37 @@ const message = broken
 >
   {
     live ? (
-      <article class="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-8 md:py-12">
-        <header class="flex flex-col gap-2">
-          <p class="text-sm font-medium text-ink-2">A post on {site}, shared with threadshot.app</p>
-          <h1 class="heading text-2xl break-words sm:text-3xl">{live.title}</h1>
-        </header>
-        <figure class="flex flex-col gap-3">
-          <img
-            class="mx-auto h-auto w-full max-w-[480px] rounded-[6px] border border-line bg-canvas"
-            src={`/s/${live.id}/image`}
-            alt={live.alt_text}
-            width={live.width ?? undefined}
-            height={live.height ?? undefined}
-            decoding="async"
-          />
-        </figure>
-        <div class="flex flex-wrap gap-3">
-          <a class="btn btn-primary" href={live.source_url} rel="noopener noreferrer nofollow ugc">
-            View on {sourceHost}
-          </a>
-          <a class="btn btn-secondary" href="/">Make your own</a>
-        </div>
-        <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-2">
-          <span>
-            Shared <time datetime={new Date(live.created_at).toISOString()}>{dateFormat.format(live.created_at)}</time>.{" "}
-            <time datetime={new Date(live.expires_at).toISOString()}>{expiresIn(live.expires_at)}</time>.
-          </span>
-          <a class="link" href={`/s/${live.id}/report`} rel="nofollow">Report this image</a>
-        </p>
-      </article>
+      <div class="mx-auto max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
+        <article class="flex max-w-2xl flex-col gap-5">
+          <header class="flex flex-col gap-2">
+            <h1 class="heading text-2xl break-words sm:text-3xl">{live.title}</h1>
+            <p class="text-ink-2">A post on {site}, shared with threadshot.app.</p>
+          </header>
+          <figure class="flex flex-col gap-3">
+            <img
+              class="h-auto w-full max-w-[480px] rounded-ui border border-line bg-canvas"
+              src={`/s/${live.id}/image`}
+              alt={live.alt_text}
+              width={live.width ?? undefined}
+              height={live.height ?? undefined}
+              decoding="async"
+            />
+          </figure>
+          <div class="flex flex-wrap gap-3">
+            <a class="btn btn-primary" href={live.source_url} rel="noopener noreferrer nofollow ugc">
+              View on {sourceHost}
+            </a>
+            <a class="btn btn-secondary" href="/">Make your own</a>
+          </div>
+          <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-2">
+            <span>
+              Shared <time datetime={new Date(live.created_at).toISOString()}>{dateFormat.format(live.created_at)}</time>.{" "}
+              <time datetime={new Date(live.expires_at).toISOString()}>{expiresIn(live.expires_at)}</time>.
+            </span>
+            <a class="link" href={`/s/${live.id}/report`} rel="nofollow">Report this image</a>
+          </p>
+        </article>
+      </div>
     ) : (
       <div class="mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-4 py-10 md:py-16 lg:px-8">
         <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">{message?.heading}</h1>
