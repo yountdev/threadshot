@@ -6,6 +6,7 @@
   import Avatar from "../Avatar.svelte";
   import XMediaGrid from "./XMediaGrid.svelte";
   import XName from "./XName.svelte";
+  import XTranslatedNote from "./XTranslatedNote.svelte";
 
   let {
     post,
@@ -46,6 +47,7 @@
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchXPost -->
         {@html body}
       </div>
+      <XTranslatedNote {post} />
     {/if}
   </div>
   {#if post.media.length}

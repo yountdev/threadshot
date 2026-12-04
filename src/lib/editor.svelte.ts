@@ -142,6 +142,8 @@ class EditorState {
   // new post, so it is not a saved default.
   showTranslation = $state(false);
   readonly translations = new SvelteMap<string, string>();
+  // The language each translated post was written in, as X detected it.
+  readonly translatedFrom = new SvelteMap<string, string>();
   // X posts had no replies at first, so they stay off until asked for.
   showXReplies = $state<boolean>(initial("showXReplies"));
   xReplyCount = $state<number>(initial("xReplyCount"));

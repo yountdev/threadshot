@@ -7,6 +7,7 @@
   import XCard from "./XCard.svelte";
   import XMediaGrid from "./XMediaGrid.svelte";
   import XQuoted from "./XQuoted.svelte";
+  import XTranslatedNote from "./XTranslatedNote.svelte";
 
   // A post's text and attachments, shared by the main post, the one it replies
   // to and its replies. Only the main post's text can be cut to a snippet or
@@ -54,6 +55,7 @@
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchXPost -->
     {@html body}
   </div>
+  <XTranslatedNote {post} {isLarge} />
 {/if}
 {#if post.media.length}
   <div class="mt-3"><XMediaGrid isEditable={isLarge} media={post.media} /></div>
