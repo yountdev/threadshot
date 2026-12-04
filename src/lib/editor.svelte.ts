@@ -326,7 +326,7 @@ class EditorState {
   // iOS often refuses to share once rendering has used up the tap, so if this
   // fails the image is shown with its own Share button, which is a new tap.
   // Null when the person closed the share sheet without sharing.
-  private sendToTouchDevice = async (file: File): Promise<Delivery | null> => {
+  private shareFile = async (file: File): Promise<Delivery | null> => {
     if (canShareFile(file)) {
       try {
         await navigator.share({ files: [file] });
@@ -372,11 +372,12 @@ class EditorState {
 
   private deliver = async (
     blob: Blob,
-    extension: "png" | AnimatedKind
+    extension: "png" | AnimatedKind,
+    share = isTouchDevice()
   ): Promise<Delivery | null> => {
     const name = exportFileName(this.alt?.slug ?? "", extension);
-    const delivery = isTouchDevice()
-      ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
+    const delivery = share
+      ? await this.shareFile(new File([blob], name, { type: blob.type }))
       : this.saveFile(blob, name);
     if (delivery && this.post) {
       // A still of the card is taken now, before the preview can change while
@@ -455,13 +456,13 @@ class EditorState {
     );
   };
 
-  download = async () => {
+  download = async (share?: boolean) => {
     await this.finishChoosing();
     this.isDownloading = true;
     const started = performance.now();
     try {
       const blob = await this.capturePng();
-      this.trackResult("png", started, await this.deliver(blob, "png"));
+      this.trackResult("png", started, await this.deliver(blob, "png", share));
     } catch (error) {
       this.trackError("png", started, error);
       alertError(error);

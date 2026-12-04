@@ -8,7 +8,7 @@
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
   import { editor } from "../../lib/editor.svelte";
-  import { isTouchDevice } from "../../lib/exportFile";
+  import { canShareFile, isTouchDevice } from "../../lib/exportFile";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
   import Spinner from "../ui/Spinner.svelte";
@@ -18,6 +18,9 @@
   let { canDownload, media }: { canDownload: boolean; media: EditorMedia[] } = $props();
 
   const isTouch = isTouchDevice();
+  // Touch screens already share from the main button.
+  const canShareImage =
+    !isTouch && canShareFile(new File([], "threadshot.png", { type: "image/png" }));
 
   // An animated export plays exactly one GIF or video and shows no other
   // media, so with more showing, one has to be picked first.
@@ -116,23 +119,37 @@
 
 <!-- On small screens this sits between the preview and the options. -->
 <span class="sr-only" role="status">{renderStatus}</span>
-<button
-  class="btn btn-primary w-full"
-  disabled={!canDownload || editor.isDownloading}
-  onclick={editor.download}
-  type="button"
->
-  {#if editor.isDownloading && editor.animatedProgress === null}
-    <Spinner />
-    Rendering…
-  {:else if isTouch}
-    <Export size={20} weight="bold" aria-hidden="true" />
-    Share image
-  {:else}
-    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-    Download PNG
+<div class="flex gap-2">
+  <button
+    class="btn btn-primary min-w-0 flex-1"
+    disabled={!canDownload || editor.isDownloading}
+    onclick={() => editor.download()}
+    type="button"
+  >
+    {#if editor.isDownloading && editor.animatedProgress === null}
+      <Spinner />
+      Rendering…
+    {:else if isTouch}
+      <Export size={20} weight="bold" aria-hidden="true" />
+      Share image
+    {:else}
+      <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+      Download PNG
+    {/if}
+  </button>
+  {#if canShareImage}
+    <button
+      class="btn btn-secondary shrink-0 px-0 size-11"
+      aria-label="Share image"
+      disabled={!canDownload || editor.isDownloading}
+      onclick={() => editor.download(true)}
+      title="Share image"
+      type="button"
+    >
+      <Export size={20} weight="bold" aria-hidden="true" />
+    </button>
   {/if}
-</button>
+</div>
 
 {#if moving.length}
   <!-- A short video can go out as an MP4 or a GIF, side by side. -->
