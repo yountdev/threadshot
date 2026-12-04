@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 
-import { visitorFromHeaders } from "../../server/clientAccess";
-import { edgeCached } from "../../server/edge";
+import { edgeCached, visitorOf } from "../../server/edge";
 import {
   allowedImageType,
   httpsTarget,
@@ -20,9 +19,9 @@ const isLimited = createRateLimit({ limit: 60, windowMs: 60_000 });
 const NOT_CACHED = { "Cache-Control": "no-store" };
 
 export const GET: APIRoute = async (context) => {
-  const { url, request } = context;
+  const { url } = context;
 
-  const retryAfter = isLimited(visitorFromHeaders(request, () => context.clientAddress));
+  const retryAfter = isLimited(visitorOf(context));
   if (retryAfter) {
     return new Response("Too many images loaded at once. Wait a minute and try again.", {
       status: 429,
