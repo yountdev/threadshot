@@ -108,6 +108,52 @@ export const cleanExportEntry = (body: Record<string, unknown>): ExportEntry | n
   };
 };
 
+// The key that makes repeat exports of a post one entry. X posts go by their
+// status id, since the handle in the link can differ for the same post.
+export const postKey = (platform: ExportPlatform, sourceUrl: string) => {
+  const status = platform === "x" ? /\/status\/(\d+)$/.exec(sourceUrl) : null;
+  return status ? `x:${status[1]}` : sourceUrl;
+};
+
+// Records an export, or folds it into the post's entry when there is one:
+// that entry moves to the top with the new format added to its list, and
+// keeps its pin, tags, public link and thumbnail. Binds: ?1 id, ?2 user id,
+// ?3 time, ?4 platform, ?5 link, ?6 post key, ?7 title, ?8 kind, ?9 settings,
+// ?10 the day (historyEditDay) and ?11 the daily cap. COUNT_SAVE_SQL runs
+// first in the same batch.
+export const RECORD_EXPORT_SQL = `INSERT INTO exports
+    (id, user_id, created_at, platform, source_url, post_key, title, kind, kinds, settings)
+  SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9
+  WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2 AND history_enabled = 1
+    AND history_saves_day = ?10 AND history_saves <= ?11)
+  ON CONFLICT (user_id, post_key) DO UPDATE SET
+    created_at = excluded.created_at,
+    kind = excluded.kind,
+    kinds = CASE
+      WHEN instr(',' || COALESCE(exports.kinds, exports.kind) || ',', ',' || excluded.kind || ',') > 0
+        THEN COALESCE(exports.kinds, exports.kind)
+      ELSE COALESCE(exports.kinds, exports.kind) || ',' || excluded.kind
+    END,
+    settings = excluded.settings
+  RETURNING id, has_thumbnail`;
+
+// Counts every recorded export, merged ones too, since each is a D1 write.
+// Binds: ?1 the day (historyEditDay), ?2 user id, ?3 the daily cap. It stops
+// one past the cap, so refused saves can't grow it.
+export const COUNT_SAVE_SQL = `UPDATE users SET
+  history_saves = CASE WHEN history_saves_day = ?1 THEN MIN(history_saves + 1, ?3 + 1) ELSE 1 END,
+  history_saves_day = ?1
+  WHERE id = ?2 AND history_enabled = 1`;
+
+const KIND_ORDER: ExportKind[] = ["png", "gif", "mp4"];
+
+// Every format made from the post, in a fixed order.
+export const parseKinds = (kinds: string | null | undefined, kind: string): ExportKind[] => {
+  const made = new Set((kinds ?? kind).split(","));
+  made.add(kind);
+  return KIND_ORDER.filter((item) => made.has(item));
+};
+
 // Pages continue from the last entry shown: "<created_at>.<id>".
 export const parseCursor = (input: string | null): { createdAt: number; id: string } | null => {
   const match = input ? /^(\d{1,15})\.([\w-]{1,64})$/.exec(input) : null;
@@ -126,6 +172,7 @@ export interface ExportRow {
   source_url: string;
   title: string;
   kind: string;
+  kinds?: string | null;
   settings: string | null;
   has_thumbnail: number;
   pinned_at: number | null;
@@ -135,7 +182,7 @@ export interface ExportRow {
 
 // The columns toExport reads, with the entry's tag names as a JSON array.
 export const EXPORT_COLUMNS = `exports.id, exports.created_at, exports.platform, exports.source_url,
-  exports.title, exports.kind, exports.settings, exports.has_thumbnail, exports.pinned_at,
+  exports.title, exports.kind, exports.kinds, exports.settings, exports.has_thumbnail, exports.pinned_at,
   (SELECT json_group_array(name) FROM (
      SELECT tags.name FROM export_tags JOIN tags ON tags.id = export_tags.tag_id
      WHERE export_tags.export_id = exports.id ORDER BY tags.name)) AS tags,
@@ -171,6 +218,7 @@ export const toExport = (row: ExportRow) => ({
   sourceUrl: row.source_url,
   title: row.title,
   kind: row.kind,
+  kinds: parseKinds(row.kinds, row.kind),
   settings: row.settings ? JSON.parse(row.settings) : null,
   hasThumbnail: row.has_thumbnail === 1,
   pinnedAt: row.pinned_at ?? null,

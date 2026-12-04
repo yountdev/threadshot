@@ -217,7 +217,7 @@
       <span class="line-clamp-2 break-words">{entry.title}</span>
     </button>
     <span class="text-sm text-ink-2 tabular-nums">
-      {entry.kind.toUpperCase()} · {when} ·
+      {entry.kinds.join(", ").toUpperCase()} · {when} ·
       <a class="link whitespace-nowrap" href={entry.sourceUrl} rel="noopener noreferrer" target="_blank"
         >View on {site}<span class="sr-only"> (opens in a new tab)</span></a
       >

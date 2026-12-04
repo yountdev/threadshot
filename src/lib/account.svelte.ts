@@ -38,6 +38,8 @@ export interface HistoryEntry {
   sourceUrl: string;
   title: string;
   kind: "png" | "gif" | "mp4";
+  // Every format made from the post.
+  kinds: ("png" | "gif" | "mp4")[];
   settings: Record<string, unknown> | null;
   hasThumbnail: boolean;
   pinnedAt: number | null;
