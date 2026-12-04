@@ -65,3 +65,15 @@ export const allXPosts = (post: XPost | undefined, replies: XPost[] = [], showPa
   }
   return [...posts, ...replies];
 };
+
+// "Translated from Japanese", under a post that shows X's translation, as on X.
+export const translatedNote = (
+  post: XPost,
+  options: XTextOptions & { translatedFrom?: ReadonlyMap<string, string> }
+) => {
+  if (!options.showTranslation || !options.translations?.has(post.id)) {
+    return "";
+  }
+  const from = options.translatedFrom?.get(post.id) || post.lang;
+  return from ? `Translated from ${languageName(from, "en")}` : "Translated";
+};

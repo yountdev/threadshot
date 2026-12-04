@@ -10,7 +10,13 @@ import {
   MAX_REPLIES,
   translationHtml,
 } from "../src/server/x.ts";
-import { allXPosts, needsTranslation, translateTarget, xPostHtml } from "../src/lib/xTranslate.ts";
+import {
+  allXPosts,
+  needsTranslation,
+  translatedNote,
+  translateTarget,
+  xPostHtml,
+} from "../src/lib/xTranslate.ts";
 import type { XPost } from "../src/types/x.ts";
 
 const realFetch = globalThis.fetch;
@@ -501,4 +507,13 @@ test("shows a translation in place of the text only when switched on", () => {
   assert.deepEqual(allXPosts(main, [post("4")]).map((item) => item.id), ["1", "2", "3", "4"]);
   assert.deepEqual(allXPosts(main, [], false).map((item) => item.id), ["1", "2"]);
   assert.equal(translationHtml("见 https://example.com/a详情"), "<p>见 <a>example.com/a</a>详情</p>");
+});
+
+test("notes the language a shown translation came from", () => {
+  const ja = post("1", "ja");
+  const translations = new Map([["1", "<p>hi</p>"]]);
+  const translatedFrom = new Map([["1", "ja"]]);
+  assert.equal(translatedNote(ja, { showFullText: true, showTranslation: true, translations, translatedFrom }), "Translated from Japanese");
+  assert.equal(translatedNote(ja, { showFullText: true, showTranslation: false, translations, translatedFrom }), "");
+  assert.equal(translatedNote(post("2", "de"), { showFullText: true, showTranslation: true, translations, translatedFrom }), "");
 });

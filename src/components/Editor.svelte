@@ -357,7 +357,7 @@
       : []
   );
   const translateLabel = $derived(
-    toTranslate.length ? `Translate to ${languageName(translateTo, translateTo)}` : ""
+    toTranslate.length ? `Translate to ${languageName(translateTo, "en")}` : ""
   );
   // Each post is asked for once. Failed ones are asked again the next time
   // the switch is turned on.
@@ -400,9 +400,10 @@
       }
       translateState.set(post.id, "loading");
       fetchXTranslation(post.id, translateTo).then(
-        (html) => {
-          if (html) {
-            editor.translations.set(post.id, html);
+        (translation) => {
+          if (translation) {
+            editor.translations.set(post.id, translation.html);
+            editor.translatedFrom.set(post.id, translation.from || post.lang || "");
           }
           translateState.set(post.id, "done");
         },
