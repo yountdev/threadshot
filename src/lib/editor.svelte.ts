@@ -18,7 +18,8 @@ import {
   type TimeFormat,
 } from "../functions/util/format";
 import type { CommentSort } from "../types/reddit";
-import { exportScale, type FrameBackground } from "./frame";
+import { CARD_WIDTHS, cardSize as sizeFor, type CardWidth } from "./cardWidth";
+import { exportScale, presetById, type FrameBackground } from "./frame";
 import { STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
@@ -197,6 +198,17 @@ class EditorState {
   frameShadow = $state<boolean>(initial("frameShadow"));
   frameBlur = $state<number>(initial("frameBlur"));
   frameDim = $state<number>(initial("frameDim"));
+  cardWidth = $state<CardWidth>(initial("cardWidth"));
+  // How much text the card shows, set by the page, for the Auto width.
+  textLength = $state(0);
+  cardSize = $derived(
+    sizeFor(
+      this.cardWidth,
+      this.textLength,
+      this.frameEnabled ? presetById(this.framePreset).ratio : undefined
+    )
+  );
+  cardPixels = $derived(CARD_WIDTHS[this.cardSize]);
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);

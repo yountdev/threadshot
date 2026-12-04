@@ -16,13 +16,11 @@
     children: Snippet;
   } = $props();
 
-  const CARD_WIDTH = 390;
-
   let cardHeight = $state(0);
   const preset = $derived(presetById(editor.framePreset));
   const size = $derived(
     frameSize(
-      { width: CARD_WIDTH, height: cardHeight },
+      { width: editor.cardPixels, height: cardHeight },
       editor.framePadding,
       preset.ratio
     )
@@ -66,7 +64,7 @@
   {/if}
   <div
     class="relative overflow-hidden"
-    style:width="{CARD_WIDTH}px"
+    style:width="{editor.cardPixels}px"
     style:border-radius="{editor.frameRadius}px"
     style:box-shadow={editor.frameShadow
       ? "0 12px 40px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12)"

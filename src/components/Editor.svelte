@@ -33,6 +33,7 @@
   } from "../lib/redditData";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
+  import { textLength } from "../lib/cardWidth";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
@@ -92,13 +93,12 @@
     hasTarget && !isSample && !isFromBookmark && credentials.value === null
   );
 
-  // The preview is a fixed 390px (phone) wide so exports are identical everywhere;
-  // on narrow screens it is only scaled down for viewing.
-  const PREVIEW_WIDTH = 390;
-  let frameWidth = $state(PREVIEW_WIDTH);
+  // The card has a fixed width (phone width, or wider for long text) so exports
+  // are identical everywhere; on narrow screens it is only scaled down for viewing.
+  let frameWidth = $state(390);
   // A frame around the card makes the image wider than the card alone.
-  let framedWidth = $state(PREVIEW_WIDTH);
-  const imageWidth = $derived(editor.frameEnabled ? framedWidth : PREVIEW_WIDTH);
+  let framedWidth = $state(390);
+  const imageWidth = $derived(editor.frameEnabled ? framedWidth : editor.cardPixels);
   const zoom = $derived(Math.min(1, frameWidth / imageWidth));
 
   let data = $state<RedditData>();
@@ -171,6 +171,25 @@
   const blurSrc = $derived.by(() => {
     const item = media.find((entry) => editor.isMediaShown(entry.key)) ?? media[0];
     return item && (editor.mediaFrames[item.key]?.src || item.src);
+  });
+  // How much text the post shows, which picks the card's width on Auto.
+  $effect(() => {
+    const body = (html?: string) =>
+      editor.postBody === "off"
+        ? 0
+        : textLength((editor.postBody === "snippet" && editor.bodySnippet) || html || "");
+    const full = (post?: XPost) => (post ? textLength((editor.showFullText && post.fullHtml) || post.html) : 0);
+    let parents = 0;
+    for (let above = editor.showParentPost ? xPost?.parent : undefined; above; above = above.parent) {
+      parents += full(above);
+    }
+    editor.textLength = xPost
+      ? body((editor.showFullText && xPost.fullHtml) || xPost.html) + full(xPost.quoted) + parents
+      : hnThread
+        ? body(hnThread.story.html)
+        : data
+          ? body(data[0].selftext_html ?? "")
+          : 0;
   });
   const PREVIEW_ID = "reddit-preview";
   let receivedIcons = $state<UserIcons>({});

@@ -33,11 +33,13 @@
   const isPostLast = $derived((picks ?? shownComments).length === 0);
 </script>
 
-<!-- A 390px share card: phone width, exported at 3x for large, crisp type. -->
+<!-- A share card, phone width unless the text is long, exported at 3x for crisp type. -->
 <div
   {id}
-  class="ap relative w-[390px] bg-ap-bg font-export text-left text-ap-text"
+  class="ap relative bg-ap-bg font-export text-left text-ap-text"
+  style:width="{editor.cardPixels}px"
   data-theme={editor.theme}
+  data-width={editor.cardSize}
 >
   {#if editor.showLogo}
     <SiteLogo site="reddit" class="absolute top-5 right-4" />
