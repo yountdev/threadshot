@@ -1,12 +1,12 @@
 import { checkCredentials } from "../lib/credentialRules";
 import { sha256Hex } from "./authCore";
-import { UpstreamError } from "./upstream";
+import { APP_VERSION, UpstreamError } from "./upstream";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
 // request, are used to get a token, and are never stored or logged here; only
 // the short-lived token is cached in memory, under a hash of the credentials.
 
-export const USER_AGENT = "web:threadshot:2.0.0 (visitor-supplied credentials)";
+export const USER_AGENT = `web:threadshot:${APP_VERSION} (visitor-supplied credentials)`;
 
 export interface RedditCredentials {
   clientId: string;
