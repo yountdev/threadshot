@@ -388,14 +388,14 @@ class AccountStore {
 
   // Makes a public link in two steps: the link, then its image.
   createShare = async (share: NewShare, image: Blob) => {
-    const { id } = await send<{ id: string; expiresAt: number }>("/api/me/shares", "POST", share);
+    const { id, expiresAt } = await send<{ id: string; expiresAt: number }>("/api/me/shares", "POST", share);
     const res = await request(`/api/me/shares/${encodeURIComponent(id)}/image`, {
       method: "PUT",
       headers: { "Content-Type": image.type },
       body: image,
     });
     const data: { expiresAt?: number } = await res.json().catch(() => ({}));
-    return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? 0 };
+    return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? expiresAt };
   };
 
   listShares = () => send<{ shares: PublicLink[]; available: boolean }>("/api/me/shares", "GET");
