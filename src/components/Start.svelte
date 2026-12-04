@@ -11,7 +11,7 @@
   import { radioGroupKeys, radioTabIndex } from "../lib/radioKeys";
   import Connect from "./Connect.svelte";
   import PasteHint from "./PasteHint.svelte";
-  import SendSteps, { type InstallTool } from "./SendSteps.svelte";
+  import SendSteps, { type CopyState, type CopyTarget, type InstallTool } from "./SendSteps.svelte";
   import TryMastodon from "./TryMastodon.svelte";
 
   // The Chrome, Edge and Firefox extensions are not in their stores yet, so
@@ -114,6 +114,21 @@
   });
 
   let installTool = $state<InstallTool>("curl");
+  let copyState = $state<CopyState>(null);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const copy = async (what: CopyTarget, text: string) => {
+    let result: "copied" | "failed" = "copied";
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      result = "failed";
+    }
+    clearTimeout(copyTimer);
+    copyState = { what, result };
+    copyTimer = setTimeout(() => (copyState = null), 2000);
+  };
+
   let link = $state("");
   let error = $state("");
 
@@ -278,7 +293,15 @@
         <span class="text-sm text-ink-2">Best for this device</span>
       {/if}
     </div>
-    <SendSteps method={shownMethod} {device} {platform} {betaExtension} bind:installTool />
+    <SendSteps
+      method={shownMethod}
+      {device}
+      {platform}
+      {betaExtension}
+      bind:installTool
+      {copyState}
+      oncopy={copy}
+    />
     {#if others.length > 0}
       <p class="flex flex-wrap items-center gap-x-4 border-t border-line pt-1 text-sm text-ink-2">
         Other ways:

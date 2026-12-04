@@ -1,5 +1,7 @@
 <script lang="ts" module>
   export type InstallTool = keyof typeof INSTALL_COMMANDS;
+  export type CopyTarget = "command" | "bookmark";
+  export type CopyState = { what: CopyTarget; result: "copied" | "failed" } | null;
 
   const INSTALL_COMMANDS = {
     curl: "curl -fsSL https://threadshot.app/extension.sh | sh",
@@ -26,19 +28,24 @@
     page: string;
   }
 
-  // Kept by the page, so the choice survives this remounting.
+  // The install tool and copy feedback are kept by the page, so they survive
+  // this component remounting when the site changes.
   let {
     method,
     device,
     platform,
     betaExtension,
     installTool = $bindable("curl"),
+    copyState,
+    oncopy,
   }: {
     method: SendMethod;
     device: Device;
     platform: Platform;
     betaExtension: BetaExtension | null;
     installTool?: InstallTool;
+    copyState: CopyState;
+    oncopy: (what: CopyTarget, text: string) => void;
   } = $props();
 
   const site = $derived(PLATFORM_NAMES[platform]);
@@ -51,22 +58,7 @@
   const installCommand = $derived(INSTALL_COMMANDS[installTool]);
   const bookmark = bookmarkletHref(window.location.origin);
 
-  let copyState = $state<{ what: "command" | "bookmark"; result: "copied" | "failed" } | null>(null);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
-  const copyResult = (what: "command" | "bookmark") =>
-    copyState?.what === what ? copyState.result : null;
-
-  const copy = async (what: "command" | "bookmark", text: string) => {
-    let result: "copied" | "failed" = "copied";
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      result = "failed";
-    }
-    clearTimeout(copyTimer);
-    copyState = { what, result };
-    copyTimer = setTimeout(() => (copyState = null), 2000);
-  };
+  const copyResult = (what: CopyTarget) => (copyState?.what === what ? copyState.result : null);
 </script>
 
 {#snippet step(number: number, content: Snippet)}
@@ -173,7 +165,7 @@
           : copyResult("command") === "failed"
             ? "Couldn't copy"
             : "Copy command"}
-        onclick={() => copy("command", installCommand)}
+        onclick={() => oncopy("command", installCommand)}
         type="button"
       >
         {#if copyResult("command") === "copied"}
@@ -205,7 +197,7 @@
   {#if device === "android"}
     <button
       class="btn btn-primary self-start"
-      onclick={() => copy("bookmark", bookmark)}
+      onclick={() => oncopy("bookmark", bookmark)}
       type="button"
     >
       {#if copyResult("bookmark") === "copied"}
