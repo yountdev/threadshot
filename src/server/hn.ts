@@ -1,5 +1,4 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Hacker News's own API has every item in its ranked order, one item per
 // request. Workers Free allows 50 requests out per visit, so a big thread's
@@ -9,13 +8,27 @@ const FIREBASE_URL = "https://hacker-news.firebaseio.com/v0/item/";
 const ALGOLIA_URL = "https://hn.algolia.com/api/v1/items/";
 const TIMEOUT_MS = 5000;
 
+const HEADERS = {
+  Accept: "application/json",
+  "User-Agent": "threadshot/2.0 (+https://threadshot.app)",
+};
+
 export const HN_ITEM_ID = /^\d{1,10}$/;
 // Items read from HN's API for one thread, leaving room under the 50.
 export const MAX_FIREBASE_ITEMS = 40;
 // The editor shows at most 50 top-level comments with 50 replies each.
-const MAX_COMMENTS = 1500;
+export const MAX_COMMENTS = 1500;
 // How far up a comment link walks to find its story without Algolia.
 const MAX_PARENT_HOPS = 10;
+
+export class HnApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 
 interface FirebaseItem {
   id: number;
@@ -46,15 +59,15 @@ interface AlgoliaItem {
 const getJson = async <T>(url: string): Promise<T | null> => {
   let res: Response;
   try {
-    res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
+    throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
   }
   if (res.status === 404) {
     return null;
   }
   if (!res.ok) {
-    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
+    throw new HnApiError(502, "Hacker News did not answer. Try again in a moment.");
   }
   return (await res.json()) as T | null;
 };
@@ -236,7 +249,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
   const reader = new ItemReader();
   const item = await reader.read(id);
   if (!item || item.deleted || !item.type) {
-    throw new UpstreamError(404, NOT_FOUND);
+    throw new HnApiError(404, NOT_FOUND);
   }
 
   let story: FirebaseItem | null = item;
@@ -251,10 +264,10 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     story = storyId === null ? null : await reader.read(storyId);
     root = item;
   } else if (!STORY_TYPES.has(item.type)) {
-    throw new UpstreamError(404, NOT_FOUND);
+    throw new HnApiError(404, NOT_FOUND);
   }
   if (!story || story.deleted || !STORY_TYPES.has(story.type ?? "")) {
-    throw new UpstreamError(404, NOT_FOUND);
+    throw new HnApiError(404, NOT_FOUND);
   }
 
   const isWholeTree = await reader.readTree(root.kids ?? []);

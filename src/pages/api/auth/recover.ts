@@ -3,15 +3,17 @@ import type { APIRoute } from "astro";
 import {
   authLimited,
   database,
+  fail,
   isAllowedRequest,
+  json,
   nowMs,
+  readJson,
   recoveryCodeLookupHashes,
   sessionStatements,
   setSessionCookie,
   unavailable,
 } from "../../../server/accounts";
 import { normalizeRecoveryCode } from "../../../server/authCore";
-import { fail, json, readJson } from "../../../server/http";
 
 // One recovery code signs in once, so its owner can add a new passkey. Every
 // other session on the account ends.

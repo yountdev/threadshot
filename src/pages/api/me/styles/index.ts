@@ -1,21 +1,23 @@
 import type { APIRoute } from "astro";
 
-import { utcDay } from "../../../../lib/time";
 import {
+  fail,
+  json,
   nowMs,
+  readJson,
   requireUser,
   sanitizedSettingsJson,
   unavailable,
 } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
-import { fail, json, readJson } from "../../../../server/http";
 import {
   cleanStyleName,
   countWriteSql,
   STYLE_DAILY_WRITES,
   STYLES_MAX,
   type StyleRow,
+  styleWriteDay,
   toStyle,
   withinWritesSql,
 } from "../../../../server/stylesCore";
@@ -62,7 +64,7 @@ export const POST: APIRoute = async (context) => {
   const now = nowMs();
   try {
     const [counted, saved] = await auth.db.batch([
-      auth.db.prepare(countWriteSql).bind(utcDay(now), auth.userId),
+      auth.db.prepare(countWriteSql).bind(styleWriteDay(now), auth.userId),
       auth.db
         .prepare(
           `INSERT INTO styles (id, user_id, name, settings, created_at, updated_at)
@@ -88,7 +90,7 @@ export const POST: APIRoute = async (context) => {
           name
         ),
     ]);
-    const row = saved.results[0] as StyleRow | undefined;
+    const row = saved.results[0] as unknown as StyleRow | undefined;
     if (row) {
       return json({ style: toStyle(row) });
     }

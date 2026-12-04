@@ -1,17 +1,18 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import {
     BOOKMARK_ACK,
     BOOKMARK_MESSAGE,
     REDDIT_ORIGINS,
   } from "../lib/bookmarklet";
-  import { countBotComments } from "../lib/bots";
+  import { countBotComments } from "../functions/util/isBot";
   import { credentials } from "../lib/credentials.svelte";
   import { hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
   import { sampleBskyThread } from "../lib/sampleBskyThread";
-  import { editor, PREVIEW_ID } from "../lib/editor.svelte";
+  import { editor } from "../lib/editor.svelte";
   import { keptTopLevel } from "../lib/pickComments";
   import {
     hnPickTree,
@@ -40,11 +41,14 @@
   import { parseMastodonParam } from "../lib/mastodon";
   import { fetchMastodonThread } from "../lib/mastodonData";
   import { sampleMastodonThread } from "../lib/sampleMastodonThread";
-  import { fetchXPost, fetchXReplies } from "../lib/xData";
+  import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
+  import { allXPosts, languageName, needsTranslation, translateTarget } from "../lib/xTranslate";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
   import Controls from "./editor/Controls.svelte";
-  import { redditMedia, xMedia } from "./editor/media";
+  import { albumItems, gifVideo } from "./thread/media/album";
+  import { proxiedImageSrc, xImageSrc } from "./thread/media/proxy";
+  import { isVideoUrl } from "./thread/media/videoFrame";
   import Frame from "./thread/Frame.svelte";
   import PasteHint from "./PasteHint.svelte";
   import ShareImage from "./thread/ShareImage.svelte";
@@ -112,7 +116,58 @@
   let isCredentialError = $state(false);
   let received = $state<RawThread>();
 
-  const media = $derived(xPost ? xMedia(xPost) : redditMedia(data?.[0]));
+  // The pictures the options can choose between and crop, and the videos they
+  // can pick a frame from. On X that includes the quoted post's.
+  const media = $derived.by(() => {
+    if (xPost) {
+      const items = [...xPost.media, ...(xPost.quoted?.media ?? [])];
+      return [...new Map(items.map((item) => [item.url, item])).values()].flatMap(
+        (item) => {
+          const src = xImageSrc(item.url, "small");
+          return src
+            ? [
+                {
+                  key: item.url,
+                  src,
+                  isVideo: Boolean(item.video),
+                  isGif: item.type === "gif",
+                  video: item.video,
+                  duration: item.duration,
+                },
+              ]
+            : [];
+        }
+      );
+    }
+    const submission = data?.[0];
+    if (submission?.linkType === "image" && submission.url) {
+      const src = proxiedImageSrc(submission.url);
+      const video = gifVideo(submission);
+      return src
+        ? [video ? { key: submission.url, src, isVideo: true, isGif: true, video } : { key: submission.url, src }]
+        : [];
+    }
+    const videoUrl = submission?.media?.reddit_video?.fallback_url;
+    const previewUrl = submission?.preview?.images[0]?.source.url;
+    if (submission?.linkType === "video" && isVideoUrl(videoUrl) && previewUrl) {
+      const src = proxiedImageSrc(previewUrl);
+      const isGif = Boolean(submission.media?.reddit_video?.is_gif);
+      const duration = submission.media?.reddit_video?.duration;
+      return src ? [{ key: videoUrl, src, isVideo: true, isGif, video: videoUrl, duration }] : [];
+    }
+    if (submission?.linkType === "album") {
+      return albumItems(submission).flatMap((item) => {
+        const src = proxiedImageSrc(item.url);
+        if (!src) {
+          return [];
+        }
+        return item.video
+          ? [{ key: item.url, src, isVideo: true, isGif: true, video: item.video }]
+          : [{ key: item.url, src }];
+      });
+    }
+    return [];
+  });
   // The frame's blurred background is the first picture still shown, or the
   // frame picked from it when it is a video.
   const blurSrc = $derived.by(() => {
@@ -138,6 +193,7 @@
           ? body(data[0].selftext_html ?? "")
           : 0;
   });
+  const PREVIEW_ID = "reddit-preview";
   let receivedIcons = $state<UserIcons>({});
 
   // A link can't prove where it came from, so unlike a window message this data
@@ -194,12 +250,19 @@
     isLoading = false;
   });
 
-  // Returns the effect's cleanup, which drops an answer that comes too late.
-  const load = <T,>(fetcher: (signal: AbortSignal) => Promise<T>, show: (value: T) => void) => {
+  $effect(() => {
+    if (isXSample) {
+      xPost = sampleXPost();
+      isLoading = false;
+      return;
+    }
+    if (!xPostId) {
+      return;
+    }
     const controller = new AbortController();
-    fetcher(controller.signal)
-      .then((value) => {
-        show(value);
+    fetchXPost(xPostId, controller.signal)
+      .then((post) => {
+        xPost = post;
         isLoading = false;
       })
       .catch((error: Error) => {
@@ -209,56 +272,88 @@
         }
       });
     return () => controller.abort();
-  };
-
-  const showThread = (thread: { post: XPost; replies: XPost[] }) => {
-    xPost = thread.post;
-    xReplies = thread.replies;
-  };
-
-  $effect(() => {
-    if (isXSample) {
-      xPost = sampleXPost();
-      isLoading = false;
-    } else if (xPostId) {
-      return load((signal) => fetchXPost(xPostId, signal), (post) => (xPost = post));
-    }
   });
 
   $effect(() => {
     if (isBskySample) {
-      showThread(sampleBskyThread());
+      ({ post: xPost, replies: xReplies } = sampleBskyThread());
       isLoading = false;
-    } else if (bskyRef) {
-      return load((signal) => fetchBskyThread(bskyRef, signal), showThread);
+      return;
     }
+    if (!bskyRef) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchBskyThread(bskyRef, controller.signal)
+      .then((thread) => {
+        xPost = thread.post;
+        xReplies = thread.replies;
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
   });
 
   $effect(() => {
     if (isMastodonSample) {
-      showThread(sampleMastodonThread());
+      const sample = sampleMastodonThread();
+      xPost = sample.post;
+      xReplies = sample.replies;
       isLoading = false;
-    } else if (isMastodon && !mastodonRef) {
+      return;
+    }
+    if (!isMastodon) {
+      return;
+    }
+    if (!mastodonRef) {
       errorMessage = "That isn't a link to a Mastodon post.";
       isLoading = false;
-    } else if (mastodonRef) {
-      return load(
-        (signal) => fetchMastodonThread(mastodonRef, signal),
-        (thread) => {
-          showThread(thread);
-          mastodonSourceUrl = thread.sourceUrl;
-        }
-      );
+      return;
     }
+    const controller = new AbortController();
+    fetchMastodonThread(mastodonRef, controller.signal)
+      .then((thread) => {
+        xPost = thread.post;
+        xReplies = thread.replies;
+        mastodonSourceUrl = thread.sourceUrl;
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
   });
 
   $effect(() => {
     if (isHnSample) {
       hnThread = sampleHnThread();
       isLoading = false;
-    } else if (hnId) {
-      return load((signal) => fetchHnThread(hnId, signal), (thread) => (hnThread = thread));
+      return;
     }
+    if (!hnId) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchHnThread(hnId, controller.signal)
+      .then((thread) => {
+        hnThread = thread;
+        isLoading = false;
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) {
+          errorMessage = error.message;
+          isLoading = false;
+        }
+      });
+    return () => controller.abort();
   });
 
   // What export history records. Samples aren't real posts, so they have none.
@@ -334,6 +429,72 @@
     }
   });
 
+  // X's own translations, into the reader's language, loaded once the switch
+  // is turned on. Each post is asked for once; one X can't translate keeps its
+  // own text.
+  const translateTo = translateTarget(navigator.languages);
+  const toTranslate = $derived(
+    isX && !isXSample
+      ? allXPosts(xPost, editor.showXReplies ? xReplies : []).filter((post) =>
+          needsTranslation(post, translateTo)
+        )
+      : []
+  );
+  const translateLabel = $derived(
+    toTranslate.length ? `Translate to ${languageName(translateTo, translateTo)}` : ""
+  );
+  // Each post is asked for once. Failed ones are asked again the next time
+  // the switch is turned on.
+  const translateState = new SvelteMap<string, "loading" | "done" | "error">();
+  const translateStatus = $derived(
+    toTranslate.some((post) => translateState.get(post.id) === "loading")
+      ? "loading"
+      : toTranslate.some((post) => translateState.get(post.id) === "error")
+        ? "error"
+        : "idle"
+  );
+  const translateNote = $derived.by(() => {
+    if (!editor.showTranslation || !toTranslate.length) {
+      return "";
+    }
+    if (translateStatus === "loading") {
+      return "Loading X's translation…";
+    }
+    if (translateStatus === "error") {
+      return "Couldn't load X's translation. Turn it off and on to try again.";
+    }
+    return toTranslate.some((post) => editor.translations.has(post.id))
+      ? ""
+      : "X has no translation for this post.";
+  });
+  $effect(() => {
+    if (!editor.showTranslation) {
+      untrack(() => {
+        for (const [id, state] of translateState) {
+          if (state === "error") {
+            translateState.delete(id);
+          }
+        }
+      });
+      return;
+    }
+    for (const post of toTranslate) {
+      if (untrack(() => translateState.has(post.id))) {
+        continue;
+      }
+      translateState.set(post.id, "loading");
+      fetchXTranslation(post.id, translateTo).then(
+        (html) => {
+          if (html) {
+            editor.translations.set(post.id, html);
+          }
+          translateState.set(post.id, "done");
+        },
+        () => translateState.set(post.id, "error")
+      );
+    }
+  });
+
   // Replies are loaded only once they are asked for.
   $effect(() => {
     if (!editor.showXReplies || !xPost || xReplies || isBsky || isMastodon) {
@@ -396,8 +557,6 @@
 
     return () => controller.abort();
   });
-
-  const card = $derived(xPost ? xCard : hnThread ? hnCard : data ? redditCard : null);
 </script>
 
 {#snippet xCard(id?: string)}
@@ -476,6 +635,8 @@
         hasParent={Boolean(xPost?.parent)}
         hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
         hasCommunityNote={Boolean(xPost?.communityNote)}
+        {translateLabel}
+        {translateNote}
         botCount={data ? countBotComments(data[1]) : 0}
         hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
         {replyStatus}
@@ -488,11 +649,26 @@
     <section
       class="order-1 min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6 lg:order-2"
     >
-      {#if card}
+      {#if xPost}
         <div bind:clientWidth={frameWidth}>
-          <!-- Only a Reddit thread reloads in place, when the sort changes. -->
-          <div class="mx-auto w-fit" class:opacity-60={card === redditCard && isLoading} style:zoom={zoom}>
-            {@render framed(card)}
+          <div class="mx-auto w-fit" style:zoom={zoom}>
+            {@render framed(xCard)}
+          </div>
+        </div>
+      {:else if hnThread}
+        <div bind:clientWidth={frameWidth}>
+          <div class="mx-auto w-fit" style:zoom={zoom}>
+            {@render framed(hnCard)}
+          </div>
+        </div>
+      {:else if data}
+        <div bind:clientWidth={frameWidth}>
+          <div
+            class="mx-auto w-fit"
+            class:opacity-60={isLoading}
+            style:zoom={zoom}
+          >
+            {@render framed(redditCard)}
           </div>
         </div>
       {:else if isLoading}

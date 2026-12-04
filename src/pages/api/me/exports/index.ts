@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 
-import { utcDay } from "../../../../lib/time";
-import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
+import { fail, json, nowMs, readJson, requireUser, unavailable } from "../../../../server/accounts";
 import { randomToken } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
 import {
@@ -11,6 +10,7 @@ import {
   cursorFor,
   type ExportRow,
   HISTORY_DAILY_CAP,
+  historyEditDay,
   HISTORY_KEEP,
   HISTORY_PAGE_SIZE,
   historyListQuery,
@@ -21,7 +21,6 @@ import {
   toExport,
   TRIM_EXPORTS_SQL,
 } from "../../../../server/historyCore";
-import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
 import { deleteAllThumbnails, deleteThumbnails, thumbnailStore } from "../../../../server/thumbnails";
 
@@ -56,7 +55,7 @@ export const GET: APIRoute = async (context) => {
             .bind(auth.userId),
         ];
     const [{ results }, pinned, tags] = await db.batch([page, ...first]);
-    const rows = results as ExportRow[];
+    const rows = results as unknown as ExportRow[];
     const entries = rows.slice(0, HISTORY_PAGE_SIZE);
     const last = entries.at(-1);
     return json({
@@ -64,7 +63,7 @@ export const GET: APIRoute = async (context) => {
       next: rows.length > HISTORY_PAGE_SIZE && last ? cursorFor(last) : null,
       ...(pinned && tags
         ? {
-            pinned: (pinned.results as ExportRow[]).map(toExport),
+            pinned: (pinned.results as unknown as ExportRow[]).map(toExport),
             tags: tags.results as { name: string; count: number }[],
           }
         : {}),
@@ -90,7 +89,7 @@ export const POST: APIRoute = async (context) => {
   }
   const now = nowMs();
   const id = randomToken(12);
-  const day = utcDay(now);
+  const day = historyEditDay(now);
   const count = auth.db.prepare(COUNT_SAVE_SQL).bind(day, auth.userId, HISTORY_DAILY_CAP);
   const insert = auth.db
     .prepare(RECORD_EXPORT_SQL)

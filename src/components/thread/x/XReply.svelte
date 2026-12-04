@@ -3,7 +3,7 @@
   import Heart from "phosphor-svelte/lib/Heart";
   import Star from "phosphor-svelte/lib/Star";
 
-  import { formatCount } from "../../../lib/format";
+  import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";

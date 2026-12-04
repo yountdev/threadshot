@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cleanStyleName, STYLE_NAME_MAX, toStyle } from "../src/server/stylesCore.ts";
+import { cleanStyleName, STYLE_NAME_MAX, styleWriteDay, toStyle } from "../src/server/stylesCore.ts";
 
 test("style names are trimmed, collapsed and capped", () => {
   assert.equal(cleanStyleName("  Dark   story "), "Dark story");
@@ -22,4 +22,10 @@ test("a style row becomes the API shape", () => {
     updatedAt: 2,
   });
   assert.deepEqual(toStyle({ ...row, settings: "not json" }).settings, {});
+});
+
+test("writes count toward the UTC day", () => {
+  const day = Date.UTC(2026, 11, 1);
+  assert.equal(styleWriteDay(day), styleWriteDay(day + 86_399_999));
+  assert.equal(styleWriteDay(day + 86_400_000), styleWriteDay(day) + 1);
 });

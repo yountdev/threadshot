@@ -5,13 +5,15 @@ import {
   authLimited,
   currentUserId,
   database,
+  fail,
   isAllowedRequest,
+  json,
   passesTurnstile,
+  readJson,
   saveChallenge,
   unavailable,
 } from "../../../server/accounts";
 import { randomToken, relyingParty } from "../../../server/authCore";
-import { fail, json, readJson } from "../../../server/http";
 
 // Starts making a passkey: for a new account, or, when signed in, another
 // passkey on the same account.

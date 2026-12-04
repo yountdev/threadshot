@@ -1,4 +1,4 @@
-import { DAY_MS } from "./time.ts";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // "Expires in 12 days", counting a part day as a whole one.
 export const expiresIn = (expiresAt: number, now = Date.now()) => {

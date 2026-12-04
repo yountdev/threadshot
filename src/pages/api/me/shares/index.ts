@@ -1,18 +1,16 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
-import { startOfUtcDay } from "../../../../lib/time";
-import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
+import { fail, json, nowMs, readJson, requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
 import type { QuotaStore } from "../../../../server/exportQuota";
-import { fail, json, readJson } from "../../../../server/http";
+import { startOfUtcDay } from "../../../../server/historyCore";
 import { deleteShareImages, deleteSharesSql, shareStore } from "../../../../server/shares";
 import {
   cleanShareEntry,
   newShareId,
   quotaRefusal,
   INSERT_SHARE_SQL,
-  LIVE_STATUSES,
   SHARE_LIVE_MAX,
   SHARE_MAX_BYTES,
   SHARE_TTL_MS,
@@ -57,7 +55,7 @@ export const GET: APIRoute = async (context) => {
     const { results } = await auth.db
       .prepare(
         `SELECT id, created_at, expires_at, status, title, source_url, platform FROM shares
-         WHERE user_id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?
+         WHERE user_id = ? AND status IN ('live', 'held') AND expires_at > ?
          ORDER BY created_at DESC LIMIT ?`
       )
       .bind(auth.userId, nowMs(), SHARE_LIVE_MAX)

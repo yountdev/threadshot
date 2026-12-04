@@ -10,6 +10,7 @@ import {
   cursorFor,
   isThumbnail,
   parseCursor,
+  startOfUtcDay,
   TAG_NAME_MAX,
   TAGS_PER_ENTRY,
   THUMBNAIL_MAX_BYTES,
@@ -78,6 +79,10 @@ test("cursors round-trip and junk is ignored", () => {
   assert.deepEqual(parseCursor(cursor), { createdAt: 1764547200000, id: "AbC-_9" });
   assert.equal(parseCursor("nope"), null);
   assert.equal(parseCursor(null), null);
+});
+
+test("the daily cap starts over at midnight UTC", () => {
+  assert.equal(startOfUtcDay(Date.UTC(2026, 11, 1, 0, 34)), Date.UTC(2026, 11, 1));
 });
 
 test("thumbnails must be JPEGs under the cap", () => {

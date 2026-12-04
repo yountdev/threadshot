@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../lib/censorText";
+  import { applyCensoring } from "../../../functions/util/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import type { PickEntry } from "../../../lib/pickComments";
   import type { HnComment } from "../../../types/hn";

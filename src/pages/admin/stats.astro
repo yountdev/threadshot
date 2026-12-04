@@ -4,7 +4,6 @@ import Card from "../../components/admin/Card.astro";
 import Bars from "../../components/admin/Bars.astro";
 import DailyBars from "../../components/admin/DailyBars.astro";
 import { env } from "cloudflare:workers";
-import { PLATFORM_NAMES } from "../../lib/platforms";
 import { currentUserId, database } from "../../server/accounts";
 import {
   accountCounts,
@@ -71,14 +70,14 @@ if (mock) {
 
 const nf = new Intl.NumberFormat("en-US");
 const num = (events: number) => nf.format(Math.round(events));
-const SOURCE_NAMES: Record<string, string> = { ...PLATFORM_NAMES, sample: "Sample" };
+const SOURCE_NAMES: Record<string, string> = {
+  x: "X", reddit: "Reddit", hn: "Hacker News", bsky: "Bluesky", mastodon: "Mastodon", sample: "Sample",
+};
 const FORMAT_COLORS = { png: "#0f1419", gif: "#bf3b0f", mp4: "#3a444d", "gif-video": "#d3d9df" };
 const named = (rows: { label: string; value: number }[], names: Record<string, string>) =>
   rows.map((row) => ({ ...row, label: names[row.label] ?? row.label }));
 const top = (rows: { label: string; value: number }[], count: number) => {
-  if (rows.length <= count) {
-    return rows;
-  }
+  if (rows.length <= count) return rows;
   const rest = rows.slice(count).reduce((sum, row) => sum + row.value, 0);
   return [...rows.slice(0, count), { label: "Other", value: rest }];
 };

@@ -94,23 +94,15 @@ const siteKey = turnstileSiteKey();
     const data = new FormData(form);
     const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
     if (!data.get("reason")) {
-      if (status) {
-        status.textContent = "Choose what the problem is.";
-      }
+      if (status) status.textContent = "Choose what the problem is.";
       return;
     }
     if (form.querySelector(".cf-turnstile") && !data.get("token")) {
-      if (status) {
-        status.textContent = "Finish the check that you're a person first.";
-      }
+      if (status) status.textContent = "Finish the check that you're a person first.";
       return;
     }
-    if (button) {
-      button.disabled = true;
-    }
-    if (status) {
-      status.textContent = "";
-    }
+    if (button) button.disabled = true;
+    if (status) status.textContent = "";
     try {
       const res = await fetch(`/api/shares/${encodeURIComponent(form.dataset.share ?? "")}/report`, {
         method: "POST",
@@ -128,14 +120,10 @@ const siteKey = turnstileSiteKey();
       form.classList.add("hidden");
       done?.classList.replace("hidden", "flex");
     } catch (error) {
-      if (status) {
-        status.textContent = error instanceof Error ? error.message : "That report couldn't be sent.";
-      }
+      if (status) status.textContent = error instanceof Error ? error.message : "That report couldn't be sent.";
       (window as { turnstile?: { reset(): void } }).turnstile?.reset();
     } finally {
-      if (button) {
-        button.disabled = false;
-      }
+      if (button) button.disabled = false;
     }
   });
 </script>

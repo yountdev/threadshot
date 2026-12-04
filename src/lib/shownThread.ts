@@ -1,4 +1,4 @@
-import { withoutBots } from "./bots.ts";
+import { withoutBots } from "../functions/util/isBot.ts";
 import type { HnComment } from "../types/hn";
 import type { PickNode } from "./pickComments";
 import type { MoreChildren, RedditComment } from "../types/reddit";

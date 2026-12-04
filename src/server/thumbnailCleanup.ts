@@ -4,13 +4,12 @@
 // and at most one R2 delete, and a run that hits the cap resumes from KV the
 // next night.
 
-import { HOUR_MS } from "../lib/time.ts";
 import { THUMBNAIL_WINDOW_MS } from "./historyCore.ts";
 
 export const PAGE_SIZE = 1000;
 export const MAX_PAGES = 5;
 // Leaves keys alone while an upload or a delete may still be in flight.
-export const GRACE_MS = HOUR_MS;
+export const GRACE_MS = 60 * 60 * 1000;
 export const CURSOR_KEY = "thumbnail-cleanup:after";
 
 const PREFIX = "thumbnails/";

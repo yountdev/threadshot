@@ -1,6 +1,5 @@
 // Pasting or dropping a post link anywhere on the site opens it in the editor.
 import { editorTargetInText, mastodonTargetInText, type LinkTarget } from "./links.ts";
-import { PLATFORM_NAMES } from "./platforms.ts";
 
 export type PasteAction =
   | { kind: "open"; target: LinkTarget }
@@ -57,4 +56,12 @@ export const textOfDrop = (getData: (type: string) => string) => {
   return [...links, getData("text/plain")].join(" ").trim();
 };
 
-export const platformName = (target: LinkTarget) => `${PLATFORM_NAMES[target.platform]} post`;
+const PLATFORM_NAMES = {
+  x: "X post",
+  reddit: "Reddit post",
+  hn: "Hacker News post",
+  bsky: "Bluesky post",
+  mastodon: "Mastodon post",
+};
+
+export const platformName = (target: LinkTarget) => PLATFORM_NAMES[target.platform];

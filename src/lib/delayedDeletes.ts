@@ -1,4 +1,4 @@
-const UNDO_DELAY_MS = 6000;
+export const UNDO_DELAY_MS = 6000;
 
 type Commit = (id: string, keepalive: boolean) => Promise<void>;
 

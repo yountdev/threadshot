@@ -1,3 +1,5 @@
+import { parseComments } from "../functions/util/parseComments";
+import { parseSubmission } from "../functions/util/parseSubmission";
 import type {
   CommentSort,
   ListedRawComment,
@@ -8,7 +10,6 @@ import type {
   RedditSubmission,
 } from "../types/reddit";
 import type { Credentials } from "./credentials.svelte";
-import { parseComments, parseSubmission } from "./redditParse";
 import { sampleRedditResponse } from "./sampleThread";
 import { sanitizeHtml } from "./sanitizeHtml";
 
@@ -80,7 +81,7 @@ export const isUserIcons = (value: unknown): value is UserIcons =>
 const MAX_ICON_USERS = 500;
 
 // Every author in the thread, for looking up their profile pictures.
-const authorIds = (thread: RawThread): string[] => {
+export const authorIds = (thread: RawThread): string[] => {
   const ids = new Set<string>();
   const walk = (node: unknown) => {
     if (Array.isArray(node)) {
@@ -106,7 +107,11 @@ export const parseThread = (
   icons: UserIcons = {}
 ): RedditData => {
   const [submissionListing, commentListing] = thread;
-  const submission = parseSubmission(submissionListing.data.children[0].data);
+  const modhash = submissionListing.data.modhash ?? "";
+  const submission = parseSubmission(
+    submissionListing.data.children[0].data,
+    modhash
+  );
   const community = submission.sr_detail;
   const subredditIcon = [community?.community_icon, community?.icon_img].find(
     isImageUrl
@@ -120,7 +125,7 @@ export const parseThread = (
     },
     sortComments(
       prepareComments(
-        parseComments(commentListing.data.children),
+        parseComments(commentListing.data.children, modhash),
         icons
       ),
       sort

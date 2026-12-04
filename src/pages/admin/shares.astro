@@ -2,13 +2,12 @@
 import Base from "../../layouts/Base.astro";
 import Card from "../../components/admin/Card.astro";
 import { env } from "cloudflare:workers";
-import { PLATFORM_NAMES, type Platform } from "../../lib/platforms";
-import { startOfUtcDay } from "../../lib/time";
 import { currentUserId, database, nowMs } from "../../server/accounts";
 import { isAdmin } from "../../server/adminStats";
+import { startOfUtcDay } from "../../server/historyCore";
 import {
   isShareId,
-  LIVE_STATUSES,
+  PLATFORM_NAMES,
   REPORT_REASONS,
   SHARE_STORAGE_BUDGET,
   UP_STATUSES,
@@ -92,16 +91,16 @@ try {
     db
       .prepare(
         `SELECT
-           (SELECT COUNT(*) FROM shares WHERE status IN ${LIVE_STATUSES} AND expires_at > ?1) AS up,
+           (SELECT COUNT(*) FROM shares WHERE status IN ('live', 'held') AND expires_at > ?1) AS up,
            (SELECT COUNT(*) FROM shares WHERE created_at >= ?2) AS today,
            (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE status IN ${UP_STATUSES} OR preserved = 1) AS stored,
            (SELECT COUNT(*) FROM share_blocks WHERE kind = 'user') AS blocked`
       )
       .bind(now, startOfUtcDay(now)),
   ]);
-  review = reviewRows.results as ShareRow[];
-  lookup = (lookupRows.results[0] as ShareRow | undefined) ?? null;
-  removals = removedRows.results as ShareRow[];
+  review = reviewRows.results as unknown as ShareRow[];
+  lookup = (lookupRows.results[0] as unknown as ShareRow | undefined) ?? null;
+  removals = removedRows.results as unknown as ShareRow[];
   totals = totalRows.results[0] as typeof totals;
   const ids = [...review.map((row) => row.id), ...(lookup ? [lookup.id] : [])];
   if (ids.length > 0) {
@@ -209,7 +208,7 @@ const tiles = [
             <h2 class="heading text-xl break-words">{row.title}</h2>
             <p class="text-sm break-words text-ink-2">
               <a class="link" href={`/s/${row.id}`}>/s/{row.id}</a> · <strong class="text-ink">{statusLabel(row)}</strong>
-              {row.removed_reason && <> ({row.removed_reason})</>} · {PLATFORM_NAMES[row.platform as Platform] ?? row.platform} ·{" "}
+              {row.removed_reason && <> ({row.removed_reason})</>} · {PLATFORM_NAMES[row.platform] ?? row.platform} ·{" "}
               <a class="link" href={row.source_url} rel="noopener nofollow">original</a> · made {when.format(row.created_at)} UTC ·{" "}
               {row.bytes ? mb(row.bytes) : "no image"}
             </p>
@@ -322,14 +321,10 @@ const tiles = [
         if (!res.ok) {
           throw new Error(body.error ?? "That didn't work.");
         }
-        if (status) {
-          status.textContent = body.message ?? "Done.";
-        }
+        if (status) status.textContent = body.message ?? "Done.";
         setTimeout(() => window.location.reload(), 800);
       } catch (error) {
-        if (status) {
-          status.textContent = error instanceof Error ? error.message : "That didn't work.";
-        }
+        if (status) status.textContent = error instanceof Error ? error.message : "That didn't work.";
         button.disabled = false;
       }
     });

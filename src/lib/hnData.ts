@@ -1,5 +1,4 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { fetchChecked } from "./apiFetch";
 import { sanitizeHtml } from "./sanitizeHtml";
 
 const MAX_DEPTH = 100;
@@ -36,7 +35,7 @@ const isStory = (value: unknown): value is HnStory => {
   );
 };
 
-const isHnThread = (value: unknown): value is HnThread => {
+export const isHnThread = (value: unknown): value is HnThread => {
   const thread = value as Partial<HnThread> | null;
   return (
     typeof thread === "object" &&
@@ -54,7 +53,7 @@ const cleanedComment = (comment: HnComment): HnComment => ({
   replies: comment.replies.map(cleanedComment),
 });
 
-const cleanedThread = (thread: HnThread): HnThread => ({
+export const cleanedThread = (thread: HnThread): HnThread => ({
   ...thread,
   story: {
     ...thread.story,
@@ -63,15 +62,23 @@ const cleanedThread = (thread: HnThread): HnThread => ({
   comments: thread.comments.map(cleanedComment),
 });
 
-export const fetchHnThread = async (id: string, signal?: AbortSignal): Promise<HnThread> =>
-  cleanedThread(
-    await fetchChecked(
-      `/api/hn?${new URLSearchParams({ id })}`,
-      isHnThread,
-      "Hacker News sent a post this app can't read.",
-      signal
-    )
-  );
+export const fetchHnThread = async (
+  id: string,
+  signal?: AbortSignal,
+): Promise<HnThread> => {
+  const res = await fetch(`/api/hn?${new URLSearchParams({ id })}`, { signal });
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = (body as { error?: unknown } | null)?.error;
+    throw new Error(
+      typeof message === "string" ? message : `Request failed (${res.status})`,
+    );
+  }
+  if (!isHnThread(body)) {
+    throw new Error("Hacker News sent a post this app can't read.");
+  }
+  return cleanedThread(body);
+};
 
 // "example.com" for a story's link, as HN shows it beside the title.
 export const hnSite = (url: string | undefined): string => {

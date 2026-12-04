@@ -6,8 +6,11 @@ import {
   authLimited,
   currentUserId,
   database,
+  fail,
   isAllowedRequest,
+  json,
   nowMs,
+  readJson,
   recoveryCodeStatements,
   sanitizedSettingsJson,
   sessionStatements,
@@ -16,7 +19,6 @@ import {
   unavailable,
 } from "../../../server/accounts";
 import { defaultPasskeyName, relyingParty } from "../../../server/authCore";
-import { fail, json, readJson } from "../../../server/http";
 
 // Checks the new passkey. A new account also gets its recovery codes, shown
 // once in the reply, and starts signed in.

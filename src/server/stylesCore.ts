@@ -1,5 +1,7 @@
 // Saved style helpers with no Worker bindings, so the tests can load them.
 
+import { startOfUtcDay } from "./historyCore.ts";
+
 export const STYLES_MAX = 20;
 export const STYLE_NAME_MAX = 40;
 // Saves and deletes per account per UTC day. Workers Free stops D1 for the
@@ -48,6 +50,8 @@ export const toStyle = (row: StyleRow): SavedStyle => {
   };
 };
 
+// The day a write counts toward: the UTC day number.
+export const styleWriteDay = (now: number) => Math.floor(startOfUtcDay(now) / 86_400_000);
 
 // Counts one write and returns the new count. It stops one past the cap, so
 // a run of refused writes can't grow it.

@@ -1,39 +1,26 @@
 import { domToBlob, domToCanvas } from "modern-screenshot";
 import { tick } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 
-import type { CommentSort } from "../types/reddit";
 import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
+import { videoDuration } from "./videoDuration";
 import { captureOptions } from "./capture";
-import type { RedactStyle } from "./censorText";
-import { downloadBlob } from "./download";
-import { canShareFile, fitShareImage, isTouchDevice } from "./exportFile";
+import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
+import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
+
+import type { RedactStyle } from "../functions/util/censorText";
 import {
   formatCommentTimestamp,
   formatTimestamp,
   type DateFormat,
   type TimeDisplay,
   type TimeFormat,
-} from "./format";
+} from "../functions/util/format";
+import type { CommentSort } from "../types/reddit";
 import { CARD_WIDTHS, cardSize as sizeFor, type CardWidth } from "./cardWidth";
 import { exportScale, presetById, type FrameBackground } from "./frame";
-import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
-import {
-  DEFAULTS_KEY,
-  readStoredDefaults,
-  SAVED_OPTIONS,
-  type SavedOption,
-  takeReopenSettings,
-} from "./savedOptions";
-import { trackExport } from "./stats";
-import type {
-  ExportDelivery,
-  ExportFormat,
-  ExportOutcome,
-  ExportReason,
-  LoadSource,
-} from "./statsEvent";
 import { STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
@@ -43,8 +30,21 @@ import {
   styleChanges,
   type StylePreset,
 } from "./stylePresets";
-import { thumbnailFrom, thumbnailFromBlob } from "./thumbnail";
-import { videoDuration } from "./videoDuration";
+import { trackExport } from "./stats";
+import type {
+  ExportDelivery,
+  ExportFormat,
+  ExportOutcome,
+  ExportReason,
+  LoadSource,
+} from "./statsEvent";
+import {
+  DEFAULTS_KEY,
+  readStoredDefaults,
+  SAVED_OPTIONS,
+  type SavedOption,
+  takeReopenSettings,
+} from "./savedOptions";
 
 export type ScreenshotTheme = "light" | "dark";
 export type PostBodyMode = "full" | "snippet" | "off";
@@ -80,14 +80,45 @@ export interface OpenPost {
   title: string;
 }
 
-export const PREVIEW_ID = "reddit-preview";
+const PREVIEW_ID = "reddit-preview";
 
-const wantsThumbnail = () => {
-  const user = account.user;
-  return user?.historyEnabled && user.thumbnailsEnabled && user.thumbnailsAvailable;
+// The server's limit for a link's image. A PNG over it goes as a JPEG.
+const SHARE_MAX_BYTES = 5 * 1024 * 1024;
+
+const fitShareImage = async (png: Blob) => {
+  if (png.size <= SHARE_MAX_BYTES) {
+    return png;
+  }
+  const bitmap = await createImageBitmap(png);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("This image is too large for a link. Download it instead.");
+    }
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0);
+    for (const quality of [0.9, 0.8, 0.65]) {
+      const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (jpeg && jpeg.size <= SHARE_MAX_BYTES) {
+        return jpeg;
+      }
+    }
+  } finally {
+    bitmap.close();
+  }
+  throw new Error("This image is too large for a link. Show fewer replies, or download it instead.");
 };
 
-const alertError = (error: unknown) => alert(error instanceof Error ? error.message : "Something went wrong");
+
+// Touch devices share the image, since a download lands in the Files app.
+export const isTouchDevice = () => matchMedia("(pointer: coarse)").matches;
+
+export const canShareFile = (file: File) =>
+  navigator.canShare?.({ files: [file] }) ?? false;
 
 const isCanceled = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
@@ -137,6 +168,10 @@ class EditorState {
   showParentPost = $state<boolean>(initial("showParentPost"));
   showFullText = $state<boolean>(initial("showFullText"));
   showCommunityNote = $state<boolean>(initial("showCommunityNote"));
+  // X's own translations, shown in place of each post's text. Off for every
+  // new post, so it is not a saved default.
+  showTranslation = $state(false);
+  readonly translations = new SvelteMap<string, string>();
   // X posts had no replies at first, so they stay off until asked for.
   showXReplies = $state<boolean>(initial("showXReplies"));
   xReplyCount = $state<number>(initial("xReplyCount"));
@@ -197,7 +232,7 @@ class EditorState {
   isSharing = $state(false);
 
   constructor() {
-    this.applyDefaults(readStoredDefaults());
+    this.loadDefaults();
     // A post reopened from history keeps the settings it was exported with.
     const reopened = takeReopenSettings();
     if (reopened) {
@@ -206,15 +241,19 @@ class EditorState {
     // Otherwise an account's defaults win over this browser's once they arrive,
     // on the first load only, so signing in later keeps what was just set.
     // Skipped if an option was changed before the account loaded.
-    const startingDefaults = JSON.stringify(this.defaultsSnapshot());
+    const initial = JSON.stringify(this.defaultsSnapshot());
     let isFirstLoad = true;
     account.onChange((user) => {
-      const isUntouched = JSON.stringify(this.defaultsSnapshot()) === startingDefaults;
+      const isUntouched = JSON.stringify(this.defaultsSnapshot()) === initial;
       if (isFirstLoad && user?.settings && !reopened && isUntouched) {
         this.applyDefaults(user.settings);
       }
       isFirstLoad = false;
     });
+  }
+
+  private loadDefaults() {
+    this.applyDefaults(readStoredDefaults());
   }
 
   private applyDefaults(saved: Record<string, unknown>) {
@@ -373,7 +412,9 @@ class EditorState {
     if (delivery && this.post) {
       // A still of the card is taken now, before the preview can change while
       // the export is being recorded.
-      const thumbnail = wantsThumbnail() ? this.makeThumbnail(blob, extension) : null;
+      const user = account.user;
+      const wantsThumbnail = user?.historyEnabled && user.thumbnailsEnabled && user.thumbnailsAvailable;
+      const thumbnail = wantsThumbnail ? this.makeThumbnail(blob, extension) : null;
       thumbnail?.catch(() => {});
       account.recordExport(
         { ...this.post, kind: extension, settings: this.defaultsSnapshot() },
@@ -392,27 +433,37 @@ class EditorState {
     delivery: ExportDelivery
   ) => {
     try {
-      const current = this.styleSettings;
-      const saved = (account.styles ?? []).map((style) =>
-        savedStylePreset(style.id, style.name, style.settings)
-      );
-      const style =
-        findStyle(current, BUILT_IN_STYLES)?.id ?? (findStyle(current, saved) ? "saved" : "custom");
-      trackExport({
-        format,
-        source: this.post ? this.platform : "sample",
-        outcome,
-        reason,
-        delivery,
-        style,
-        frame: this.frameEnabled ? this.framePreset : "off",
-        signedIn: account.isSignedIn,
-        device: isTouchDevice() ? "touch" : "desktop",
-        seconds: (performance.now() - started) / 1000,
-      });
+      this.sendTrack(format, started, outcome, reason, delivery);
     } catch {
       // Counting never gets in the way of an export.
     }
+  };
+
+  private sendTrack = (
+    format: ExportFormat,
+    started: number,
+    outcome: ExportOutcome,
+    reason: ExportReason,
+    delivery: ExportDelivery
+  ) => {
+    const current = this.styleSettings;
+    const saved = (account.styles ?? []).map((style) =>
+      savedStylePreset(style.id, style.name, style.settings)
+    );
+    const style =
+      findStyle(current, BUILT_IN_STYLES)?.id ?? (findStyle(current, saved) ? "saved" : "custom");
+    trackExport({
+      format,
+      source: this.post ? this.platform : "sample",
+      outcome,
+      reason,
+      delivery,
+      style,
+      frame: this.frameEnabled ? this.framePreset : "off",
+      signedIn: account.isSignedIn,
+      device: isTouchDevice() ? "touch" : "desktop",
+      seconds: (performance.now() - started) / 1000,
+    });
   };
 
   private trackResult = (format: ExportFormat, started: number, delivery: Delivery | null) =>
@@ -434,7 +485,13 @@ class EditorState {
   };
 
   private saveFile = (blob: Blob, name: string) => {
-    downloadBlob(blob, name);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.download = name;
+    link.href = url;
+    link.click();
+    // Revoking at once cancels the download in some WebKit versions.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return "download" as const;
   };
 
@@ -456,7 +513,7 @@ class EditorState {
       this.trackResult("png", started, await this.deliver(blob, "png"));
     } catch (error) {
       this.trackError("png", started, error);
-      alertError(error);
+      alert(error instanceof Error ? error.message : "Something went wrong");
     } finally {
       this.isDownloading = false;
     }
@@ -478,13 +535,15 @@ class EditorState {
       const post = this.post;
       const altText = this.alt.text;
       const image = await fitShareImage(await this.capturePng());
+      const user = account.user;
+      const wantsThumbnail = user?.historyEnabled && user.thumbnailsEnabled && user.thumbnailsAvailable;
       const exportId = await account.recordExport(
         { ...post, kind: "png", settings: this.defaultsSnapshot() },
-        wantsThumbnail() ? () => thumbnailFromBlob(image) : undefined
+        wantsThumbnail ? () => thumbnailFromBlob(image) : undefined
       );
       this.shareLink = await account.createShare({ ...post, altText, exportId }, image);
     } catch (error) {
-      alertError(error);
+      alert(error instanceof Error ? error.message : "Something went wrong");
     } finally {
       this.isSharing = false;
     }
@@ -568,7 +627,7 @@ class EditorState {
       this.trackResult(format, started, await this.deliver(blob, kind));
     } catch (error) {
       this.trackError(format, started, error);
-      alertError(error);
+      alert(error instanceof Error ? error.message : "Something went wrong");
     } finally {
       this.isDownloading = false;
       this.animatedProgress = null;

@@ -10,7 +10,7 @@ export const formatCount = (count: number) => {
 };
 
 // Compact relative age: "now", "5m", "3h", "2d", "4mo", "1y"
-const formatAgo = (createdUtc: number, now = Date.now()) => {
+export const formatAgo = (createdUtc: number, now = Date.now()) => {
   const seconds = Math.max(0, Math.floor(now / 1000 - createdUtc));
   const units: Array<[number, string]> = [
     [31_536_000, "y"],

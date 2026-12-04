@@ -2,9 +2,9 @@
 // down. Every action takes rows first and images second, like the deletes.
 
 import { deleteShareImages, shareStore } from "./shares";
-import { LIVE_STATUSES, preservedKey, shareKey, UP_STATUSES } from "./sharesCore";
+import { preservedKey, shareKey, UP_STATUSES } from "./sharesCore";
 
-const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
+export const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
 
 export const isAdminAction = (input: unknown): input is AdminAction =>
@@ -37,7 +37,7 @@ export const runAdminAction = async (
       resolveReports(db, id, now),
       db
         .prepare(
-          `UPDATE shares SET status = 'live', reports = 0, restored_at = ? WHERE id = ? AND status IN ${LIVE_STATUSES} RETURNING id`
+          "UPDATE shares SET status = 'live', reports = 0, restored_at = ? WHERE id = ? AND status IN ('live', 'held') RETURNING id"
         )
         .bind(now, id),
     ]);

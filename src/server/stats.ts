@@ -27,14 +27,24 @@ export const writeStat = (point: DataPoint) => {
   }
 };
 
-export const countAnimated = (result: AnimatedResult) => writeStat(animatedDataPoint(result, buildName()));
+export const countAnimated = (result: AnimatedResult) => {
+  try {
+    writeStat(animatedDataPoint(result, buildName()));
+  } catch {
+    // Best effort.
+  }
+};
 
 // A post loaded from a site, whether or not Cloudflare's cache answered.
 // Sampled like the page's export counts.
 export const countLoad = (source: LoadSource, response: Response) => {
-  const sample = statsSample();
-  if (response.ok && Math.random() < 1 / sample) {
-    writeStat(loadDataPoint(source, buildName(), sample));
+  try {
+    const sample = statsSample();
+    if (response.ok && Math.random() < 1 / sample) {
+      writeStat(loadDataPoint(source, buildName(), sample));
+    }
+  } catch {
+    // Best effort.
   }
   return response;
 };

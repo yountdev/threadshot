@@ -32,12 +32,8 @@ export default {
       }
     }
     if (env.THUMBNAILS) {
-      try {
-        const result = await cleanupThumbnails(env.THUMBNAILS, env.DB, env.LIMITS ?? null, Date.now());
-        console.log("thumbnail cleanup", JSON.stringify(result));
-      } catch (error) {
-        console.error("thumbnail cleanup failed", error);
-      }
+      const result = await cleanupThumbnails(env.THUMBNAILS, env.DB, env.LIMITS ?? null, Date.now());
+      console.log("thumbnail cleanup", JSON.stringify(result));
     }
   },
 };

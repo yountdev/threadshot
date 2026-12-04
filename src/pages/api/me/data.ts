@@ -53,7 +53,7 @@ export const GET: APIRoute = async (context) => {
       passkeys: (passkeys.results as { name: string; created_at: number; last_used_at: number | null }[]).map(
         (row) => ({ name: row.name, createdAt: iso(row.created_at), lastUsedAt: iso(row.last_used_at) })
       ),
-      styles: (styles.results as StyleRow[]).map((row) => {
+      styles: (styles.results as unknown as StyleRow[]).map((row) => {
         const { name, settings } = toStyle(row);
         return { name, settings, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) };
       }),
@@ -76,7 +76,7 @@ export const GET: APIRoute = async (context) => {
         title: row.title,
         altText: row.alt_text,
       })),
-      exports: (exports.results as ExportRow[]).map((row) => ({
+      exports: (exports.results as unknown as ExportRow[]).map((row) => ({
         ...toExport(row),
         createdAt: iso(row.created_at),
         pinnedAt: iso(row.pinned_at),

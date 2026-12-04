@@ -1,8 +1,7 @@
 <script lang="ts">
   import Export from "phosphor-svelte/lib/Export";
 
-  import { editor } from "../../lib/editor.svelte";
-  import { canShareFile } from "../../lib/exportFile";
+  import { canShareFile, editor } from "../../lib/editor.svelte";
   import AltText from "./AltText.svelte";
 
   const isVideo = $derived(editor.exported?.file.type.startsWith("video/") ?? false);

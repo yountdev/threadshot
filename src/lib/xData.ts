@@ -1,11 +1,10 @@
 import type { XPost } from "../types/x";
-import { fetchChecked } from "./apiFetch";
 import { sanitizeHtml } from "./sanitizeHtml";
 
 const isHttpsUrl = (value: unknown) =>
   value === undefined || (typeof value === "string" && value.startsWith("https://"));
 
-const isXPost = (value: unknown, depth = 0): value is XPost => {
+export const isXPost = (value: unknown, depth = 0): value is XPost => {
   const post = value as Partial<XPost> | null;
   return (
     typeof post === "object" &&
@@ -14,6 +13,7 @@ const isXPost = (value: unknown, depth = 0): value is XPost => {
     typeof post.html === "string" &&
     (post.fullHtml === undefined || typeof post.fullHtml === "string") &&
     (post.communityNote === undefined || typeof post.communityNote === "string") &&
+    (post.lang === undefined || typeof post.lang === "string") &&
     typeof post.createdUtc === "number" &&
     typeof post.author?.name === "string" &&
     typeof post.author.handle === "string" &&
@@ -42,27 +42,21 @@ export const cleanedXPost = (post: XPost): XPost => ({
   parent: post.parent && cleanedXPost(post.parent),
 });
 
-// A post and its replies, as the Bluesky and Mastodon routes send them.
-export const isXThread = (value: unknown): value is { post: XPost; replies: XPost[] } => {
-  const thread = value as { post?: unknown; replies?: unknown } | null;
-  return (
-    typeof thread === "object" &&
-    thread !== null &&
-    isXPost(thread.post) &&
-    Array.isArray(thread.replies) &&
-    thread.replies.every((reply) => isXPost(reply))
-  );
+export const fetchXPost = async (
+  id: string,
+  signal?: AbortSignal
+): Promise<XPost> => {
+  const res = await fetch(`/api/x?${new URLSearchParams({ id })}`, { signal });
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = (body as { error?: unknown } | null)?.error;
+    throw new Error(typeof message === "string" ? message : `Request failed (${res.status})`);
+  }
+  if (!isXPost(body)) {
+    throw new Error("X sent a post this app can't read.");
+  }
+  return cleanedXPost(body);
 };
-
-export const fetchXPost = async (id: string, signal?: AbortSignal): Promise<XPost> =>
-  cleanedXPost(
-    await fetchChecked(
-      `/api/x?${new URLSearchParams({ id })}`,
-      isXPost,
-      "X sent a post this app can't read.",
-      signal
-    )
-  );
 
 export const fetchXReplies = async (
   id: string,
@@ -74,4 +68,18 @@ export const fetchXReplies = async (
     throw new Error("Could not load the replies.");
   }
   return body.filter((reply) => isXPost(reply)).map(cleanedXPost);
+};
+
+// Null when X has no translation for the post.
+export const fetchXTranslation = async (
+  id: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<string | null> => {
+  const res = await fetch(`/api/x-translate?${new URLSearchParams({ id, lang })}`, { signal });
+  const body = (await res.json().catch(() => null)) as { html?: unknown } | null;
+  if (!res.ok || (typeof body?.html !== "string" && body?.html !== null)) {
+    throw new Error("Could not load the translation.");
+  }
+  return body.html === null ? null : sanitizeHtml(body.html);
 };

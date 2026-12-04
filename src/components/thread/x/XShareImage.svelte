@@ -4,7 +4,7 @@
   import Repeat from "phosphor-svelte/lib/Repeat";
   import Star from "phosphor-svelte/lib/Star";
 
-  import { formatCount } from "../../../lib/format";
+  import { formatCount } from "../../../functions/util/format";
   import { editor } from "../../../lib/editor.svelte";
   import { pickEntries, type PickNode } from "../../../lib/pickComments";
   import { shownXReplies } from "../../../lib/shownThread";

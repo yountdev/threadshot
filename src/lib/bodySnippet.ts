@@ -1,7 +1,6 @@
-import { PREVIEW_ID } from "./editor.svelte";
 import { sanitizeHtml } from "./sanitizeHtml";
 
-const BODY_SELECTOR = `#${PREVIEW_ID} [data-post-body]`;
+const BODY_SELECTOR = "#reddit-preview [data-post-body]";
 const BLOCK_SELECTOR = "blockquote, h1, h2, h3, h4, h5, h6, hr, ol, p, pre, table, ul";
 
 const hasText = (range: Range) => range.toString().trim() !== "";

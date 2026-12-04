@@ -3,7 +3,6 @@
 // Shared by the home page's link fields and /open (the share target).
 
 import { isKnownMastodonHost, mastodonEditorPath, mastodonStatusFrom } from "./mastodon.ts";
-import type { Platform } from "./platforms.ts";
 
 const X_HOSTS =
   /^(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com$/i;
@@ -23,7 +22,7 @@ const REDDIT_SHARE_PATH = /^\/r\/([\w-]+)\/s\/([\w-]+)/;
 
 // The post id in an x.com or twitter.com link, or null for anything else.
 // `ownHost` is the host this page is served from (a preview or local copy).
-const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
+export const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
   X_HOSTS.test(url.hostname) ||
   OWN_HOSTS.test(url.hostname) ||
   (ownHost !== undefined && url.host === ownHost)
@@ -32,7 +31,7 @@ const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
 
 // The item id in a news.ycombinator.com/item?id= link, or null. A story and a
 // comment both use it.
-const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
+export const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
   const isHnHost =
     HN_HOSTS.test(url.hostname) ||
     OWN_HOSTS.test(url.hostname) ||
@@ -51,6 +50,8 @@ export const bskyRefFrom = (url: URL, ownHost?: string): string | null => {
   const match = isBskyHost ? BSKY_POST_PATH.exec(url.pathname) : null;
   return match ? `${match[1].toLowerCase()}/${match[2]}` : null;
 };
+
+export type Platform = "x" | "reddit" | "hn" | "bsky" | "mastodon";
 
 export interface LinkTarget {
   platform: Platform;
@@ -89,9 +90,7 @@ export const editorTargetFor = (
   if (post) {
     params.set("sub", post[1]);
     params.set("postId", post[2]);
-    if (post[3]) {
-      params.set("commentId", post[3]);
-    }
+    if (post[3]) params.set("commentId", post[3]);
   } else if (share) {
     params.set("sub", share[1]);
     params.set("share", share[2]);

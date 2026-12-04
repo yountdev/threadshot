@@ -39,13 +39,10 @@ export const methodsFor = (device: Device): SendMethod[] => {
 // Safari one, which is installed on a Mac.
 export type ExtensionBrowser = "safari" | "chrome" | "edge" | "firefox";
 
-// Checked in order: Edge also says it's Chrome.
-const EXTENSION_BROWSERS: [RegExp, ExtensionBrowser][] = [
-  [/iPhone|iPad|iPod/, "safari"],
-  [/\bEdg\//, "edge"],
-  [/\bFirefox\//, "firefox"],
-  [/\b(Chrome|Chromium)\//, "chrome"],
-];
-
-export const extensionBrowserFor = (userAgent: string): ExtensionBrowser =>
-  EXTENSION_BROWSERS.find(([pattern]) => pattern.test(userAgent))?.[1] ?? "safari";
+export const extensionBrowserFor = (userAgent: string): ExtensionBrowser => {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return "safari";
+  if (/\bEdg\//.test(userAgent)) return "edge";
+  if (/\bFirefox\//.test(userAgent)) return "firefox";
+  if (/\b(Chrome|Chromium)\//.test(userAgent)) return "chrome";
+  return "safari";
+};

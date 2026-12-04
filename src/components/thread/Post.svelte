@@ -4,7 +4,7 @@
   import Clock from "phosphor-svelte/lib/Clock";
   import Medal from "phosphor-svelte/lib/Medal";
 
-  import { formatCount } from "../../lib/format";
+  import { formatCount } from "../../functions/util/format";
   import { editor } from "../../lib/editor.svelte";
   import type { RedditSubmission } from "../../types/reddit";
   import Avatar from "./Avatar.svelte";

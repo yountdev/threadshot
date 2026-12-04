@@ -1,8 +1,7 @@
 import type { APIRoute } from "astro";
 
-import { requireUser, unavailable } from "../../../../server/accounts";
+import { fail, json, requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
-import { fail, json } from "../../../../server/http";
 
 export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);

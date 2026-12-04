@@ -119,7 +119,7 @@ export const BUILT_IN_STYLES: readonly StylePreset[] = [
 const isUnseen = (key: StyleKey, current: Partial<StyleSettings>) =>
   key.startsWith("frame") && key !== "frameEnabled" && current.frameEnabled === false;
 
-const matchesStyle = (
+export const matchesStyle = (
   current: Partial<StyleSettings>,
   style: StylePreset
 ) =>

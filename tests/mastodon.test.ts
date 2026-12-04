@@ -5,18 +5,18 @@ import { xAltText, type AltOptions } from "../src/lib/altText.ts";
 import { editorTargetFor, editorTargetInText, mastodonTargetInText } from "../src/lib/links.ts";
 import { isPublicHost, mastodonStatusFrom, parseMastodonParam } from "../src/lib/mastodon.ts";
 import { pasteActionFor, platformName } from "../src/lib/pasteAnywhere.ts";
-import { applyCensoring } from "../src/lib/censorText.ts";
+import { applyCensoring } from "../src/functions/util/censorText.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {
   fetchMastodonThread,
   isMastodonMediaHost,
   isMastodonServer,
+  MastodonApiError,
   mastodonHtml,
   mediaHostsOf,
   rememberMediaHosts,
   type Verdicts,
 } from "../src/server/mastodon.ts";
-import { UpstreamError } from "../src/server/upstream.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -252,7 +252,7 @@ test("another host must show it runs Mastodon before a post is asked for", async
   const { store, verdicts } = memoryCache();
   await assert.rejects(
     fetchMastodonThread({ host: "blog.example.org", id: "1" }, verdicts),
-    (error) => error instanceof UpstreamError && error.status === 422
+    (error) => error instanceof MastodonApiError && error.status === 422
   );
   assert.deepEqual(asked, ["https://blog.example.org/api/v1/instance"]);
   assert.equal(store.get("https://threadshot.app/__mastodon/server/blog.example.org"), "0");
@@ -283,13 +283,13 @@ test("redirects, sign-in walls and huge answers are refused", async () => {
     new Response(null, { status: 302, headers: { location: "http://10.0.0.1/" } })) as typeof fetch;
   await assert.rejects(
     fetchMastodonThread({ host: "mastodon.social", id: "1" }, verdicts),
-    (error) => error instanceof UpstreamError && error.status === 502
+    (error) => error instanceof MastodonApiError && error.status === 502
   );
 
   globalThis.fetch = (async () => new Response("{}", { status: 401 })) as typeof fetch;
   await assert.rejects(
     fetchMastodonThread({ host: "mastodon.social", id: "1" }, verdicts),
-    (error) => error instanceof UpstreamError && error.status === 403
+    (error) => error instanceof MastodonApiError && error.status === 403
   );
 
   globalThis.fetch = (async () =>
@@ -298,7 +298,7 @@ test("redirects, sign-in walls and huge answers are refused", async () => {
     })) as typeof fetch;
   await assert.rejects(
     fetchMastodonThread({ host: "mastodon.social", id: "1" }, verdicts),
-    (error) => error instanceof UpstreamError && error.status === 502
+    (error) => error instanceof MastodonApiError && error.status === 502
   );
 });
 

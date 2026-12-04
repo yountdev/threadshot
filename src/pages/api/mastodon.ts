@@ -1,33 +1,63 @@
-import type { APIContext } from "astro";
+import type { APIContext, APIRoute } from "astro";
 
 import { isKnownMastodonHost, parseMastodonParam, type MastodonRef } from "../../lib/mastodon";
-import { fetchMastodonThread, rememberMediaHosts, type Verdicts } from "../../server/mastodon";
-import { NOT_FOUND_CACHE, sourceRoute, THREAD_CACHED } from "../../server/sourceRoute";
+import { edgeCached } from "../../server/edge";
+import { countLoad } from "../../server/stats";
+import {
+  fetchMastodonThread,
+  MastodonApiError,
+  rememberMediaHosts,
+  type Verdicts,
+} from "../../server/mastodon";
+import { json, NOT_CACHED, NOT_FOUND_CACHE, refuseXClient, refuseXRateLimit } from "../../server/xApi";
 
+// Replies keep coming, so a thread is kept for ten minutes, as on HN.
+const CACHED = { "Cache-Control": "public, max-age=120, s-maxage=600" };
 // "Not a Mastodon server" is kept as long as the verdict behind it.
 const NOT_MASTODON_CACHE = { "Cache-Control": "public, max-age=600, s-maxage=3600" };
+
+export const GET: APIRoute = async (context) => {
+  const refused = refuseXClient(context);
+  if (refused) {
+    return refused;
+  }
+
+  const ref = parseMastodonParam(context.url.searchParams.get("post"));
+  if (!ref) {
+    return json({ error: "That isn't a link to a post." }, 400, NOT_CACHED);
+  }
+
+  return countLoad("mastodon", await edgeCached(context, () => load(ref, context)));
+};
 
 const verdictsFor = (context: APIContext): Verdicts => ({
   cache: typeof caches === "undefined" ? null : caches.default,
   origin: context.url.origin,
 });
 
+// Only requests the cache can't answer count toward the visitor's limit, and
+// hosts off the known list have a tighter one.
 const load = async (ref: MastodonRef, context: APIContext) => {
-  const verdicts = verdictsFor(context);
-  const thread = await fetchMastodonThread(ref, verdicts);
-  // Before answering, so the pictures it asks for next are allowed.
-  await rememberMediaHosts(thread, verdicts);
-  return thread;
-};
+  const refused = await refuseXRateLimit(
+    context,
+    isKnownMastodonHost(ref.host) ? "MASTODON_API_LIMIT" : "MASTODON_LOOKUP_LIMIT",
+    "Too many posts loaded at once. Wait a minute and try again."
+  );
+  if (refused) {
+    return refused;
+  }
 
-// Hosts off the known list have a tighter limit.
-export const GET = sourceRoute({
-  parse: (params) => parseMastodonParam(params.get("post")),
-  invalid: "That isn't a link to a post.",
-  limit: (ref) => (isKnownMastodonHost(ref.host) ? "MASTODON_API_LIMIT" : "MASTODON_LOOKUP_LIMIT"),
-  load,
-  cache: THREAD_CACHED,
-  errorCache: { 404: NOT_FOUND_CACHE, 422: NOT_MASTODON_CACHE },
-  noAnswer: "That server did not answer. Try again in a moment.",
-  stat: "mastodon",
-});
+  const verdicts = verdictsFor(context);
+  try {
+    const thread = await fetchMastodonThread(ref, verdicts);
+    // Before answering, so the pictures it asks for next are allowed.
+    await rememberMediaHosts(thread, verdicts);
+    return json(thread, 200, CACHED);
+  } catch (error) {
+    const status = error instanceof MastodonApiError ? error.status : 502;
+    const message = error instanceof MastodonApiError ? error.message : "That server did not answer. Try again in a moment.";
+    const headers =
+      status === 422 ? NOT_MASTODON_CACHE : status === 404 ? NOT_FOUND_CACHE : NOT_CACHED;
+    return json({ error: message }, status, headers);
+  }
+};
