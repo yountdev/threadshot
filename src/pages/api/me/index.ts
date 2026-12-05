@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { env } from "cloudflare:workers";
 
 import {
   currentUserId,
@@ -9,6 +10,7 @@ import {
   unavailable,
 } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
+import { isAdmin } from "../../../server/adminStats";
 import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
 import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL } from "../../../server/shares";
@@ -63,6 +65,7 @@ export const GET: APIRoute = async (context) => {
         historyEnabled: userRow.history_enabled === 1,
         thumbnailsEnabled: userRow.thumbnails_enabled === 1,
         thumbnailsAvailable: thumbnailStore() !== null,
+        isAdmin: isAdmin(userId, env.ADMIN_USER_IDS),
         settings: settingsRow ? JSON.parse(settingsRow.settings) : null,
         settingsVersion: settingsRow?.version ?? 0,
         passkeys: (passkeys.results as PasskeyRow[]).map((row) => ({

@@ -21,10 +21,20 @@ export interface AccountUser {
   thumbnailsEnabled: boolean;
   // False on a version of the site without thumbnail storage.
   thumbnailsAvailable: boolean;
+  // Only for listed admins; the routes behind it check again.
+  isAdmin: boolean;
   settings: Record<string, unknown> | null;
   settingsVersion: number;
   passkeys: Passkey[];
   recoveryCodesLeft: number;
+}
+
+export interface PhotoUploadSettings {
+  url: string | null;
+  hasKey: boolean;
+  usingDefaultUrl: boolean;
+  defaultUrl: string | null;
+  usingDefaultKey: boolean;
 }
 
 export interface SavedStyle {
@@ -399,6 +409,22 @@ class AccountStore {
     const data: { expiresAt?: number } = await res.json().catch(() => ({}));
     return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? expiresAt };
   };
+
+  // Beta: sends the image to the photo service and returns its link.
+  uploadToPhotoService = async (image: Blob) => {
+    const res = await request("/api/admin/photo-upload", {
+      method: "POST",
+      headers: { "Content-Type": image.type },
+      body: image,
+    });
+    return ((await res.json()) as { url: string }).url;
+  };
+
+  photoUploadSettings = () => send<PhotoUploadSettings>("/api/admin/photo-upload/settings", "GET");
+
+  // null puts a value back to the server's default.
+  savePhotoUploadSettings = (change: { url?: string | null; key?: string | null }) =>
+    send<PhotoUploadSettings>("/api/admin/photo-upload/settings", "PUT", change);
 
   listShares = () => send<{ shares: PublicLink[]; available: boolean }>("/api/me/shares", "GET");
 

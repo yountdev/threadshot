@@ -34,6 +34,7 @@ dist
 .vercel
 .wrangler
 .dev.vars*
+!.dev.vars.example
 
 # Editors and tools
 .claude/

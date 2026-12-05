@@ -13,6 +13,8 @@
   // ANALYTICS "off" stops the anonymous usage counts; STATS_SAMPLE sends 1 in
   // N of them. ADMIN_USER_IDS and ANALYTICS_READ_TOKEN (Account Analytics
   // Read) are Worker secrets that open /admin/stats.
+  // PHOTO_UPLOAD_URL and PHOTO_UPLOAD_KEY are Worker secrets: the default for
+  // "Upload to photo service" (beta), which can be overridden in settings.
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30",
     "ANALYTICS": "on",
@@ -100,6 +102,12 @@
       "name": "X_TRANSLATE_LIMIT",
       "namespace_id": "1014",
       "simple": { "limit": 60, "period": 60 }
+    },
+    // Per admin: uploads to the photo service (/api/admin/photo-upload).
+    {
+      "name": "PHOTO_UPLOAD_LIMIT",
+      "namespace_id": "1015",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
   // Anonymous usage counts (src/lib/statsEvent.ts), kept by Cloudflare for
@@ -155,7 +163,8 @@
       { "name": "STATS_LIMIT", "namespace_id": "2011", "simple": { "limit": 60, "period": 60 } },
       { "name": "SHARE_LIMIT", "namespace_id": "2012", "simple": { "limit": 10, "period": 60 } },
       { "name": "REPORT_LIMIT", "namespace_id": "2013", "simple": { "limit": 5, "period": 60 } },
-      { "name": "X_TRANSLATE_LIMIT", "namespace_id": "2014", "simple": { "limit": 60, "period": 60 } }
+      { "name": "X_TRANSLATE_LIMIT", "namespace_id": "2014", "simple": { "limit": 60, "period": 60 } },
+      { "name": "PHOTO_UPLOAD_LIMIT", "namespace_id": "2015", "simple": { "limit": 10, "period": 60 } }
     ],
     "analytics_engine_datasets": [
       { "binding": "EVENTS", "dataset": "threadshot_events_preview" }

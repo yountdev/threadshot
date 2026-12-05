@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Check from "phosphor-svelte/lib/Check";
+  import CloudArrowUp from "phosphor-svelte/lib/CloudArrowUp";
+  import Copy from "phosphor-svelte/lib/Copy";
   import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
@@ -221,7 +224,7 @@
 {#if editor.post && editor.alt}
   <button
     class="btn btn-secondary mt-2 w-full"
-    disabled={!canDownload || editor.isDownloading || editor.isSharing}
+    disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
     onclick={editor.getLink}
     type="button"
   >
@@ -233,6 +236,48 @@
       {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
     {/if}
   </button>
+{/if}
+
+{#if account.user?.isAdmin && editor.post}
+  <button
+    class="btn btn-secondary mt-2 w-full"
+    disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+    onclick={editor.uploadToPhotoService}
+    type="button"
+  >
+    {#if editor.isUploading}
+      <Spinner />
+      Uploading…
+    {:else}
+      <CloudArrowUp size={20} weight="bold" aria-hidden="true" />
+      Upload to photo service (Beta)
+    {/if}
+  </button>
+  {#if editor.photoLink}
+    <div class="mt-2 flex gap-2">
+      <label class="sr-only" for="photo-link">Photo service link</label>
+      <input
+        id="photo-link"
+        class="field min-w-0 flex-1 px-3 font-mono text-sm"
+        readonly
+        value={editor.photoLink}
+        onfocus={(event) => event.currentTarget.select()}
+      />
+      <button
+        class="btn btn-secondary shrink-0"
+        onclick={async () => (editor.photoCopied = await editor.copyPhotoLink())}
+        type="button"
+      >
+        {#if editor.photoCopied}
+          <Check size={20} weight="bold" aria-hidden="true" />
+          Copied
+        {:else}
+          <Copy size={20} weight="bold" aria-hidden="true" />
+          Copy
+        {/if}
+      </button>
+    </div>
+  {/if}
 {/if}
 
 {#if canDownload && editor.alt}

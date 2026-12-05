@@ -19,6 +19,7 @@ interface __BaseEnv_Env {
 	SHARE_LIMIT: RateLimit;
 	X_TRANSLATE_LIMIT: RateLimit;
 	REPORT_LIMIT: RateLimit;
+	PHOTO_UPLOAD_LIMIT: RateLimit;
 	EVENTS: AnalyticsEngineDataset;
 	ASSETS: Fetcher;
 	TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30";
@@ -29,6 +30,8 @@ interface __BaseEnv_Env {
 	ADMIN_USER_IDS?: string;
 	ANALYTICS_READ_TOKEN?: string;
 	SHARE_REPORT_KEY?: string;
+	PHOTO_UPLOAD_URL?: string;
+	PHOTO_UPLOAD_KEY?: string;
 }
 declare namespace Cloudflare {
 	interface Env extends __BaseEnv_Env {}

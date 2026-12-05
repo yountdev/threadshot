@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
 
-  import { account, errorMessage, type Passkey } from "../../lib/account.svelte";
+  import { account, errorMessage, type Passkey, type PhotoUploadSettings } from "../../lib/account.svelte";
   import { passkeyRemovalBlock, passkeyRemovalWarning } from "../../lib/passkeyRemoval";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
@@ -18,6 +18,9 @@
   let historyEnabled = $state(true);
   let thumbnailsEnabled = $state(false);
   let deleteButton = $state<HTMLButtonElement>();
+  let photo = $state<PhotoUploadSettings | null>(null);
+  let photoUrl = $state("");
+  let photoKey = $state("");
 
   const focusOnMount = (node: HTMLElement) => {
     node.focus();
@@ -37,6 +40,18 @@
     if (account.user) {
       historyEnabled = account.user.historyEnabled;
       thumbnailsEnabled = account.user.thumbnailsEnabled;
+    }
+  });
+
+  const showPhoto = (settings: PhotoUploadSettings) => {
+    photo = settings;
+    photoUrl = settings.usingDefaultUrl ? "" : (settings.url ?? "");
+    photoKey = "";
+  };
+
+  $effect(() => {
+    if (account.user?.isAdmin && !photo) {
+      account.photoUploadSettings().then(showPhoto, () => undefined);
     }
   });
 
@@ -125,6 +140,18 @@
       }
     });
   };
+
+  const savePhoto = (event: SubmitEvent) => {
+    event.preventDefault();
+    const change: { url: string | null; key?: string } = { url: photoUrl.trim() || null };
+    if (photoKey.trim()) {
+      change.key = photoKey.trim();
+    }
+    return run(async () => showPhoto(await account.savePhotoUploadSettings(change)));
+  };
+
+  const resetPhoto = () =>
+    run(async () => showPhoto(await account.savePhotoUploadSettings({ url: null, key: null })));
 
   const deleteAccount = () =>
     run(async () => {
@@ -333,6 +360,50 @@
     </section>
 
     <PublicLinks />
+
+    {#if user.isAdmin && photo}
+      <section class="flex flex-col gap-3">
+        <h2 class="heading text-2xl">Photo upload (Beta)</h2>
+        <form class="panel" onsubmit={savePhoto}>
+          <div class="setting-row flex-col items-stretch gap-2">
+            <label class="font-semibold" for="photo-url">Upload URL</label>
+            <input
+              id="photo-url"
+              class="field"
+              autocomplete="off"
+              maxlength="500"
+              placeholder={photo.defaultUrl ?? "https://"}
+              spellcheck="false"
+              type="url"
+              bind:value={photoUrl}
+            />
+            <span class="text-sm text-ink-2">Leave empty to use the server default.</span>
+          </div>
+          <div class="setting-row flex-col items-stretch gap-2">
+            <label class="font-semibold" for="photo-key">Key</label>
+            <input
+              id="photo-key"
+              class="field"
+              autocomplete="off"
+              maxlength="200"
+              spellcheck="false"
+              type="password"
+              bind:value={photoKey}
+            />
+            <span class="text-sm text-ink-2">
+              {photo.hasKey ? (photo.usingDefaultKey ? "Using server default" : "Saved") : "Not set"}.
+              Enter a new key to replace it.
+            </span>
+          </div>
+          <div class="setting-row flex-wrap items-center">
+            <button class="btn btn-primary btn-sm" disabled={isBusy} type="submit">Save</button>
+            <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={resetPhoto} type="button">
+              Reset to default
+            </button>
+          </div>
+        </form>
+      </section>
+    {/if}
 
     <section class="flex flex-col gap-3">
       <h2 class="heading text-2xl">Your data</h2>

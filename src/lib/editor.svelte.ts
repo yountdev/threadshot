@@ -203,6 +203,10 @@ class EditorState {
   // The public link just made with "Get a link", shown in its own dialog.
   shareLink = $state<{ id: string; url: string; expiresAt: number } | null>(null);
   isSharing = $state(false);
+  // The link from "Upload to photo service" (Beta), kept until the next upload.
+  photoLink = $state<string | null>(null);
+  photoCopied = $state(false);
+  isUploading = $state(false);
 
   constructor() {
     this.applyDefaults(readStoredDefaults());
@@ -496,6 +500,33 @@ class EditorState {
       alertError(error);
     } finally {
       this.isSharing = false;
+    }
+  };
+
+  uploadToPhotoService = async () => {
+    if (!this.post) {
+      return;
+    }
+    await this.finishChoosing();
+    this.isUploading = true;
+    this.photoLink = null;
+    this.photoCopied = false;
+    try {
+      this.photoLink = await account.uploadToPhotoService(await this.capturePng());
+      this.photoCopied = await this.copyPhotoLink();
+    } catch (error) {
+      alertError(error);
+    } finally {
+      this.isUploading = false;
+    }
+  };
+
+  copyPhotoLink = async () => {
+    try {
+      await navigator.clipboard.writeText(this.photoLink ?? "");
+      return true;
+    } catch {
+      return false;
     }
   };
 
