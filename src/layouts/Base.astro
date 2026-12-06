@@ -5,6 +5,7 @@ import LogoMark from "../components/LogoMark.svelte";
 import PasteAnywhere from "../components/PasteAnywhere.svelte";
 import SiteNav from "../components/SiteNav.svelte";
 
+import { OG_PAGES, ogSlug } from "../lib/ogPages";
 import { isStatsOn, parseSample } from "../lib/statsEvent";
 
 import "../styles/global.css";
@@ -25,6 +26,8 @@ interface Props {
 }
 
 const SITE_NAME = "threadshot.app";
+const DEFAULT_IMAGE_ALT =
+  "A Reddit thread and a post on X as clean images made with threadshot.app, which also supports Hacker News, Bluesky and Mastodon";
 
 // Read by src/lib/stats.ts: "off", or send 1 in this many export counts.
 const stats = isStatsOn(env.ANALYTICS) ? String(parseSample(env.STATS_SAMPLE)) : "off";
@@ -32,8 +35,8 @@ const stats = isStatsOn(env.ANALYTICS) ? String(parseSample(env.STATS_SAMPLE)) :
 const {
   title = "threadshot.app",
   description = "Turn posts from X, Reddit, Hacker News, Bluesky and Mastodon into clean, phone-sized images. Choose what to show, hide usernames, then download or share them. Free, no account needed.",
-  image = "/og.png",
-  imageAlt = "A Reddit thread and a post on X as clean images made with threadshot.app, which also supports Hacker News, Bluesky and Mastodon",
+  image: imageProp,
+  imageAlt: imageAltProp,
   imageSize = { width: 1200, height: 630, type: "image/png" },
   noindex = false,
   hasCanonical = true,
@@ -42,6 +45,11 @@ const {
 
 // Canonical host is threadshot.app (Cloudflare Workers), not a preview URL.
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogPage = OG_PAGES[Astro.url.pathname.replace(/\/$/, "")];
+const image = imageProp ?? (ogPage ? `/og/${ogSlug(Astro.url.pathname)}.png` : "/og.png");
+const imageAlt = imageAltProp ?? (ogPage
+  ? `${ogPage.title}, a page on threadshot.app`
+  : DEFAULT_IMAGE_ALT);
 const imageUrl = new URL(image, Astro.site);
 
 const repo = __REPOSITORY__;
