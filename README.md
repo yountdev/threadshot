@@ -49,7 +49,7 @@ user agent.
    with a script (source in [extension/](extension/)). Chrome, Edge and Firefox
    get beta extensions built from the bookmark's own script (see
    [browser-extension/](browser-extension/)), downloaded from the latest GitHub
-   release. See [threadshot.app/install-extension](https://threadshot.app/install-extension).
+   release. See [threadshot.app/docs/install-extension](https://threadshot.app/docs/install-extension).
 3. **The bookmark.** For every other desktop browser, including on Windows. Drag
    the "Send to threadshot.app" button to your bookmarks bar, open any Reddit
    post, and click it.
@@ -188,9 +188,11 @@ shows the commit without a version.
 
 - `/` - choose Reddit or X and how to send a post; `/#x`, `/#no-key`,
   `/#shortcut`, `/#extension`, `/#bookmark` and `/#key` open an option
-- `/get-a-key` - how to create a Reddit app and copy its client ID
-- `/install-extension` - how to install the Safari extension and the beta
-  Chrome, Edge and Firefox extensions
+- `/docs` - the guides: `/docs/express-mode` (setting up the Siri Shortcut's
+  Express Mode), `/docs/get-a-key` (creating a Reddit app and copying its
+  client ID) and `/docs/install-extension` (the Safari extension and the beta
+  Chrome, Edge and Firefox extensions). The old `/get-a-key` and
+  `/install-extension` paths redirect there
 - `/generate?sub=&postId=&commentId=` (or `sub=&share=`, `x=`, `sample=1`, `sample=x`, or `from=reddit`) - the editor
 - `/r/{sub}/comments/{id}/...` and `/r/{sub}/s/{code}` - reddit URLs with the
   host swapped; redirect to the editor

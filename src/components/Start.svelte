@@ -449,7 +449,7 @@
     {#snippet fasterLine()}
       <p class="text-sm text-ink-2">
         For a faster experience,
-        <a class="link" href="/get-a-key">request a key from Reddit</a>.
+        <a class="link" href="/docs/get-a-key">request a key from Reddit</a>.
       </p>
     {/snippet}
     {@render panel("faster", !isUsingKey, fasterLine)}

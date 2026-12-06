@@ -102,7 +102,7 @@
         />
         <a
           class="btn btn-secondary sm:shrink-0"
-          href="/get-a-key"
+          href="/docs/get-a-key"
           rel="noopener"
           target="_blank"
         >

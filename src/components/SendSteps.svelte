@@ -53,7 +53,7 @@
     { value: "curl", text: "curl" },
     { value: "git", text: "git clone" },
   ] as const;
-  const INSTALL_GUIDE = "/install-extension";
+  const INSTALL_GUIDE = "/docs/install-extension";
 
   const installCommand = $derived(INSTALL_COMMANDS[installTool]);
   const bookmark = bookmarkletHref(window.location.origin);
@@ -114,6 +114,7 @@
     sheet with the image. Make a key in <a class="link" href="/account">Settings</a> (it needs a free
     account), paste it at the top of the shortcut and turn on Express Mode. The image uses the
     default style, or a style code pasted beside the key.
+    <a class="link" href="/docs/express-mode">Set up Express Mode</a>
   </p>
 {/snippet}
 

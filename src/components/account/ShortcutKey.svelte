@@ -53,6 +53,7 @@
     straight to the Share sheet with the image. It signs in with this key. Paste it into the
     <span class="font-semibold">Shortcut key</span> field at the top of the shortcut, then turn
     on <span class="font-semibold">Express Mode</span>.
+    <a class="link" href="/docs/express-mode">Step-by-step guide</a>
   </p>
   <div class="panel">
     <div class="setting-row flex-wrap items-center">

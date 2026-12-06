@@ -1,0 +1,32 @@
+---
+import Base from "../../layouts/Base.astro";
+import { DOCS } from "../../lib/docs";
+---
+
+<Base title="Docs | Threadshot" description="Guides for the Siri Shortcut, the browser extension and Reddit API keys.">
+  <div class="mx-auto max-w-[1280px] px-4 py-10 md:py-16 lg:px-8">
+    <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Docs</h1>
+    <p class="mt-5 max-w-2xl text-lg leading-relaxed text-ink-2">
+      Setup guides for the Siri Shortcut, the browser extension and Reddit API keys.
+    </p>
+    <ol class="mt-10 border-t-2 border-ink">
+      {
+        DOCS.map((doc, index) => (
+          <li class="border-b border-line">
+            <a
+              class="group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-5 transition-colors duration-150 active:bg-line sm:grid-cols-[3.5rem_minmax(0,1fr)_auto] sm:py-6 pointer-fine:hover:bg-canvas"
+              href={doc.path}
+            >
+              <span class="heading row-span-2 text-2xl text-ink-2 tabular-nums sm:pl-3 sm:text-3xl">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <span class="heading text-2xl transition-colors duration-150 group-hover:text-accent sm:text-3xl">{doc.title}</span>
+              <svg class="row-span-2 mt-1 size-6 text-ink-2 transition-colors duration-150 group-hover:text-accent sm:mr-3" viewBox="0 0 256 256" aria-hidden="true"><path fill="currentColor" d="M224.49,136.49l-72,72a12,12,0,0,1-17-17L187,140H40a12,12,0,0,1,0-24H187L135.51,64.48a12,12,0,0,1,17-17l72,72A12,12,0,0,1,224.49,136.49Z" /></svg>
+              <span class="col-start-2 text-ink-2">{doc.summary}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</Base>

@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 
 // The editor and its redirects have no content of their own, so only the
 // pages worth finding are listed.
-const PAGES = ["/", "/get-a-key", "/install-extension", "/whats-new"];
+const PAGES = ["/", "/docs", "/docs/express-mode", "/docs/get-a-key", "/docs/install-extension", "/whats-new"];
 
 export const GET: APIRoute = ({ site }) =>
   new Response(

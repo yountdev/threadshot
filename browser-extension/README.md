@@ -1,7 +1,7 @@
 # Threadshot for Chrome, Edge and Firefox (Beta)
 
 End-user install steps live on the site:
-[threadshot.app/install-extension](https://threadshot.app/install-extension).
+[threadshot.app/docs/install-extension](https://threadshot.app/docs/install-extension).
 
 The extensions are built, not written by hand. Clicking the toolbar button
 runs the bookmark's own script (`bookmarkSource` in `src/lib/bookmarklet.ts`)

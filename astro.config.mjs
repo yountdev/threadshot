@@ -37,6 +37,10 @@ export default defineConfig({
   // Images or KV binding.
   adapter: cloudflare({ imageService: "passthrough" }),
   session: false,
+  redirects: {
+    "/get-a-key": "/docs/get-a-key",
+    "/install-extension": "/docs/install-extension",
+  },
   integrations: [svelte()],
   markdown: {
     shikiConfig: {

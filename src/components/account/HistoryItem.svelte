@@ -343,7 +343,7 @@
     {#if isKeyHintShown}
       <p class="text-sm text-ink-2" role="status">
         Reddit posts open with a Reddit key. Send this post from Reddit again to reopen it.
-        <a class="link" href="/get-a-key">Get a key</a>
+        <a class="link" href="/docs/get-a-key">Get a key</a>
       </p>
     {/if}
   </div>
