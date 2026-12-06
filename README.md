@@ -40,6 +40,11 @@ user agent.
    `node scripts/build-shortcut.mjs` on a Mac. The shortcut checks
    `/shortcut.json` on each run and offers to update when it is behind, so raise
    `SHORTCUT_VERSION` in that script whenever the shortcut's behavior changes.
+   **Express Mode**, a switch at the top of the shortcut, skips the editor:
+   the shortcut posts the link (or the thread) to `/api/express` with a key
+   made in Settings, and the Worker opens the editor in Browser Run with
+   `?render=1`, collects the PNG and sends it back for the Share sheet.
+   Signed-in accounts only, with daily caps in `src/server/exportQuota.ts`.
 2. **The browser extension.** A toolbar button. Safari on a Mac installs it
    with a script (source in [extension/](extension/)). Chrome, Edge and Firefox
    get beta extensions built from the bookmark's own script (see

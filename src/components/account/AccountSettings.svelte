@@ -7,6 +7,7 @@
   import Switch from "../ui/Switch.svelte";
   import PublicLinks from "./PublicLinks.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
+  import ShortcutKey from "./ShortcutKey.svelte";
 
   let error = $state("");
   let isBusy = $state(false);
@@ -360,6 +361,8 @@
     </section>
 
     <PublicLinks />
+
+    <ShortcutKey {day} />
 
     {#if user.isAdmin && photo}
       <section class="flex flex-col gap-3">

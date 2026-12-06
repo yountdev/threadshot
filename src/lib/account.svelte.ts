@@ -27,6 +27,8 @@ export interface AccountUser {
   settingsVersion: number;
   passkeys: Passkey[];
   recoveryCodesLeft: number;
+  // The key Express Mode in the Siri Shortcut signs in with.
+  shortcutKey: { createdAt: number; lastUsedAt: number | null } | null;
 }
 
 export interface PhotoUploadSettings {
@@ -344,6 +346,22 @@ class AccountStore {
     );
     await this.refresh();
     return recoveryCodes;
+  };
+
+  // Shown once: only its hash is kept.
+  newShortcutKey = async () => {
+    const { key, createdAt } = await send<{ key: string; createdAt: number }>("/api/me/shortcut-key", "POST");
+    if (this.user) {
+      this.user.shortcutKey = { createdAt, lastUsedAt: null };
+    }
+    return key;
+  };
+
+  removeShortcutKey = async () => {
+    await send("/api/me/shortcut-key", "DELETE");
+    if (this.user) {
+      this.user.shortcutKey = null;
+    }
   };
 
   setHistoryEnabled = async (historyEnabled: boolean) => {

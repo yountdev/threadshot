@@ -5,6 +5,7 @@ import {
   checkQuota,
   SITE_DAILY_LIMIT,
   ACCOUNT_DAILY_LIMIT,
+  EXPRESS_QUOTA,
   type QuotaStore,
   visitorHash,
 } from "../src/server/exportQuota.ts";
@@ -60,4 +61,13 @@ test("per-IP counts are keyed by a hash, never the raw address", async () => {
   assert.ok(keys.every((key) => !key.includes("203.0.113.7")));
   assert.ok(keys.includes(`animated:2026-11-30:ip:${await visitorHash("203.0.113.7")}`));
   assert.match(await visitorHash("203.0.113.7"), /^[0-9a-f]{32}$/);
+});
+
+test("Express Mode counts apart from animated exports", async () => {
+  const store = memoryStore();
+  for (let i = 0; i < EXPRESS_QUOTA.account; i++) {
+    await checkQuota(store, "a", { spend: true, now, limits: EXPRESS_QUOTA });
+  }
+  assert.equal((await checkQuota(store, "a", { now, limits: EXPRESS_QUOTA })).available, false);
+  assert.deepEqual(await checkQuota(store, "a", { now }), { available: true });
 });

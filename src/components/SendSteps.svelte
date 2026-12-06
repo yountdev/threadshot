@@ -109,6 +109,12 @@
       {@render step(2, share)}
     </ol>
   {/if}
+  <p class="text-sm text-ink-2">
+    <span class="font-semibold text-ink">Express Mode</span> skips the editor and opens the Share
+    sheet with the image. Make a key in <a class="link" href="/account">Settings</a> (it needs a free
+    account), paste it at the top of the shortcut and turn on Express Mode. The image uses the
+    default style, or a style code pasted beside the key.
+  </p>
 {/snippet}
 
 {#snippet betaExtensionSteps(browser: BetaExtension)}

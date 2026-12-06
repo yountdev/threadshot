@@ -37,7 +37,7 @@ export const GET: APIRoute = async (context) => {
     if (!userId) {
       return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
     }
-    const [user, settings, passkeys, codes] = await db.batch([
+    const [user, settings, passkeys, codes, shortcutKey] = await db.batch([
       db.prepare("SELECT created_at, history_enabled, thumbnails_enabled FROM users WHERE id = ?").bind(userId),
       db.prepare("SELECT settings, version FROM user_settings WHERE user_id = ?").bind(userId),
       db
@@ -50,6 +50,7 @@ export const GET: APIRoute = async (context) => {
           "SELECT COUNT(*) AS left FROM recovery_codes WHERE user_id = ? AND used_at IS NULL"
         )
         .bind(userId),
+      db.prepare("SELECT created_at, last_used_at FROM shortcut_keys WHERE user_id = ?").bind(userId),
     ]);
     const userRow = user.results[0] as
       | { created_at: number; history_enabled: number; thumbnails_enabled: number }
@@ -58,6 +59,7 @@ export const GET: APIRoute = async (context) => {
       return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
     }
     const settingsRow = settings.results[0] as { settings: string; version: number } | undefined;
+    const keyRow = shortcutKey.results[0] as { created_at: number; last_used_at: number | null } | undefined;
     return json({
       available: true,
       user: {
@@ -76,6 +78,7 @@ export const GET: APIRoute = async (context) => {
           lastUsedAt: row.last_used_at,
         })),
         recoveryCodesLeft: (codes.results[0] as { left: number } | undefined)?.left ?? 0,
+        shortcutKey: keyRow ? { createdAt: keyRow.created_at, lastUsedAt: keyRow.last_used_at } : null,
       },
     });
   } catch {

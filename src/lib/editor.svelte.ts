@@ -238,6 +238,9 @@ class EditorState {
     }
   }
 
+  // Express Mode's render page starts from a style code.
+  applyOptions = (options: Record<string, unknown>) => this.applyDefaults(options);
+
   defaultsSnapshot = () =>
     Object.fromEntries(SAVED_OPTIONS.map((key) => [key, this[key]]));
 
@@ -459,6 +462,8 @@ class EditorState {
       captureOptions(node, exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined))
     );
   };
+
+  renderPng = () => this.capturePng();
 
   download = async (share?: boolean) => {
     await this.finishChoosing();

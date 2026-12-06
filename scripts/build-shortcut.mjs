@@ -16,6 +16,12 @@
 // shortcut.json next to the shortcut. Copies installed before this check
 // worked can't ask, so they have to be reinstalled once.
 //
+// Express Mode: a switch at the top of the shortcut. When on, the shortcut
+// sends the link, or the Reddit thread read in Safari, to /api/express with
+// the account's shortcut key, and opens the Share sheet with the PNG it gets
+// back, so the site never opens. Signed-in accounts only (src/pages/api/express.ts).
+// Updating the shortcut replaces it, so the switch and key go back to empty.
+//
 // Reddit: iOS Safari refuses javascript: bookmarks, but a shortcut may run a
 // script on the page it was shared from, with the visitor's own Reddit session.
 // Shared from Safari, it reads the post and opens the editor in the same tab,
@@ -32,13 +38,18 @@ import { dirname, join } from "node:path";
 const origin = process.argv[2] ?? "https://threadshot.app";
 const outputPath = process.argv[3] ?? "public/threadshot.shortcut";
 
-const SHORTCUT_VERSION = 3;
+const SHORTCUT_VERSION = 4;
 
 // The shape of the fragment must match decodeThread in src/lib/threadLink.ts.
 // CompressionStream has thrown on input in the shortcut's script environment, so
 // a thread that can't be compressed is sent as it is rather than not at all.
-const script = `
+// In Express Mode it answers with what to send to /api/express instead of
+// opening the editor; THREAD_PREFIX matches src/server/expressCore.ts.
+const THREAD_PREFIX = "threadshot-thread:";
+const LINK_PREFIX = "threadshot-link ";
+const pageScript = (isExpress) => `
 const origin = ${JSON.stringify(origin)};
+const isExpress = ${isExpress};
 const compress = async (bytes) => {
   try {
     const compressor = new CompressionStream("gzip");
@@ -56,10 +67,18 @@ const read = async () => {
     if (!post) {
       return "Open a post on X first, then run this shortcut again.";
     }
+    if (isExpress) {
+      return ${JSON.stringify(LINK_PREFIX)} + location.href;
+    }
     location.href = origin + "/generate?x=" + post[1];
     return;
   }
   if (!/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
+    // Express Mode lets the site decide: Hacker News, Bluesky and Mastodon
+    // pages only need their link.
+    if (isExpress) {
+      return ${JSON.stringify(LINK_PREFIX)} + location.href;
+    }
     return "Open a post on X or Reddit first, then run this shortcut again.";
   }
   const path = location.pathname.replace(/\\/$/, "");
@@ -76,6 +95,9 @@ const read = async () => {
   // Safari loaded 1.9 MB URLs in testing and showed a blank page at 3.4 MB.
   if (encoded.length > 1900000) {
     return "This thread is too long to send.";
+  }
+  if (isExpress) {
+    return ${JSON.stringify(THREAD_PREFIX)} + encoded;
   }
   location.href = origin + "/generate?from=reddit#t=" + encoded;
 };
@@ -153,6 +175,29 @@ const latest = id();
 const latestVersion = id();
 const isOutdated = id();
 const updateMenu = id();
+const settings = id();
+const expressFlag = id();
+const isExpress = id();
+const expressSafari = id();
+const expressResult = id();
+const expressSendable = id();
+const expressPageInput = id();
+const expressText = id();
+const expressX = id();
+const isExpressX = id();
+const expressLinkInput = id();
+const isExpressReddit = id();
+const expressSafariUrl = id();
+const expressOtherInput = id();
+const rendered = id();
+const renderedType = id();
+const isRenderedText = id();
+const EXPRESS_ON = "express mode on";
+
+const REDDIT_IN_SAFARI = [
+  "Use Safari's Share button",
+  "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose threadshot.",
+];
 
 const variable = (reference) => ({ Type: "Variable", Variable: attachment(reference) });
 
@@ -172,6 +217,29 @@ const ifContains = (group, reference, value) =>
     WFInput: variable(reference),
   });
 
+
+const dictionaryField = (items) => ({
+  Value: { WFDictionaryFieldValueItems: items },
+  WFSerializationType: "WFDictionaryFieldValue",
+});
+const textItem = (key, value) => ({ WFItemType: 0, WFKey: textOf(key), WFValue: value });
+const booleanItem = (key, value) => ({
+  WFItemType: 4,
+  WFKey: textOf(key),
+  WFValue: { Value: value, WFSerializationType: "WFNumberSubstitutableState" },
+});
+const setting = (key) => ({
+  ...output(settings, "Dictionary"),
+  Aggrandizements: [{ Type: "WFDictionaryValueVariableAggrandizement", DictionaryKey: key }],
+});
+const EXPRESS_INPUT = "Express input";
+const expressInput = { Type: "Variable", VariableName: EXPRESS_INPUT };
+
+// Text actions feed the variable, which takes a single value.
+const setExpressInput = (uuid, value) => [
+  action("gettext", { UUID: uuid, WFTextActionText: value }),
+  action("setvariable", { WFVariableName: EXPRESS_INPUT, WFInput: attachment(output(uuid, "Text")) }),
+];
 
 const alert = (title, message) =>
   action("alert", {
@@ -220,6 +288,16 @@ const workflow = {
   // Only actions and conditions the first, Reddit-only version already used,
   // since "Get URLs from Input" lost a link shared from the X app.
   WFWorkflowActions: [
+    // Edited by hand in the Shortcuts app. The key comes from Settings on the site.
+    action("dictionary", {
+      UUID: settings,
+      WFItems: dictionaryField([
+        booleanItem("Express Mode", false),
+        textItem("Shortcut key", textOf("")),
+        textItem("Style code", textOf("")),
+      ]),
+    }),
+
     // Asks the site for the newest version. Being offline or the site being
     // down stops the shortcut here, as it would a few steps later anyway.
     action("downloadurl", { UUID: latest, WFURL: `${origin}/shortcut.json` }),
@@ -263,6 +341,82 @@ const workflow = {
     // t.co and other short links only show where they go once followed.
     action("url.expand", { UUID: expanded, URL: text(shortcutInput) }),
     toXEditor(expandedX, output(expanded, "Expanded URL")),
+
+    // A switch reads as Yes, 1 or true depending on the iOS version, and every
+    // If here checks text with "contains", so it becomes fixed text first.
+    action("text.replace", {
+      UUID: expressFlag,
+      WFInput: textOf(setting("Express Mode")),
+      WFReplaceTextRegularExpression: true,
+      WFReplaceTextCaseSensitive: false,
+      WFReplaceTextFind: "^\\s*(?:1|yes|true|on)\\s*$",
+      WFReplaceTextReplace: EXPRESS_ON,
+    }),
+    ifContains(isExpress, output(expressFlag, "Updated Text"), EXPRESS_ON),
+
+    ifContains(expressSafari, output(inputType, "Type"), "Safari"),
+    action("runjavascriptonwebpage", {
+      UUID: expressResult,
+      WFInput: attachment(shortcutInput),
+      WFJavaScript: pageScript(true),
+    }),
+    ifContains(expressSendable, output(expressResult, "JavaScript Result"), "threadshot-"),
+    ...setExpressInput(expressPageInput, text(output(expressResult, "JavaScript Result"))),
+    conditional(expressSendable, OTHERWISE),
+    action("showresult", { Text: text(output(expressResult, "JavaScript Result")) }),
+    action("exit"),
+    conditional(expressSendable, END_IF),
+    conditional(expressSafari, OTHERWISE),
+
+    // The server finds the post in the text, so both forms of the link go.
+    action("gettext", {
+      UUID: expressText,
+      WFTextActionText: textOf(output(expanded, "Expanded URL"), " ", shortcutInput),
+    }),
+    toXEditor(expressX, output(expressText, "Text")),
+    ifContains(isExpressX, output(expressX, "Updated Text"), X_EDITOR),
+    ...setExpressInput(expressLinkInput, text(output(expressText, "Text"))),
+    conditional(isExpressX, OTHERWISE),
+    ifContains(isExpressReddit, output(expanded, "Expanded URL"), "reddit.com"),
+    action("text.replace", {
+      UUID: expressSafariUrl,
+      WFInput: text(output(expanded, "Expanded URL")),
+      WFReplaceTextRegularExpression: true,
+      WFReplaceTextFind: "^https://",
+      WFReplaceTextReplace: "x-safari-https://",
+    }),
+    alert(...REDDIT_IN_SAFARI),
+    action("openurl", { WFInput: attachment(output(expressSafariUrl, "Updated Text")), Show: true }),
+    action("exit"),
+    conditional(isExpressReddit, OTHERWISE),
+    ...setExpressInput(expressOtherInput, text(output(expressText, "Text"))),
+    conditional(isExpressReddit, END_IF),
+    conditional(isExpressX, END_IF),
+    conditional(expressSafari, END_IF),
+
+    action("downloadurl", {
+      UUID: rendered,
+      WFURL: `${origin}/api/express`,
+      WFHTTPMethod: "POST",
+      ShowHeaders: true,
+      WFHTTPHeaders: dictionaryField([
+        textItem("Authorization", textOf("Bearer ", setting("Shortcut key"))),
+      ]),
+      WFHTTPBodyType: "JSON",
+      WFJSONValues: dictionaryField([
+        textItem("input", textOf(expressInput)),
+        textItem("style", textOf(setting("Style code"))),
+      ]),
+    }),
+    // Problems come back as plain text, the image as a PNG.
+    action("getitemtype", { UUID: renderedType, WFInput: attachment(output(rendered, "Contents of URL")) }),
+    ifContains(isRenderedText, output(renderedType, "Type"), "Text"),
+    action("showresult", { Text: text(output(rendered, "Contents of URL")) }),
+    conditional(isRenderedText, OTHERWISE),
+    action("share", { WFInput: attachment(output(rendered, "Contents of URL")) }),
+    conditional(isRenderedText, END_IF),
+    action("exit"),
+    conditional(isExpress, END_IF),
     ifContains(isExpandedX, output(expandedX, "Updated Text"), X_EDITOR),
     action("openurl", { WFInput: attachment(output(expandedX, "Updated Text")), Show: true }),
     conditional(isExpandedX, OTHERWISE),
@@ -271,7 +425,7 @@ const workflow = {
     action("runjavascriptonwebpage", {
       UUID: result,
       WFInput: attachment(shortcutInput),
-      WFJavaScript: script,
+      WFJavaScript: pageScript(false),
     }),
     conditional(problem, IF, {
       WFCondition: HAS_ANY_VALUE,
@@ -297,10 +451,7 @@ const workflow = {
       WFReplaceTextFind: "^https://",
       WFReplaceTextReplace: "x-safari-https://",
     }),
-    alert(
-      "Use Safari's Share button",
-      "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose threadshot."
-    ),
+    alert(...REDDIT_IN_SAFARI),
     action("openurl", { WFInput: attachment(output(safariUrl, "Updated Text")), Show: true }),
     conditional(isReddit, OTHERWISE),
     // What arrived is shown, to tell a missed share from an empty clipboard or

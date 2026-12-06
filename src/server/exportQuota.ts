@@ -1,12 +1,33 @@
-// Daily caps on animated (GIF/MP4) exports, per account, per IP address and
-// for the whole site, counted in KV. KV is eventually consistent, so a burst across
+// Daily caps on animated (GIF/MP4) exports and Express Mode images, per
+// account, per IP address and for the whole site, counted in KV. KV is eventually consistent, so a burst across
 // data centers can run a few past a cap; the per-minute limit covers that.
 
 import { DAY_SECONDS } from "../lib/time.ts";
 
 export const ACCOUNT_DAILY_LIMIT = 10;
-const VISITOR_DAILY_LIMIT = 30;
 export const SITE_DAILY_LIMIT = 200;
+
+export interface QuotaLimits {
+  prefix: string;
+  account: number;
+  visitor: number;
+  site: number;
+}
+
+export const ANIMATED_QUOTA: QuotaLimits = {
+  prefix: "animated",
+  account: ACCOUNT_DAILY_LIMIT,
+  visitor: 30,
+  site: SITE_DAILY_LIMIT,
+};
+
+// Rendered in Browser Run, whose Workers Free plan allows 10 minutes a day.
+export const EXPRESS_QUOTA: QuotaLimits = {
+  prefix: "express",
+  account: 20,
+  visitor: 30,
+  site: 50,
+};
 
 export interface QuotaStore {
   get(key: string): Promise<string | null>;
@@ -47,21 +68,22 @@ export const checkQuota = async (
     spend = false,
     now = new Date(),
     visitor,
-  }: { spend?: boolean; now?: Date; visitor?: string } = {}
+    limits = ANIMATED_QUOTA,
+  }: { spend?: boolean; now?: Date; visitor?: string; limits?: QuotaLimits } = {}
 ): Promise<QuotaResult> => {
-  const siteKey = `animated:${day(now)}`;
-  const accountKey = `animated:${day(now)}:user:${account}`;
-  const visitorKey = visitor ? `animated:${day(now)}:ip:${await visitorHash(visitor)}` : null;
+  const siteKey = `${limits.prefix}:${day(now)}`;
+  const accountKey = `${siteKey}:user:${account}`;
+  const visitorKey = visitor ? `${siteKey}:ip:${await visitorHash(visitor)}` : null;
   const [site, mine, here] = await Promise.all([
     count(store, siteKey),
     count(store, accountKey),
     visitorKey ? count(store, visitorKey) : 0,
   ]);
   const retryAfter = untilTomorrow(now);
-  if (site >= SITE_DAILY_LIMIT) {
+  if (site >= limits.site) {
     return { available: false, reason: "site", retryAfter };
   }
-  if (mine >= ACCOUNT_DAILY_LIMIT || here >= VISITOR_DAILY_LIMIT) {
+  if (mine >= limits.account || here >= limits.visitor) {
     return { available: false, reason: "account", retryAfter };
   }
   if (spend) {

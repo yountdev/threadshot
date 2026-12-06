@@ -20,6 +20,8 @@ interface __BaseEnv_Env {
 	X_TRANSLATE_LIMIT: RateLimit;
 	REPORT_LIMIT: RateLimit;
 	PHOTO_UPLOAD_LIMIT: RateLimit;
+	EXPRESS_LIMIT: RateLimit;
+	BROWSER: import("@cloudflare/puppeteer").BrowserWorker;
 	EVENTS: AnalyticsEngineDataset;
 	ASSETS: Fetcher;
 	TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30";
