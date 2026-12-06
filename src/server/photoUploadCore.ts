@@ -115,16 +115,18 @@ export interface PhotoUploadEnv {
 }
 
 // The account's own value when set, else the Worker's default. An invalid
-// stored or default URL counts as none.
+// stored or default URL counts as none. The Worker's key only ever goes to
+// the Worker's URL, so an account's own URL needs its own key.
 export const resolveConfig = (user: PhotoUploadSettings | null, env: PhotoUploadEnv) => {
   const own = user?.url ? validateUploadUrl(user.url) : null;
   const fallback = env.PHOTO_UPLOAD_URL ? validateUploadUrl(env.PHOTO_UPLOAD_URL) : null;
   const url = own?.ok ? own.url : fallback?.ok ? fallback.url : null;
-  const key = user?.key || env.PHOTO_UPLOAD_KEY || null;
+  const usingDefaultKey = !user?.key && !own?.ok;
+  const key = user?.key || (usingDefaultKey ? env.PHOTO_UPLOAD_KEY : null) || null;
   return {
     url,
     key,
     usingDefaultUrl: !own?.ok,
-    usingDefaultKey: !user?.key,
+    usingDefaultKey,
   };
 };

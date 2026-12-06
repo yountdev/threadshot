@@ -124,3 +124,11 @@ test("resolveConfig ignores an invalid stored URL and reports a missing key", ()
   assert.equal(config.key, null);
   assert.equal(resolveConfig(null, {}).url, null);
 });
+
+test("resolveConfig never sends the server key to the account's own URL", () => {
+  const env = { PHOTO_UPLOAD_URL: "https://photos.example.com/upload", PHOTO_UPLOAD_KEY: "server" };
+  const config = resolveConfig({ url: "https://other.example.com/up", key: null }, env);
+  assert.equal(config.url, "https://other.example.com/up");
+  assert.equal(config.key, null);
+  assert.equal(config.usingDefaultKey, false);
+});
