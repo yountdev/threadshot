@@ -1,5 +1,5 @@
 // Builds public/og.png (1200x630), the social preview image, from the real
-// renderer's sample Reddit thread and X post.
+// renderer's sample Reddit thread and X post. The copy lists every supported source.
 //
 //   npm run dev          (in another terminal)
 //   node scripts/og-image/build.mjs
@@ -22,7 +22,7 @@ const browser = await chromium.launch();
 const shot = await browser.newPage({ viewport: { width: 1200, height: 1000 }, deviceScaleFactor: 2 });
 await shot.goto(`${origin}/generate?sample=1`, { waitUntil: "domcontentloaded" });
 await shot.waitForSelector("#reddit-preview");
-await shot.getByText("Advanced", { exact: true }).click();
+await shot.getByText("Appearance", { exact: true }).click();
 await shot.getByText("Subreddit icon").click();
 await shot.getByText("Profile pictures").click();
 await shot.waitForTimeout(600);
