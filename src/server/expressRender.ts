@@ -6,7 +6,13 @@ interface RenderResult {
   png?: string;
   name?: string;
   error?: string;
+  post?: { sourceUrl?: unknown; title?: unknown };
+  settings?: unknown;
+  thumbnail?: string;
 }
+
+const bytesOf = (dataUrl: string) =>
+  Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (char) => char.charCodeAt(0));
 
 // Opens the editor in render mode and collects the PNG it makes with the same
 // code as a download. Browser Run stops a browser after 60 seconds on the
@@ -29,10 +35,12 @@ export const renderImage = async (binding: BrowserBinding, url: string) => {
     if (result.error || !result.png) {
       throw new RenderError(result.error || "The image couldn't be made.");
     }
-    const base64 = result.png.slice(result.png.indexOf(",") + 1);
     return {
-      bytes: Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
+      bytes: bytesOf(result.png),
       name: result.name || "threadshot.png",
+      post: result.post ?? null,
+      settings: result.settings ?? null,
+      thumbnail: result.thumbnail ? bytesOf(result.thumbnail) : null,
     };
   } catch (error) {
     if (error instanceof RenderError) {

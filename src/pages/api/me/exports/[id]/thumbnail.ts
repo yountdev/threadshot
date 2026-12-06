@@ -1,13 +1,9 @@
 import type { APIRoute } from "astro";
 
-import { nowMs, requireUser, unavailable } from "../../../../../server/accounts";
+import { requireUser, unavailable } from "../../../../../server/accounts";
 import { limitVisitor } from "../../../../../server/edge";
-import {
-  isThumbnail,
-  THUMBNAIL_MAX_BYTES,
-  THUMBNAIL_WINDOW_MS,
-  thumbnailKey,
-} from "../../../../../server/historyCore";
+import { saveThumbnail } from "../../../../../server/history";
+import { isThumbnail, THUMBNAIL_MAX_BYTES, thumbnailKey } from "../../../../../server/historyCore";
 import { fail, json } from "../../../../../server/http";
 import { thumbnailStore } from "../../../../../server/thumbnails";
 
@@ -67,58 +63,12 @@ export const PUT: APIRoute = async (context) => {
   if (length > THUMBNAIL_MAX_BYTES) {
     return fail(413, "That thumbnail is too large.");
   }
-  const key = thumbnailKey(auth.userId, id);
   try {
     const bytes = new Uint8Array(await context.request.arrayBuffer());
     if (!isThumbnail(bytes)) {
       return fail(400, "That thumbnail can't be saved.");
     }
-    const claimed = await auth.db
-      .prepare(
-        `UPDATE exports SET has_thumbnail = 1
-         WHERE id = ? AND user_id = ? AND has_thumbnail = 0 AND created_at >= ?
-           AND EXISTS (SELECT 1 FROM users WHERE id = ? AND thumbnails_enabled = 1)`
-      )
-      .bind(id, auth.userId, nowMs() - THUMBNAIL_WINDOW_MS, auth.userId)
-      .run();
-    if (claimed.meta.changes === 0) {
-      return json({ saved: false });
-    }
-    try {
-      await store.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });
-    } catch {
-      await auth.db
-        .prepare("UPDATE exports SET has_thumbnail = 0 WHERE id = ? AND user_id = ?")
-        .bind(id, auth.userId)
-        .run();
-      return unavailable();
-    }
-    // Deleters change rows before clearing R2, so a put that raced one is
-    // caught here and removed.
-    let kept: unknown = null;
-    try {
-      kept = await auth.db
-        .prepare(
-          `SELECT 1 AS ok FROM exports
-           WHERE id = ? AND user_id = ? AND has_thumbnail = 1
-             AND EXISTS (SELECT 1 FROM users WHERE id = ? AND thumbnails_enabled = 1)`
-        )
-        .bind(id, auth.userId, auth.userId)
-        .first();
-    } catch {
-      await store.delete(key);
-      await auth.db
-        .prepare("UPDATE exports SET has_thumbnail = 0 WHERE id = ? AND user_id = ?")
-        .bind(id, auth.userId)
-        .run()
-        .catch(() => {});
-      return unavailable();
-    }
-    if (!kept) {
-      await store.delete(key);
-      return json({ saved: false });
-    }
-    return json({ saved: true });
+    return json({ saved: await saveThumbnail(auth.db, store, auth.userId, id, bytes) });
   } catch {
     return unavailable();
   }

@@ -56,7 +56,8 @@ password. An account holds:
   deleting your account deletes it. In Express Mode, the shortcut sends the
   post's link, or for Reddit the thread it read in Safari, to the server, which
   opens it in a browser run by Cloudflare (Browser Run) to make the image. The
-  thread and the image aren't kept, and the export isn't added to your history.
+  thread and the image aren't kept. The export goes into your history like any
+  other when history is on.
 - **Pins and tags:** which history entries you pinned and when, and the tag
   names you add to entries (up to 30 per account). A tag goes when no entry
   has it any more, and clearing your history removes them all.

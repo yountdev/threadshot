@@ -33,6 +33,7 @@
     type UserIcons,
   } from "../lib/redditData";
   import { decodeStyle } from "../lib/styleCode";
+  import { thumbnailFromBlob } from "../lib/thumbnail";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
   import { textLength } from "../lib/cardWidth";
@@ -496,7 +497,17 @@
 
   const card = $derived(xPost ? xCard : hnThread ? hnCard : data ? redditCard : null);
 
-  const finishRender = (result: { png?: string; name?: string; error?: string }) => {
+  interface RenderResult {
+    png?: string;
+    name?: string;
+    error?: string;
+    // For export history, which the server records for the account.
+    post?: { sourceUrl: string; title: string };
+    settings?: Record<string, unknown>;
+    thumbnail?: string;
+  }
+
+  const finishRender = (result: RenderResult) => {
     (window as unknown as { __threadshotRender?: unknown }).__threadshotRender = result;
   };
 
@@ -547,8 +558,17 @@
       if (node) {
         await imagesLoaded(node);
       }
-      const png = await dataUrl(await editor.renderPng());
-      finishRender({ png, name: exportFileName(editor.alt?.slug ?? "", "png") });
+      const blob = await editor.renderPng();
+      const thumbnail = editor.post ? await thumbnailFromBlob(blob).catch(() => null) : null;
+      finishRender({
+        png: await dataUrl(blob),
+        name: exportFileName(editor.alt?.slug ?? "", "png"),
+        // Plain values: Browser Run reads the result as JSON, and a state
+        // proxy comes through empty.
+        post: editor.post ? { sourceUrl: editor.post.sourceUrl, title: editor.post.title } : undefined,
+        settings: editor.defaultsSnapshot(),
+        thumbnail: thumbnail ? await dataUrl(thumbnail) : undefined,
+      });
     } catch (error) {
       finishRender({ error: error instanceof Error ? error.message : "The image couldn't be made." });
     }

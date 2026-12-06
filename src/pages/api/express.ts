@@ -5,6 +5,9 @@ import { database, nowMs } from "../../server/accounts";
 import { limitVisitor, visitorOf } from "../../server/edge";
 import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota";
 import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore";
+import { recordExport, saveThumbnail } from "../../server/history";
+import { cleanExportEntry, isThumbnail } from "../../server/historyCore";
+import { thumbnailStore } from "../../server/thumbnails";
 import { renderImage, RenderError } from "../../server/expressRender";
 import { shortcutKeyUser } from "../../server/shortcutKeys";
 
@@ -19,6 +22,24 @@ const say = (status: number, message: string, headers: HeadersInit = {}) =>
 
 const NO_KEY =
   "Express Mode needs your shortcut key. Make one in Settings on threadshot.app, then paste it into the shortcut.";
+
+// Like an export from the editor, into history when the account keeps it.
+const saveToHistory = async (
+  db: D1Database,
+  userId: string,
+  image: Awaited<ReturnType<typeof renderImage>>,
+  waitUntil: (promise: Promise<unknown>) => void
+) => {
+  const entry = image.post && cleanExportEntry({ ...image.post, kind: "png", settings: image.settings });
+  if (!entry) {
+    return;
+  }
+  const saved = await recordExport(db, userId, entry, waitUntil);
+  const store = thumbnailStore();
+  if (saved.id && saved.thumbnail && store && image.thumbnail && isThumbnail(image.thumbnail)) {
+    await saveThumbnail(db, store, userId, saved.id, image.thumbnail);
+  }
+};
 
 const readBody = async (request: Request) => {
   try {
@@ -83,10 +104,12 @@ export const POST: APIRoute = async (context) => {
 
   try {
     const image = await renderImage(env.BROWSER, renderUrl(context.url.origin, target.path, style.code));
+    const waitUntil = (promise: Promise<unknown>) => context.locals.cfContext.waitUntil(promise);
     // Only an image made counts, so a busy or slow browser costs nothing.
-    context.locals.cfContext.waitUntil(
-      checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA }).catch(() => undefined)
-    );
+    waitUntil(checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA }).catch(() => undefined));
+    if ((await limitVisitor("HISTORY_LIMIT", context, userId)) === 0) {
+      waitUntil(saveToHistory(db, userId, image, waitUntil).catch(() => undefined));
+    }
     return new Response(image.bytes, {
       headers: {
         "Content-Type": "image/png",
