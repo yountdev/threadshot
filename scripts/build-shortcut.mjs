@@ -38,7 +38,7 @@ import { dirname, join } from "node:path";
 const origin = process.argv[2] ?? "https://threadshot.app";
 const outputPath = process.argv[3] ?? "public/threadshot.shortcut";
 
-const SHORTCUT_VERSION = 4;
+const SHORTCUT_VERSION = 5;
 
 // The shape of the fragment must match decodeThread in src/lib/threadLink.ts.
 // CompressionStream has thrown on input in the shortcut's script environment, so
@@ -191,6 +191,7 @@ const expressSafariUrl = id();
 const expressOtherInput = id();
 const rendered = id();
 const renderedType = id();
+const renderedImage = id();
 const isRenderedText = id();
 const EXPRESS_ON = "express mode on";
 
@@ -252,7 +253,8 @@ const workflow = {
   WFWorkflowClientVersion: "2607.0.5",
   WFWorkflowMinimumClientVersion: 900,
   WFWorkflowMinimumClientVersionString: "900",
-  WFWorkflowIcon: { WFWorkflowIconStartColor: 463140863, WFWorkflowIconGlyphNumber: 59511 },
+  // Red, with the aperture glyph.
+  WFWorkflowIcon: { WFWorkflowIconStartColor: 4282601983, WFWorkflowIconGlyphNumber: 59837 },
   WFWorkflowTypes: ["ActionExtension"],
   // Everything, as "Receive Any input" does. Apps share posts in different
   // forms, and input of a type not listed here is dropped, which the shortcut
@@ -413,7 +415,10 @@ const workflow = {
     ifContains(isRenderedText, output(renderedType, "Type"), "Text"),
     action("showresult", { Text: text(output(rendered, "Contents of URL")) }),
     conditional(isRenderedText, OTHERWISE),
-    action("share", { WFInput: attachment(output(rendered, "Contents of URL")) }),
+    // Shared as a file, the PNG brings its name along, and Messages types it
+    // into the message. As an image it doesn't.
+    action("detect.images", { UUID: renderedImage, WFInput: attachment(output(rendered, "Contents of URL")) }),
+    action("share", { WFInput: attachment(output(renderedImage, "Images")) }),
     conditional(isRenderedText, END_IF),
     action("exit"),
     conditional(isExpress, END_IF),
