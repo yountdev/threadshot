@@ -254,7 +254,7 @@ const workflow = {
   WFWorkflowMinimumClientVersion: 900,
   WFWorkflowMinimumClientVersionString: "900",
   // Red, with the aperture glyph.
-  WFWorkflowIcon: { WFWorkflowIconStartColor: 4282601983, WFWorkflowIconGlyphNumber: 59837 },
+  WFWorkflowIcon: { WFWorkflowIconStartColor: 4282601983, WFWorkflowIconGlyphNumber: 61461 },
   WFWorkflowTypes: ["ActionExtension"],
   // Everything, as "Receive Any input" does. Apps share posts in different
   // forms, and input of a type not listed here is dropped, which the shortcut
