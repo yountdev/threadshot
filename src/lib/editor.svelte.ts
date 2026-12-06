@@ -138,9 +138,9 @@ class EditorState {
   showParentPost = $state<boolean>(initial("showParentPost"));
   showFullText = $state<boolean>(initial("showFullText"));
   showCommunityNote = $state<boolean>(initial("showCommunityNote"));
-  // X's own translations, shown in place of each post's text. Off for every
-  // new post, so it is not a saved default.
-  showTranslation = $state(false);
+  // X's own translations, shown in place of each post's text. On for every
+  // new post (only when X can translate it), so it is not a saved default.
+  showTranslation = $state(true);
   showTranslatedNote = $state(true);
   readonly translations = new SvelteMap<string, string>();
   // The language each translated post was written in, as X detected it.
