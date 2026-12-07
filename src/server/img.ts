@@ -2,7 +2,7 @@
 // are safe to forward, and how large a response may be.
 
 export const ALLOWED_IMAGE_HOST =
-  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app)$/;
+  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app|video\.bsky\.app|video\.cdn\.bsky\.app)$/;
 export const REDDIT_VIDEO_PROXY_HOST = /^(i|preview|external-preview)\.redd\.it$/;
 
 // SVG (and anything else) is rejected so a navigated proxy URL cannot run

@@ -1,7 +1,19 @@
 <script lang="ts">
   import UsersThree from "phosphor-svelte/lib/UsersThree";
 
+  import { applyCensoring } from "../../../lib/censorText";
+  import { editor } from "../../../lib/editor.svelte";
+
   let { html }: { html: string } = $props();
+
+  const body = $derived(
+    applyCensoring(html, {
+      usernames: false,
+      subreddits: false,
+      handles: editor.isCensorUsernames,
+      style: editor.redactStyle,
+    })
+  );
 </script>
 
 <!-- The box X puts under a post that has a Community Note. -->
@@ -14,6 +26,6 @@
   </header>
   <div class="md px-3 py-2.5 text-[15px] leading-5">
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchXPost -->
-    {@html html}
+    {@html body}
   </div>
 </section>

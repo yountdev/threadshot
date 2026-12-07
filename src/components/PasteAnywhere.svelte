@@ -126,7 +126,11 @@
 
   const insertInto = (field: HTMLInputElement | HTMLTextAreaElement, text: string) => {
     field.focus();
-    field.setRangeText(text, field.selectionStart ?? 0, field.selectionEnd ?? 0, "end");
+    try {
+      field.setRangeText(text, field.selectionStart ?? 0, field.selectionEnd ?? 0, "end");
+    } catch {
+      field.value = text;
+    }
     field.dispatchEvent(new Event("input", { bubbles: true }));
   };
 

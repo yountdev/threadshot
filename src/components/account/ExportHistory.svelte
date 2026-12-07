@@ -37,27 +37,39 @@
     clearButton?.focus();
   };
 
-  const run = async (task: () => Promise<unknown>) => {
+  let pendingRuns = 0;
+
+  const run = async (task: () => Promise<unknown>, isCurrent = () => true) => {
+    pendingRuns += 1;
     isBusy = true;
     error = "";
     try {
       await task();
     } catch (problem) {
-      error = errorMessage(problem);
+      if (isCurrent()) {
+        error = errorMessage(problem);
+      }
     } finally {
-      isBusy = false;
+      pendingRuns -= 1;
+      if (pendingRuns === 0) {
+        isBusy = false;
+      }
     }
   };
 
   const loadPage = async (before: string | null) => {
     const request = ++pageRequest;
+    const isCurrent = () => request === pageRequest;
+    if (before === null) {
+      removal.flush();
+    }
     const query = search.trim();
     const tag = activeTag;
     loadFailed = false;
     isLoadingOlder = before !== null;
     await run(async () => {
       const page = await account.listExports(before, { tag, search: query });
-      if (request !== pageRequest) {
+      if (!isCurrent()) {
         return;
       }
       entries = before ? appendEntries(entries, page.exports) : orderEntries([...(page.pinned ?? []), ...page.exports]);
@@ -68,7 +80,10 @@
         hasAny = entries.length > 0;
       }
       isLoaded = true;
-    });
+    }, isCurrent);
+    if (!isCurrent()) {
+      return;
+    }
     loadFailed = !isLoaded;
     isLoadingOlder = false;
   };
@@ -125,6 +140,7 @@
     get: () => entries,
     set: (next) => (entries = next),
     onError: (message) => (error = message),
+    onChange: (before, after) => (tags = retally(tags, before, after)),
   });
 
   // Resolves true once the change is saved, so the tag field can clear.
