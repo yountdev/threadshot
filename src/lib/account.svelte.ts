@@ -143,7 +143,7 @@ const request = async (path: string, init?: RequestInit): Promise<Response> => {
   try {
     res = await fetch(path, init);
   } catch {
-    throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
+    throw new AccountError("Couldn't reach Threadshot. Check your connection.");
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

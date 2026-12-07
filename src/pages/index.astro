@@ -43,7 +43,7 @@ const sample = {
 ---
 
 {isSignedIn ? (
-  <Base title="threadshot.app" noindex>
+  <Base title="Threadshot" noindex>
     <UpdateBanner />
     <Home client:only="svelte" />
   </Base>
@@ -52,7 +52,7 @@ const sample = {
   jsonLd={{
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "threadshot.app",
+    name: "Threadshot",
     url: new URL("/", Astro.site).href,
     description:
       "Turn posts from X, Reddit, Hacker News, Bluesky and Mastodon into clean, phone-sized images.",

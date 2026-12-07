@@ -11,7 +11,7 @@ export const BROWSERS = ["chrome", "edge", "firefox"];
 export const ICON_SIZES = [16, 32, 48, 128];
 export const FIREFOX_ID = "extension@threadshot.app";
 
-const DESCRIPTION = "Sends the Reddit, X, Hacker News or Bluesky post you are reading to threadshot.app.";
+const DESCRIPTION = "Sends the Reddit, X, Hacker News or Bluesky post you are reading to Threadshot.";
 
 const icons = () =>
   Object.fromEntries(ICON_SIZES.map((size) => [String(size), `icons/icon-${size}.png`]));

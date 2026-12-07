@@ -1,12 +1,12 @@
 ---
 layout: ../layouts/Guide.astro
 title: Privacy
-description: What threadshot.app keeps when you use it, with or without an account.
+description: What Threadshot keeps when you use it, with or without an account.
 ---
 
 # Privacy
 
-You don't need an account to use threadshot.app. Without one, nothing about you
+You don't need an account to use Threadshot. Without one, nothing about you
 is stored on the server. "Save as default" keeps your settings in your browser's
 local storage, and threads sent with the Shortcut, the bookmark or a browser
 extension never reach the server, except in the Shortcut's Express Mode, which
@@ -114,7 +114,7 @@ manager afterwards too.
 
 ## Who else sees it
 
-threadshot.app runs on Cloudflare, which stores the account database, the
+Threadshot runs on Cloudflare, which stores the account database, the
 thumbnails, public link images and the usage counts. Sites you post a public
 link to (such as iMessage, Slack, Discord or X) may keep their own copy of
 the preview image, which deleting the link can't remove. Nobody

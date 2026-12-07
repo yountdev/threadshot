@@ -87,10 +87,10 @@
   {#if platform === "x"}
     <ol class="flex flex-col gap-3">
       {#snippet shareFromX()}
-        In the X app, tap Share on a post and choose threadshot.
+        In the X app, tap Share on a post and choose Threadshot.
       {/snippet}
       {#snippet runWithCopiedLink()}
-        Or copy a post's link and run threadshot from your Home Screen, a
+        Or copy a post's link and run Threadshot from your Home Screen, a
         widget, Siri or the Action button. No Share sheet needed.
       {/snippet}
       {@render step(1, shareFromX)}
@@ -103,7 +103,7 @@
         Scripts.
       {/snippet}
       {#snippet share()}
-        In Safari, tap Safari's Share button on a post and choose threadshot.
+        In Safari, tap Safari's Share button on a post and choose Threadshot.
       {/snippet}
       {@render step(1, allowScripts)}
       {@render step(2, share)}
@@ -220,17 +220,17 @@
     </button>
     <ol class="flex flex-col gap-3">
       {#snippet paste()}
-        Save any page as a bookmark named threadshot, with this code as its URL.
+        Save any page as a bookmark named Threadshot, with this code as its URL.
       {/snippet}
       {#snippet open()}
-        On a {site} post, type threadshot in the address bar and tap it.
+        On a {site} post, type Threadshot in the address bar and tap it.
       {/snippet}
       {@render step(1, paste)}
       {@render step(2, open)}
     </ol>
     {#if platform === "x"}
       <p class="text-sm text-ink-2">
-        Using the X app? Add threadshot.app to your Home screen from your
+        Using the X app? Add Threadshot to your Home screen from your
         browser's menu, then share posts to it from the X app.
       </p>
     {/if}
@@ -241,7 +241,7 @@
       href={bookmark}
     >
       <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
-      Send to threadshot.app
+      Send to Threadshot
     </a>
     <ol class="flex flex-col gap-3">
       {#snippet drag()}

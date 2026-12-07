@@ -33,7 +33,7 @@ export const sourceRoute =
   <T>(source: Source<T>): APIRoute =>
   async (context) => {
     if (!isAllowedClient(context.request, context.url)) {
-      return json({ error: "This endpoint is only for the threadshot page." }, 403, NOT_CACHED);
+      return json({ error: "This endpoint is only for the Threadshot page." }, 403, NOT_CACHED);
     }
     const target = source.parse(context.url.searchParams);
     if (target === null) {

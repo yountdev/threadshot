@@ -1,5 +1,5 @@
 ---
-name: threadshot.app
+name: Threadshot
 description: Ink-on-white utility for turning Reddit threads and X posts into share images.
 colors:
   ink: "#0f1419"
@@ -20,7 +20,7 @@ spacing:
   base: 4px
 ---
 
-# threadshot.app design system
+# Threadshot design system
 
 Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
 (`@theme`). Shared component classes live in the same file under

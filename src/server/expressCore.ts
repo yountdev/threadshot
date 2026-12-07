@@ -28,7 +28,7 @@ export const expressTarget = (input: string, ownHost?: string): ExpressTarget =>
   }
   if (target.platform === "reddit") {
     return {
-      error: "Reddit posts are read from the page. Open the post in Safari, tap Share and choose threadshot.",
+      error: "Reddit posts are read from the page. Open the post in Safari, tap Share and choose Threadshot.",
     };
   }
   return { path: target.path };

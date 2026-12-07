@@ -158,7 +158,7 @@ const HAS_ANY_VALUE = 100;
 const X_LINK =
   "^[\\s\\S]*?https?://(?:www\\.|mobile\\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\\.com/(?:\\w+|i/web|i)/status(?:es)?/(\\d+)[\\s\\S]*$";
 const X_EDITOR = `${origin}/i/status/`;
-const UPDATE_AVAILABLE = "threadshot update available";
+const UPDATE_AVAILABLE = "Threadshot update available";
 
 const directX = id();
 const expanded = id();
@@ -197,7 +197,7 @@ const EXPRESS_ON = "express mode on";
 
 const REDDIT_IN_SAFARI = [
   "Use Safari's Share button",
-  "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose threadshot.",
+  "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose Threadshot.",
 ];
 
 const variable = (reference) => ({ Type: "Variable", Variable: attachment(reference) });
@@ -319,7 +319,7 @@ const workflow = {
     action("choosefrommenu", {
       GroupingIdentifier: updateMenu,
       WFControlFlowMode: MENU_START,
-      WFMenuPrompt: "A new version of the threadshot shortcut is available.",
+      WFMenuPrompt: "A new version of the Threadshot shortcut is available.",
       WFMenuItems: ["Update", "Not now"],
     }),
     action("choosefrommenu", {
@@ -464,7 +464,7 @@ const workflow = {
     alert(
       "No link to a post",
       textOf(
-        "Share a post from X or Reddit, or copy a post's link and run threadshot again.\n\nReceived (",
+        "Share a post from X or Reddit, or copy a post's link and run Threadshot again.\n\nReceived (",
         output(inputType, "Type"),
         "): ",
         shortcutInput

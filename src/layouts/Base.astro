@@ -25,15 +25,15 @@ interface Props {
   jsonLd?: Record<string, unknown>;
 }
 
-const SITE_NAME = "threadshot.app";
+const SITE_NAME = "Threadshot";
 const DEFAULT_IMAGE_ALT =
-  "A Reddit thread and a post on X as clean images made with threadshot.app, which also supports Hacker News, Bluesky and Mastodon";
+  "A Reddit thread and a post on X as clean images made with Threadshot, which also supports Hacker News, Bluesky and Mastodon";
 
 // Read by src/lib/stats.ts: "off", or send 1 in this many export counts.
 const stats = isStatsOn(env.ANALYTICS) ? String(parseSample(env.STATS_SAMPLE)) : "off";
 
 const {
-  title = "threadshot.app",
+  title = "Threadshot",
   description = "Turn posts from X, Reddit, Hacker News, Bluesky and Mastodon into clean, phone-sized images. Choose what to show, hide usernames, then download or share them. Free, no account needed.",
   image: imageProp,
   imageAlt: imageAltProp,
@@ -48,7 +48,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogPage = OG_PAGES[Astro.url.pathname.replace(/\/$/, "")];
 const image = imageProp ?? (ogPage ? `/og/${ogSlug(Astro.url.pathname)}.png` : "/og.png");
 const imageAlt = imageAltProp ?? (ogPage
-  ? `${ogPage.title}, a page on threadshot.app`
+  ? `${ogPage.title}, a page on Threadshot`
   : DEFAULT_IMAGE_ALT);
 const imageUrl = new URL(image, Astro.site);
 
@@ -110,7 +110,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
       >
         <a href="/" class="flex items-center gap-2.5">
           <LogoMark class="size-7 shrink-0" isSmall />
-          <span class="heading text-xl max-[359px]:text-lg">threadshot.app</span>
+          <span class="heading text-xl max-[359px]:text-lg">Threadshot<span class="font-medium text-ink-2">.app</span></span>
           <span class="hidden text-sm font-medium text-ink-2 sm:inline">
             for X, Reddit, HN, Bluesky and Mastodon
           </span>
@@ -125,7 +125,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
       <div class="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-5 lg:px-8">
         <div class="flex flex-col gap-2 lg:flex-row lg:items-baseline lg:justify-between lg:gap-8">
           <p class="min-w-0">
-            <strong class="font-semibold text-ink">threadshot.app</strong> is not
+            <strong class="font-semibold text-ink">Threadshot</strong> is not
             affiliated with Reddit, X, Hacker News, Bluesky or Mastodon. Posts and comments belong
             to their authors.
           </p>

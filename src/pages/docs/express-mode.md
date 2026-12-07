@@ -8,9 +8,9 @@ description: How to turn on Express Mode in the Siri Shortcut, so a shared post 
 # Set up Express Mode
 
 With Express Mode on, the Siri Shortcut skips the editor. Share a post to
-threadshot and the Share sheet opens with the finished image.
+Threadshot and the Share sheet opens with the finished image.
 
-You need the [Siri Shortcut](/#shortcut) and a free threadshot.app account.
+You need the [Siri Shortcut](/#shortcut) and a free Threadshot account.
 
 ## Make a shortcut key
 
@@ -26,7 +26,7 @@ to yourself.
 ## Open the shortcut in the Shortcuts app
 
 1. Open the Shortcuts app.
-2. Find **threadshot** and tap the **•••** button on it (on a Mac,
+2. Find **Threadshot** and tap the **•••** button on it (on a Mac,
    double-click it) to open the shortcut editor.
 
 At the top of the shortcut is a **Dictionary** with three rows: Express Mode,
@@ -43,10 +43,10 @@ Shortcut key and Style code.
 ## Try it
 
 Open a post on X, Hacker News, Bluesky or Mastodon, tap Share and choose
-threadshot. After a few seconds the Share sheet opens with the image.
+Threadshot. After a few seconds the Share sheet opens with the image.
 
 Reddit posts work from Safari only: open the post in Safari, tap Safari's Share
-button and choose threadshot. The shortcut reads the thread from the page,
+button and choose Threadshot. The shortcut reads the thread from the page,
 so **Allow Running Scripts** must be on in Settings → Shortcuts → Advanced.
 
 With your export history on, each image is added to [History](/history) like

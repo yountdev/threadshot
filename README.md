@@ -1,9 +1,9 @@
-# threadshot.app
+# Threadshot
 
 Turn a Reddit post or comment thread, or a post on X, into a clean, shareable
 screenshot at [threadshot.app](https://threadshot.app).
 
-threadshot.app is a fork of [shareddit](https://github.com/logankuzyk/shareddit)
+Threadshot is a fork of [shareddit](https://github.com/logankuzyk/shareddit)
 by [Logan Kuzyk](https://github.com/logankuzyk), who created the project and
 built it through 2021 and 2022. This fork picks up where shareddit left off,
 bringing the idea back online with a new stack and a new name. See
@@ -51,7 +51,7 @@ user agent.
    [browser-extension/](browser-extension/)), downloaded from the latest GitHub
    release. See [threadshot.app/docs/install-extension](https://threadshot.app/docs/install-extension).
 3. **The bookmark.** For every other desktop browser, including on Windows. Drag
-   the "Send to threadshot.app" button to your bookmarks bar, open any Reddit
+   the "Send to Threadshot" button to your bookmarks bar, open any Reddit
    post, and click it.
 
 The bookmark and the extension hand the thread to this app in a new window with
@@ -78,7 +78,7 @@ X too, and since X posts need nothing from the page, they only pass the link:
 
 - **Bookmark and extension:** on a post on x.com, they open the editor.
 - **Siri Shortcut:** share a post from the X app (or anywhere) and choose
-  threadshot. Run it with no input, from the Home Screen, a widget, Siri or the
+  Threadshot. Run it with no input, from the Home Screen, a widget, Siri or the
   Action button, and it reads a copied link instead, so no Share sheet is
   needed. X links never run a script, so "Allow Running Scripts" is only for
   Reddit.
@@ -206,7 +206,7 @@ shows the commit without a version.
 
 ## Credits
 
-threadshot.app would not exist without
+Threadshot would not exist without
 [shareddit](https://github.com/logankuzyk/shareddit). Logan Kuzyk came up with
 the idea and wrote the original app, and their commits are preserved in this
 repository's history. Thanks, Logan.

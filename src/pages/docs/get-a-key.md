@@ -1,12 +1,12 @@
 ---
 layout: ../../layouts/Doc.astro
 title: Get a Reddit API key | Threadshot
-description: How to create a Reddit app and copy its client ID for threadshot.app.
+description: How to create a Reddit app and copy its client ID for Threadshot.
 ---
 
 # Get a Reddit API key
 
-You don't need a key to use threadshot.app. A key lets you paste any Reddit
+You don't need a key to use Threadshot. A key lets you paste any Reddit
 link instead of sending the post from Reddit. You only need the client ID from
 an app on your own Reddit account.
 
@@ -14,21 +14,21 @@ an app on your own Reddit account.
    [reddit.com/prefs/apps](https://www.reddit.com/prefs/apps).
 2. Click **are you a developer? create an app...** (or **create another
    app...** if you already have one).
-3. Give it any name, such as threadshot.app.
-4. Choose **installed app**. It has no secret, and that is all threadshot.app
+3. Give it any name, such as Threadshot.
+4. Choose **installed app**. It has no secret, and that is all Threadshot
    needs.
 5. Enter `http://localhost` as the redirect URI. Reddit requires one;
-   threadshot.app never uses it.
+   Threadshot never uses it.
 6. Click **create app**. Your client ID is the short string under the app's
    name. Copy it.
-7. [Go back to threadshot.app](/#key) and paste it into the Client ID field.
+7. [Go back to Threadshot](/#key) and paste it into the Client ID field.
 
 ## Which app type?
 
 - **Installed app (use this one):** it can't keep a secret, so Reddit gives
   it none.
 - **Script:** for something running on a machine you control. It has a secret;
-  paste that into threadshot.app's optional Client secret field. It only talks
+  paste that into Threadshot's optional Client secret field. It only talks
   to Reddit as your account.
 - **Web app:** for a service on a server you control. You don't need it here.
 

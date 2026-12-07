@@ -9,7 +9,7 @@ export interface OgPage {
 export const OG_PAGES: Record<string, OgPage> = {
   "/docs": {
     kicker: "Docs",
-    title: "Guides for threadshot.app",
+    title: "Guides for Threadshot",
     summary: "The Siri Shortcut, the browser extension and Reddit API keys.",
   },
   "/docs/express-mode": {
@@ -30,7 +30,7 @@ export const OG_PAGES: Record<string, OgPage> = {
   "/privacy": {
     kicker: "Privacy",
     title: "What we keep, and what we don't",
-    summary: "What threadshot.app stores when you use it, with or without an account.",
+    summary: "What Threadshot stores when you use it, with or without an account.",
   },
   "/whats-new": {
     kicker: "What's new",
