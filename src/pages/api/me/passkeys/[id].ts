@@ -59,6 +59,7 @@ export const DELETE: APIRoute = async (context) => {
         )
         .bind(context.params.id, auth.userId, auth.userId),
       await otherSessionsStatement(auth.db, context, auth.userId),
+      auth.db.prepare("DELETE FROM shortcut_keys WHERE user_id = ?").bind(auth.userId),
     ]);
     if (!result.meta.changes) {
       return fail(400, LAST_PASSKEY_MESSAGE);

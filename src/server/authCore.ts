@@ -4,6 +4,9 @@ import { SAVED_OPTIONS, type SavedOption } from "../lib/savedOptions.ts";
 import { isValidStyleOption } from "../lib/styleCode.ts";
 
 export const SESSION_COOKIE = "ts_session";
+export const HOST_SESSION_COOKIE = "__Host-ts_session";
+export const sessionCookieName = (url: URL) =>
+  url.protocol === "https:" ? HOST_SESSION_COOKIE : SESSION_COOKIE;
 export const SESSION_DAYS = 60;
 export const CHALLENGE_SECONDS = 5 * 60;
 const RECOVERY_CODE_COUNT = 10;
