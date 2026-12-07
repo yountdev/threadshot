@@ -12,5 +12,5 @@
   ]}
 >
   <LogoMark class="size-[15px] shrink-0" isMono isSmall />
-  <span>Threadshot<span class="font-medium opacity-70">.app</span></span>
+  <span>Threadshot<span class="opacity-50">.app</span></span>
 </p>

@@ -48,7 +48,9 @@ Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
 | `white` | Page background, text on `ink` and `accent` |
 
 Overlays use `bg-black/60`. No other grays, no Tailwind palette colors.
-Text below `ink-2` contrast is not allowed. Errors use `accent` text.
+Text below `ink-2` contrast is not allowed. Errors use `accent` text. One
+exception: the header wordmark's ".app" is `ink/50` at the same 800 weight
+(large bold text, about 3.5:1).
 
 ## Typography
 
