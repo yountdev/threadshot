@@ -337,7 +337,7 @@
           {/each}
         </datalist>
         <button class="btn btn-secondary btn-sm" disabled={isBusy || entry.tags.length >= MAX_TAGS} type="submit">Add</button>
-        <button class="btn-text min-h-9" onclick={closeTags} type="button">Done</button>
+        <button class="btn-text min-h-9 pointer-coarse:min-h-11" onclick={closeTags} type="button">Done</button>
       </form>
     {/if}
     {#if isKeyHintShown}

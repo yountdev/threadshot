@@ -101,7 +101,7 @@
       </div>
     {/if}
     {#if error}
-      <p class="setting-row font-semibold" role="alert">{error}</p>
+      <p class="setting-row font-semibold text-accent" role="alert">{error}</p>
     {/if}
   </div>
 </section>

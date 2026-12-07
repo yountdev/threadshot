@@ -134,6 +134,6 @@
     </div>
   {/if}
   {#if error}
-    <p class="text-ink-2" role="alert">{error}</p>
+    <p class="font-medium text-accent" role="alert">{error}</p>
   {/if}
 </section>
