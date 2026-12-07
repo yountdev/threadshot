@@ -161,7 +161,7 @@
       options={INSTALL_TOOLS}
       bind:value={installTool}
     />
-    <div class="flex items-start gap-1 rounded-ui bg-canvas pl-3">
+    <div class="flex items-start gap-1 rounded-ui bg-canvas p-1 pl-3">
       <code class="min-w-0 flex-1 py-3 font-mono text-sm wrap-anywhere">
         {installCommand}
       </code>
