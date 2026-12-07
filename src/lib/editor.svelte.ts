@@ -17,7 +17,13 @@ import {
   type TimeDisplay,
   type TimeFormat,
 } from "./format";
-import { CARD_WIDTHS, cardSize as sizeFor, type CardWidth } from "./cardWidth";
+import {
+  CARD_WIDTHS,
+  FIT_WIDTHS,
+  cardSize as sizeFor,
+  nextFitStep,
+  type CardWidth,
+} from "./cardWidth";
 import { exportScale, presetById, type FrameBackground } from "./frame";
 import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import {
@@ -186,7 +192,25 @@ class EditorState {
       this.frameEnabled ? presetById(this.framePreset).ratio : undefined
     )
   );
-  cardPixels = $derived(CARD_WIDTHS[this.cardSize]);
+  // How far past Wide Auto has gone to fill a framed shape; see nextFitStep.
+  fitStep = $state(0);
+  fitsFrame = $derived(
+    this.cardWidth === "auto" &&
+      this.frameEnabled &&
+      Boolean(presetById(this.framePreset).ratio) &&
+      this.cardSize === "wide"
+  );
+  cardPixels = $derived(this.fitsFrame ? FIT_WIDTHS[this.fitStep] : CARD_WIDTHS[this.cardSize]);
+
+  // Called with each new measurement of the card. Steps go by the width the
+  // card was measured at, so a stale size can't move it twice.
+  fitCard(cardWidth: number, cardHeight: number) {
+    const { ratio } = presetById(this.framePreset);
+    const step = FIT_WIDTHS.indexOf(cardWidth);
+    if (this.fitsFrame && ratio && step >= 0 && cardHeight > 0) {
+      this.fitStep = nextFitStep(step, cardHeight, this.framePadding, ratio);
+    }
+  }
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
