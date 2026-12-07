@@ -48,12 +48,20 @@ interface Block {
   children: ArrayLike<Block>;
 }
 
+const BLOCK_TAGS = new Set(
+  ["BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "OL", "P", "PRE", "TABLE", "UL"]
+);
+
 // Reddit wraps its markdown in one <div class="md">, so the paragraphs are
-// the children of the innermost lone wrapper.
+// the children of a lone wrapper, when they are paragraphs and not links.
 export const bodyBlocks = <T extends Block>(body: T): T[] => {
   let blocks = Array.from(body.children) as T[];
-  while (blocks.length === 1 && blocks[0].tagName === "DIV" && blocks[0].children.length) {
-    blocks = Array.from(blocks[0].children) as T[];
+  while (blocks.length === 1 && blocks[0].tagName === "DIV") {
+    const inner = Array.from(blocks[0].children) as T[];
+    if (!inner.length || !inner.every((child) => BLOCK_TAGS.has(child.tagName))) {
+      break;
+    }
+    blocks = inner;
   }
   return blocks;
 };

@@ -24,19 +24,16 @@
 
   const isTouch = isTouchDevice();
 
-  // Paragraphs are counted again whenever the preview's content changes.
+  // Paragraphs are counted again whenever the page changes, since the preview
+  // itself is swapped out when the frame goes on or off.
   $effect(() => {
-    void [editor.bodyLength, editor.postBody, editor.showTranslation, editor.showFullText];
-    const preview = document.getElementById(PREVIEW_ID);
     const count = () => {
+      const preview = document.getElementById(PREVIEW_ID);
       editor.bodyBlocks = preview ? countBodyBlocks(preview) : 0;
     };
     count();
-    if (!preview) {
-      return;
-    }
     const observer = new MutationObserver(count);
-    observer.observe(preview, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   });
   const shareLabel = $derived(editor.isSplitting ? `Share ${editor.splitParts} images` : "Share image");

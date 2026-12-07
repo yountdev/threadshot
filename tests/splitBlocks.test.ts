@@ -28,3 +28,8 @@ test("a lone paragraph or empty body stays as it is", () => {
   assert.equal(bodyBlocks(node("DIV", [node("DIV")])).length, 1);
   assert.equal(bodyBlocks(node("DIV")).length, 0);
 });
+
+test("a lone wrapper of links and line breaks is not split inside", () => {
+  const body = node("DIV", [node("DIV", [node("A"), node("BR"), node("A")])]);
+  assert.equal(bodyBlocks(body).length, 1);
+});

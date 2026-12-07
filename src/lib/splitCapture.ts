@@ -58,8 +58,8 @@ const hideUnlessKept = (element: Element, hidden: Element[]) => {
 export const showPart = (root: HTMLElement, plan: SplitPlan, index: number) => {
   const hidden: Element[] = [];
   const shown = new Set(plan.groups[index]);
-  const start = plan.blocks[plan.groups[index][0]];
-  start.setAttribute(START, "");
+  const start = index > 0 ? plan.blocks[plan.groups[index][0]] : null;
+  start?.setAttribute(START, "");
   plan.blocks.forEach((block, blockIndex) => {
     if (!shown.has(blockIndex)) {
       hide(block, hidden);
@@ -84,7 +84,7 @@ export const showPart = (root: HTMLElement, plan: SplitPlan, index: number) => {
   plan.body.after(marker);
   return () => {
     marker.remove();
-    start.removeAttribute(START);
+    start?.removeAttribute(START);
     for (const element of hidden) {
       element.removeAttribute(HIDDEN);
     }
