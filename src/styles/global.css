@@ -51,6 +51,15 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
+
+  ::selection {
+    @apply bg-accent text-white;
+  }
+
+  input,
+  textarea {
+    @apply caret-accent;
+  }
 }
 
 @layer components {

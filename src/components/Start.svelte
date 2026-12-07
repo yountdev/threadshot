@@ -341,17 +341,17 @@
 {/snippet}
 
 {#snippet postLinkSection()}
-  <section class="panel p-4 sm:p-5">
+  <section class="panel @container p-4 sm:p-5">
     <form class="flex flex-col gap-3" onsubmit={goToPost} novalidate>
       <label class="heading text-2xl" for="x-url-input">Paste a link from {site}</label>
       <p class="-mt-1 text-sm text-ink-2">
         Any public post works, with no key or account. Pasting a link opens it.
       </p>
-      <div class="flex flex-col gap-3 sm:flex-row">
+      <div class="flex flex-col gap-3 @sm:flex-row">
         <input
           id="x-url-input"
           onpaste={goOnPaste}
-          class="field min-w-0 sm:flex-1"
+          class="field min-w-0 @sm:flex-1"
           aria-describedby={postLinkError ? "x-url-error" : undefined}
           aria-invalid={postLinkError ? true : undefined}
           autocapitalize="off"
