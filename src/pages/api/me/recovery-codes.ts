@@ -23,6 +23,7 @@ export const POST: APIRoute = async (context) => {
     await auth.db.batch([
       ...statements,
       await otherSessionsStatement(auth.db, context, auth.userId),
+      auth.db.prepare("DELETE FROM shortcut_keys WHERE user_id = ?").bind(auth.userId),
     ]);
     return json({ recoveryCodes: codes });
   } catch {

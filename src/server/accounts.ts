@@ -5,14 +5,15 @@ import { DAY_MS, DAY_SECONDS } from "../lib/time";
 import {
   CHALLENGE_SECONDS,
   generateRecoveryCodes,
+  HOST_SESSION_COOKIE,
   randomToken,
   recoveryCodeHashes,
   sanitizeSettings,
   SESSION_COOKIE,
+  sessionCookieName,
   SESSION_DAYS,
   sha256Hex,
 } from "./authCore";
-import { isAllowedClient } from "./clientAccess";
 import { limitVisitor } from "./edge";
 import { fail } from "./http";
 import { isSameOrigin } from "./sameOrigin";
@@ -26,14 +27,47 @@ export const unavailable = () =>
 
 export const database = () => (env.DB as D1Database | undefined) ?? null;
 
-// Writes need the page's own Origin; reads accept any same-site browser fetch.
-export const isAllowedRequest = (context: APIContext) =>
-  context.request.method === "GET"
-    ? isAllowedClient(context.request, context.url)
-    : isSameOrigin(context.request, context.url);
+// Authenticated routes only accept same-origin requests, never sibling subdomains.
+export const isAllowedRequest = (context: APIContext): boolean => {
+  if (context.request.method !== "GET") {
+    return isSameOrigin(context.request, context.url);
+  }
+  const site = context.request.headers.get("sec-fetch-site");
+  if (site === "cross-site" || site === "same-site") {
+    return false;
+  }
+  if (site === "same-origin") {
+    return true;
+  }
+  if (isSameOrigin(context.request, context.url)) {
+    return true;
+  }
+  const referer = context.request.headers.get("referer");
+  if (!referer) {
+    return false;
+  }
+  try {
+    return new URL(referer).origin === context.url.origin;
+  } catch {
+    return false;
+  }
+};
 
 export const authLimited = async (context: APIContext) =>
   (await limitVisitor("AUTH_LIMIT", context)) > 0;
+
+export const readSessionToken = (cookies: Pick<APIContext["cookies"], "get">) =>
+  cookies.get(HOST_SESSION_COOKIE)?.value ?? cookies.get(SESSION_COOKIE)?.value ?? null;
+
+export const hasSessionCookie = (cookies: Pick<APIContext["cookies"], "has">) =>
+  cookies.has(HOST_SESSION_COOKIE) || cookies.has(SESSION_COOKIE);
+
+export const clearSessionCookies = (cookies: Pick<APIContext["cookies"], "delete">, url: URL) => {
+  cookies.delete(SESSION_COOKIE, { path: "/" });
+  if (url.protocol === "https:") {
+    cookies.delete(HOST_SESSION_COOKIE, { path: "/", secure: true });
+  }
+};
 
 export const sessionStatements = async (db: D1Database, userId: string) => {
   const token = randomToken();
@@ -50,13 +84,17 @@ export const sessionStatements = async (db: D1Database, userId: string) => {
 };
 
 export const setSessionCookie = (context: APIContext, token: string) => {
-  context.cookies.set(SESSION_COOKIE, token, {
+  const isHttps = context.url.protocol === "https:";
+  context.cookies.set(sessionCookieName(context.url), token, {
     httpOnly: true,
-    secure: context.url.protocol === "https:",
+    secure: isHttps,
     sameSite: "lax",
     path: "/",
     maxAge: SESSION_DAYS * DAY_SECONDS,
   });
+  if (isHttps) {
+    context.cookies.delete(SESSION_COOKIE, { path: "/" });
+  }
 };
 
 export const startSession = async (db: D1Database, context: APIContext, userId: string) => {
@@ -71,23 +109,23 @@ export const otherSessionsStatement = async (
   context: Pick<APIContext, "cookies">,
   userId: string
 ) => {
-  const token = context.cookies.get(SESSION_COOKIE)?.value;
+  const token = readSessionToken(context.cookies);
   return db
     .prepare("DELETE FROM sessions WHERE user_id = ? AND id <> ?")
     .bind(userId, token ? await sha256Hex(token) : "");
 };
 
 export const endSession = async (db: D1Database, context: APIContext) => {
-  const token = context.cookies.get(SESSION_COOKIE)?.value;
+  const token = readSessionToken(context.cookies);
   if (token) {
     await db.prepare("DELETE FROM sessions WHERE id = ?").bind(await sha256Hex(token)).run();
   }
-  context.cookies.delete(SESSION_COOKIE, { path: "/" });
+  clearSessionCookies(context.cookies, context.url);
 };
 
 // The signed-in user's id, or null.
 export const currentUserId = async (db: D1Database, context: Pick<APIContext, "cookies">) => {
-  const token = context.cookies.get(SESSION_COOKIE)?.value;
+  const token = readSessionToken(context.cookies);
   if (!token) {
     return null;
   }

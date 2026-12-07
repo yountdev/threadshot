@@ -111,13 +111,13 @@ export const describeFailure = (status: number, detail = "") => {
   return `Analytics Engine could not run the stats queries (status ${status}). Details are in the Worker logs.`;
 };
 
-const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> => {
+const runQuery = async (sql: string, env: AnalyticsEnv, origin = "https://threadshot.app"): Promise<QueryResult> => {
   try {
     if (!env.ANALYTICS_READ_TOKEN) {
       return { ok: false, error: "ANALYTICS_READ_TOKEN is not set" };
     }
     const cache = typeof caches === "undefined" ? undefined : caches.default;
-    const key = new Request(`https://threadshot.internal/admin-stats?q=${await sha256Hex(sql)}`);
+    const key = new Request(`${origin}/__admin-stats?q=${await sha256Hex(sql)}`);
     const hit = await cache?.match(key);
     if (hit) {
       return { ok: true, rows: (await hit.json()) as Row[] };
@@ -128,6 +128,7 @@ const runQuery = async (sql: string, env: AnalyticsEnv): Promise<QueryResult> =>
         method: "POST",
         headers: { Authorization: `Bearer ${env.ANALYTICS_READ_TOKEN}`, "Content-Type": "text/plain" },
         body: sql,
+        signal: AbortSignal.timeout(10_000),
       }
     );
     if (!response.ok) {
@@ -168,10 +169,15 @@ export interface Stats {
   funnel: Row[];
 }
 
-export const loadStats = async (dataset: string, range: unknown, env: AnalyticsEnv) => {
+export const loadStats = async (
+  dataset: string,
+  range: unknown,
+  env: AnalyticsEnv,
+  origin = "https://threadshot.app"
+) => {
   const queries = statsQueries(dataset, range);
   const names = Object.keys(queries) as (keyof Stats)[];
-  const results = await Promise.all(names.map((name) => runQuery(queries[name], env)));
+  const results = await Promise.all(names.map((name) => runQuery(queries[name], env, origin)));
   const failed = results.find((result) => !result.ok);
   if (failed && !failed.ok) {
     return { ok: false as const, error: failed.error };

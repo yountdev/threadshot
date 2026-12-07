@@ -68,21 +68,37 @@ export const PATCH: APIRoute = async (context) => {
     const owned = "EXISTS (SELECT 1 FROM exports WHERE id = ? AND user_id = ?)";
     const statements = [db.prepare(countEditSql).bind(utcDay(now), auth.userId)];
     if (pinned !== undefined) {
-      statements.push(
-        db
-          .prepare(
-            `UPDATE exports SET pinned_at = CASE WHEN ? THEN COALESCE(pinned_at, ?) ELSE NULL END
-             WHERE id = ? AND user_id = ? AND ${withinEditsSql}`
-          )
-          .bind(pinned ? 1 : 0, now, id, auth.userId, auth.userId)
-      );
+      if (pinned) {
+        statements.push(
+          db
+            .prepare(
+              `UPDATE exports SET pinned_at = COALESCE(pinned_at, ?)
+               WHERE id = ? AND user_id = ? AND ${withinEditsSql}
+                 AND (pinned_at IS NOT NULL OR (SELECT COUNT(*) FROM exports WHERE user_id = ? AND pinned_at IS NOT NULL) < ?)`
+            )
+            .bind(now, id, auth.userId, auth.userId, auth.userId, HISTORY_PINS_MAX)
+        );
+      } else {
+        statements.push(
+          db
+            .prepare(
+              `UPDATE exports SET pinned_at = NULL
+               WHERE id = ? AND user_id = ? AND ${withinEditsSql}`
+            )
+            .bind(id, auth.userId, auth.userId)
+        );
+      }
     }
     if (tags !== undefined) {
       for (const name of added) {
         statements.push(
           db
-            .prepare(`INSERT OR IGNORE INTO tags (id, user_id, name, created_at) SELECT ?, ?, ?, ? WHERE ${withinEditsSql}`)
-            .bind(randomToken(12), auth.userId, name, now, auth.userId)
+            .prepare(
+              `INSERT OR IGNORE INTO tags (id, user_id, name, created_at)
+               SELECT ?, ?, ?, ? WHERE ${withinEditsSql}
+                 AND (SELECT COUNT(*) FROM tags WHERE user_id = ?) < ?`
+            )
+            .bind(randomToken(12), auth.userId, name, now, auth.userId, auth.userId, TAGS_MAX)
         );
       }
       statements.push(

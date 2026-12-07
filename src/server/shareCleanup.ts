@@ -121,7 +121,7 @@ export const cleanupShares = async (
       const { results } = await db
         .prepare(
           `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
-             AND status IN ${UP_STATUSES} AND (expires_at > ? OR status = 'held')`
+             AND status IN ${UP_STATUSES} AND (expires_at > ? OR status = 'held' OR ${UNDER_CHILD_SAFETY_SQL})`
         )
         .bind(JSON.stringify(candidates), now)
         .all<{ id: string }>();

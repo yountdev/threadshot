@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
 import {
+  clearSessionCookies,
   currentUserId,
   database,
   isAllowedRequest,
@@ -9,7 +10,6 @@ import {
   turnstileSiteKey,
   unavailable,
 } from "../../../server/accounts";
-import { SESSION_COOKIE } from "../../../server/authCore";
 import { isAdmin } from "../../../server/adminStats";
 import { limitVisitor } from "../../../server/edge";
 import { fail, json, readJson } from "../../../server/http";
@@ -144,9 +144,6 @@ export const DELETE: APIRoute = async (context) => {
     return fail(429, "Too many attempts. Wait a minute and try again.");
   }
   try {
-    // A first pass that can fail while the account still exists to retry;
-    // a second after the row is gone catches an upload that raced the first.
-    await deleteAllThumbnails(auth.userId);
     // Links have no foreign key (removal records outlive the account), so
     // they're erased here. Reported ones are taken down but kept for review.
     const [erased, closed] = await auth.db.batch([
@@ -157,7 +154,7 @@ export const DELETE: APIRoute = async (context) => {
     await deleteAllThumbnails(auth.userId).catch(() => undefined);
     const shareIds = [...erased.results, ...closed.results].map((share) => (share as { id: string }).id);
     await deleteShareImages(shareIds).catch(() => undefined);
-    context.cookies.delete(SESSION_COOKIE, { path: "/" });
+    clearSessionCookies(context.cookies, context.url);
     return json({ deleted: true });
   } catch {
     return unavailable();

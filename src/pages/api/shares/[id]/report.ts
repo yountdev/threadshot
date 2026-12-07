@@ -66,7 +66,8 @@ export const POST: APIRoute = async (context) => {
           `UPDATE shares SET
              reports = (SELECT COUNT(*) FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL),
              status = CASE WHEN status = 'live' AND (
-               (restored_at IS NULL AND EXISTS (SELECT 1 FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL AND reason IN (SELECT value FROM json_each(?2))))
+               EXISTS (SELECT 1 FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL AND reason = 'child-safety')
+               OR (restored_at IS NULL AND EXISTS (SELECT 1 FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL AND reason IN (SELECT value FROM json_each(?2))))
                OR (SELECT COUNT(*) FROM share_reports WHERE share_id = ?1 AND resolved_at IS NULL) >= ?3)
                THEN 'held' ELSE status END
            WHERE id = ?1 AND status IN ${LIVE_STATUSES}`
