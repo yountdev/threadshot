@@ -54,15 +54,19 @@ const scribblePath = (length: number, width: number) => {
   return `M${midpoint(0).join(" ")}${curves.join("")}`;
 };
 
+export const safeRedactStyle = (style: unknown): RedactStyle =>
+  style === "scribble" || style === "hide" ? style : "box";
+
 // Masked text keeps the mark about as wide as the name it covers.
 export const redactedHtml = (name: string, style: RedactStyle) => {
+  const safeStyle = safeRedactStyle(style);
   const width = name.length * 6;
   const scribble =
-    style === "scribble"
+    safeStyle === "scribble"
       ? `<svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 ${width} 12"><path d="${scribblePath(name.length, width)}"/></svg>`
       : "";
-  const text = style === "scribble" ? gibberish(name.length) : maskName(name);
-  return `<span class="redacted" data-style="${style}">${text}${scribble}</span>`;
+  const text = safeStyle === "scribble" ? gibberish(name.length) : maskName(name);
+  return `<span class="redacted" data-style="${safeStyle}">${text}${scribble}</span>`;
 };
 
 const MENTION = (prefix: string) =>
@@ -72,21 +76,92 @@ const MENTION = (prefix: string) =>
 // "@name@server" on Mastodon, but not the middle of an email address.
 const HANDLE = /(?<![\w@])(@)(\w{1,30}@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[a-z\d-]+)+|\w{1,30})/gi;
 
-const TAG = /(<[^>]*>)/;
+const TAG = /(<(?:[^<>"']|"[^"]*"|'[^']*')*>)/;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-// A mark can't go inside an attribute, so tags, which can hold a link to the
-// name, only get the masked name.
+const redactedElement = (name: string, style: Exclude<RedactStyle, "hide">) => {
+  const span = document.createElement("span");
+  span.className = "redacted";
+  span.dataset.style = style;
+  span.textContent = style === "scribble" ? gibberish(name.length) : maskName(name);
+  if (style === "scribble") {
+    const width = name.length * 6;
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("viewBox", `0 0 ${width} 12`);
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", scribblePath(name.length, width));
+    svg.append(path);
+    span.append(svg);
+  }
+  return span;
+};
+
+const censorTextNode = (node: Text, mention: RegExp, style: RedactStyle) => {
+  const text = node.data;
+  if (!text) {
+    return;
+  }
+  const matches = [...text.matchAll(new RegExp(mention.source, mention.flags))];
+  if (matches.length === 0) {
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  let at = 0;
+  for (const match of matches) {
+    const index = match.index ?? 0;
+    if (index > at) {
+      fragment.append(document.createTextNode(text.slice(at, index)));
+    }
+    const prefix = match[1] ?? "";
+    const name = match[2] ?? "";
+    if (style !== "hide") {
+      if (prefix) {
+        fragment.append(document.createTextNode(prefix));
+      }
+      fragment.append(redactedElement(name, style));
+    }
+    at = index + match[0].length;
+  }
+  if (at < text.length) {
+    fragment.append(document.createTextNode(text.slice(at)));
+  }
+  node.replaceWith(fragment);
+};
+
+const censorDom = (html: string, patterns: RegExp[], style: RedactStyle) => {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  template.content.normalize();
+  for (const pattern of patterns) {
+    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      if (!node.parentElement?.closest(".redacted, svg, style, script")) {
+        nodes.push(node);
+      }
+    }
+    for (const node of nodes) {
+      censorTextNode(node, pattern, style);
+    }
+  }
+  return template.innerHTML;
+};
+
+// Tags are left untouched so attributes cannot be broken out of.
 const censor = (html: string, mention: RegExp, style: RedactStyle) =>
   html
     .split(TAG)
-    .map((part, index) =>
-      part.replace(mention, (_, prefix: string, name: string) => {
-        if (index % 2) {
-          return prefix + maskName(name);
-        }
-        return style === "hide" ? "" : prefix + redactedHtml(name, style);
-      })
-    )
+    .map((part, index) => {
+      if (index % 2) {
+        return part;
+      }
+      return part.replace(mention, (_, prefix: string, name: string) =>
+        style === "hide" ? "" : prefix + redactedHtml(name, style)
+      );
+    })
     .join("");
 
 export const applyCensoring = (
@@ -98,15 +173,26 @@ export const applyCensoring = (
     handles?: boolean;
   }
 ) => {
-  let result = html;
+  const patterns: RegExp[] = [];
   if (options.usernames) {
-    result = censor(result, MENTION("u(?:ser)?"), options.style);
+    patterns.push(MENTION("u(?:ser)?"));
   }
   if (options.handles) {
-    result = censor(result, HANDLE, options.style);
+    patterns.push(HANDLE);
   }
   if (options.subreddits) {
-    result = censor(result, MENTION("r"), options.style);
+    patterns.push(MENTION("r"));
+  }
+  if (patterns.length === 0) {
+    return html;
+  }
+  const style = safeRedactStyle(options.style);
+  if (typeof document !== "undefined") {
+    return censorDom(html, patterns, style);
+  }
+  let result = html;
+  for (const pattern of patterns) {
+    result = censor(result, pattern, style);
   }
   return result;
 };

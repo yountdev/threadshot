@@ -3,12 +3,16 @@ import type { APIRoute } from "astro";
 import { otherSessionsStatement, requireUser, unavailable } from "../../../../server/accounts";
 import { LAST_PASSKEY_MESSAGE, passkeyRemovalBlock } from "../../../../lib/passkeyRemoval";
 import { cleanPasskeyName } from "../../../../server/authCore";
+import { limitVisitor } from "../../../../server/edge";
 import { fail, json, readJson } from "../../../../server/http";
 
 export const PATCH: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `passkey:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
   }
   const name = cleanPasskeyName((await readJson(context.request)).name);
   if (!name) {
@@ -29,6 +33,9 @@ export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `passkey:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
   }
   try {
     const counts = await auth.db

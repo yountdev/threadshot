@@ -9,11 +9,11 @@ import { applyCensoring } from "../src/lib/censorText.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {
   fetchMastodonThread,
-  isMastodonMediaHost,
+  isMastodonMediaUrl,
   isMastodonServer,
   mastodonHtml,
-  mediaHostsOf,
-  rememberMediaHosts,
+  mediaUrlsOf,
+  rememberMediaUrls,
   type Verdicts,
 } from "../src/server/mastodon.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
@@ -235,7 +235,14 @@ test("a post comes with the posts above it and its direct replies", async () => 
   assert.equal(thread.post.parent?.parent?.id, "8");
   assert.equal(thread.post.parent?.parent?.parent?.id, "7");
   assert.deepEqual(thread.replies.map((reply) => reply.id), ["11", "13"]);
-  assert.deepEqual(mediaHostsOf(thread).toSorted(), ["cdn.example.net", "files.mastodon.social"]);
+  assert.deepEqual(mediaUrlsOf(thread).toSorted(), [
+    "https://cdn.example.net/v.jpg",
+    "https://files.mastodon.social/a.png",
+    "https://files.mastodon.social/avatars/1.png",
+    "https://files.mastodon.social/avatars/2.png",
+    "https://files.mastodon.social/avatars/3.png",
+    "https://files.mastodon.social/avatars/4.png",
+  ]);
 });
 
 test("another host must show it runs Mastodon before a post is asked for", async () => {
@@ -302,27 +309,36 @@ test("redirects, sign-in walls and huge answers are refused", async () => {
   );
 });
 
-test("the image proxy allows only hosts seen in a loaded thread", async () => {
+test("the image proxy allows only exact URLs seen in a loaded thread", async () => {
   const { verdicts } = memoryCache();
-  assert.equal(await isMastodonMediaHost("cdn.example.net", verdicts), false);
-  await rememberMediaHosts(
+  const seen = new URL("https://cdn.example.net/a.png");
+  const sameHostOtherPath = new URL("https://cdn.example.net/other.png");
+  const videoUrl = new URL("https://cdn.example.net/v.mp4");
+  const otherHost = new URL("https://other.example.net/a.png");
+  assert.equal(await isMastodonMediaUrl(seen, verdicts), false);
+  await rememberMediaUrls(
     {
       post: {
         id: "1",
-        author: { name: "a", handle: "a@x.example", avatar: "https://cdn.example.net/a.png", isSquare: true, verified: null },
+        author: { name: "a", handle: "a@x.example", avatar: seen.href, isSquare: true, verified: null },
         createdUtc: 0,
         html: "",
         likes: 0,
         replies: 0,
-        media: [{ type: "photo", url: "https://pbs.twimg.com/media/a.jpg", width: 1, height: 1 }],
+        media: [
+          { type: "photo", url: "https://pbs.twimg.com/media/a.jpg", width: 1, height: 1 },
+          { type: "video", url: seen.href, video: videoUrl.href, width: 1, height: 1 },
+        ],
       },
       replies: [],
       sourceUrl: "https://x.example/@a/1",
     },
     verdicts
   );
-  assert.equal(await isMastodonMediaHost("cdn.example.net", verdicts), true);
-  assert.equal(await isMastodonMediaHost("other.example.net", verdicts), false);
+  assert.equal(await isMastodonMediaUrl(seen, verdicts), true);
+  assert.equal(await isMastodonMediaUrl(sameHostOtherPath, verdicts), false);
+  assert.equal(await isMastodonMediaUrl(videoUrl, verdicts), false);
+  assert.equal(await isMastodonMediaUrl(otherHost, verdicts), false);
 });
 
 test("Mastodon handles are redacted whole", () => {

@@ -6,13 +6,17 @@ import {
   requireUser,
   unavailable,
 } from "../../../server/accounts";
-import { json } from "../../../server/http";
+import { limitVisitor } from "../../../server/edge";
+import { fail, json } from "../../../server/http";
 
 // New codes replace all the old ones, used or not, and sign out other browsers.
 export const POST: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `recovery:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
   }
   try {
     const { codes, statements } = await recoveryCodeStatements(auth.db, auth.userId);

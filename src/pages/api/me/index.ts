@@ -11,6 +11,7 @@ import {
 } from "../../../server/accounts";
 import { SESSION_COOKIE } from "../../../server/authCore";
 import { isAdmin } from "../../../server/adminStats";
+import { limitVisitor } from "../../../server/edge";
 import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
 import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL } from "../../../server/shares";
@@ -91,6 +92,9 @@ export const PATCH: APIRoute = async (context) => {
   if (auth instanceof Response) {
     return auth;
   }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `account:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
+  }
   const body = await readJson(context.request);
   if (typeof body.historyEnabled === "boolean") {
     try {
@@ -109,13 +113,17 @@ export const PATCH: APIRoute = async (context) => {
         await auth.db.prepare("UPDATE users SET thumbnails_enabled = 1 WHERE id = ?").bind(auth.userId).run();
       } else {
         // Turning them off deletes the ones already kept.
-        await auth.db.batch([
-          auth.db.prepare("UPDATE users SET thumbnails_enabled = 0 WHERE id = ?").bind(auth.userId),
+        const [userResult, exportResult] = await auth.db.batch([
+          auth.db
+            .prepare("UPDATE users SET thumbnails_enabled = 0 WHERE id = ? AND thumbnails_enabled = 1")
+            .bind(auth.userId),
           auth.db
             .prepare("UPDATE exports SET has_thumbnail = 0 WHERE user_id = ? AND has_thumbnail = 1")
             .bind(auth.userId),
         ]);
-        context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
+        if (userResult.meta.changes > 0 || exportResult.meta.changes > 0) {
+          context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
+        }
       }
       return json({ thumbnailsEnabled: body.thumbnailsEnabled });
     } catch {
@@ -131,6 +139,9 @@ export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `account:${auth.userId}`)) > 0) {
+    return fail(429, "Too many attempts. Wait a minute and try again.");
   }
   try {
     // A first pass that can fail while the account still exists to retry;

@@ -114,6 +114,17 @@
       "name": "EXPRESS_LIMIT",
       "namespace_id": "1016",
       "simple": { "limit": 3, "period": 60 }
+    },
+    {
+      "name": "IMG_LIMIT",
+      "namespace_id": "1017",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    // Per account: settings, passkey, recovery code and shortcut key changes.
+    {
+      "name": "ACCOUNT_LIMIT",
+      "namespace_id": "1018",
+      "simple": { "limit": 20, "period": 60 }
     }
   ],
   // Anonymous usage counts (src/lib/statsEvent.ts), kept by Cloudflare for
@@ -173,7 +184,9 @@
       { "name": "REPORT_LIMIT", "namespace_id": "2013", "simple": { "limit": 5, "period": 60 } },
       { "name": "X_TRANSLATE_LIMIT", "namespace_id": "2014", "simple": { "limit": 60, "period": 60 } },
       { "name": "PHOTO_UPLOAD_LIMIT", "namespace_id": "2015", "simple": { "limit": 10, "period": 60 } },
-      { "name": "EXPRESS_LIMIT", "namespace_id": "2016", "simple": { "limit": 3, "period": 60 } }
+      { "name": "EXPRESS_LIMIT", "namespace_id": "2016", "simple": { "limit": 3, "period": 60 } },
+      { "name": "IMG_LIMIT", "namespace_id": "2017", "simple": { "limit": 60, "period": 60 } },
+      { "name": "ACCOUNT_LIMIT", "namespace_id": "2018", "simple": { "limit": 20, "period": 60 } }
     ],
     "browser": { "binding": "BROWSER" },
     "analytics_engine_datasets": [

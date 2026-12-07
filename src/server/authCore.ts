@@ -1,6 +1,7 @@
 // Account helpers with no Worker bindings, so the tests can load them.
 
-import { SAVED_OPTIONS } from "../lib/savedOptions.ts";
+import { SAVED_OPTIONS, type SavedOption } from "../lib/savedOptions.ts";
+import { isValidStyleOption } from "../lib/styleCode.ts";
 
 export const SESSION_COOKIE = "ts_session";
 export const SESSION_DAYS = 60;
@@ -68,7 +69,7 @@ export const normalizeRecoveryCode = (input: string) => {
 // (separate D1) never show up in the threadshot.app picker, or the reverse.
 export const relyingParty = (url: URL) => ({ rpID: url.hostname, origin: url.origin });
 
-// Only the saved option names, with plain values, under a size cap.
+// Only known saved options with rule-validated values, under a size cap.
 export const sanitizeSettings = (input: unknown): Record<string, string | number | boolean> | null => {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return null;
@@ -76,14 +77,10 @@ export const sanitizeSettings = (input: unknown): Record<string, string | number
   const allowed = new Set<string>(SAVED_OPTIONS);
   const out: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(input)) {
-    if (!allowed.has(key)) {
+    if (!allowed.has(key) || !isValidStyleOption(key as SavedOption, value)) {
       continue;
     }
-    if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
-      out[key] = value;
-    } else if (typeof value === "string" && value.length <= 500) {
-      out[key] = value;
-    }
+    out[key] = value as string | number | boolean;
   }
   return JSON.stringify(out).length <= MAX_SETTINGS_BYTES ? out : null;
 };

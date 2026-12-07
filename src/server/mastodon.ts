@@ -1,7 +1,8 @@
 import { isKnownMastodonHost, isPublicHost, type MastodonRef } from "../lib/mastodon.ts";
 import type { MastodonThread } from "../types/mastodon";
 import type { XLinkCard, XMedia, XPost } from "../types/x";
-import { ALLOWED_IMAGE_HOST, readLimitedBody } from "./img.ts";
+import { sha256Hex } from "./authCore.ts";
+import { ALLOWED_IMAGE_HOST, httpsTarget, readLimitedBody } from "./img.ts";
 import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Posts are read from the server's public API: the post, then its context
@@ -14,13 +15,13 @@ const MAX_CONTEXT_BYTES = 4 * 1024 * 1024;
 // The card shows up to three posts above the main one and 20 replies.
 const MAX_ANCESTORS = 3;
 export const MAX_REPLIES = 40;
-// Hosts whose pictures the image proxy may load, per thread.
-const MAX_MEDIA_HOSTS = 20;
+// Exact media URLs the image proxy may load, per thread.
+const MAX_MEDIA_URLS = 40;
 
 const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
 const UNREACHABLE_SECONDS = 600;
-const MEDIA_HOST_SECONDS = 86_400;
+const MEDIA_URL_SECONDS = 1200;
 
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
 const NOT_FOUND = "That post doesn't exist, was deleted or isn't public.";
@@ -74,34 +75,53 @@ export interface Verdicts {
   origin: string;
 }
 
-const verdictKey = (origin: string, kind: "server" | "media", host: string) =>
-  new Request(`${origin}/__mastodon/${kind}/${encodeURIComponent(host)}`);
+const ownHostOf = (origin: string) => {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return undefined;
+  }
+};
 
-const readVerdict = async (verdicts: Verdicts, kind: "server" | "media", host: string) => {
-  const hit = await verdicts.cache?.match(verdictKey(verdicts.origin, kind, host)).catch(() => undefined);
+const verdictKey = async (origin: string, kind: "server" | "media-url", value: string) => {
+  const key = kind === "media-url" ? await sha256Hex(value) : encodeURIComponent(value);
+  return new Request(`${origin}/__mastodon/${kind}/${key}`);
+};
+
+const readVerdict = async (verdicts: Verdicts, kind: "server" | "media-url", value: string) => {
+  if (!verdicts.cache) {
+    return null;
+  }
+  const hit = await verdicts.cache
+    .match(await verdictKey(verdicts.origin, kind, value))
+    .catch(() => undefined);
   return hit ? (await hit.text()) === "1" : null;
 };
 
-const writeVerdict = (
+const writeVerdict = async (
   verdicts: Verdicts,
-  kind: "server" | "media",
-  host: string,
-  value: boolean,
+  kind: "server" | "media-url",
+  value: string,
+  allowed: boolean,
   seconds: number
-) =>
-  verdicts.cache
-    ?.put(
-      verdictKey(verdicts.origin, kind, host),
-      new Response(value ? "1" : "0", {
+) => {
+  if (!verdicts.cache) {
+    return;
+  }
+  await verdicts.cache
+    .put(
+      await verdictKey(verdicts.origin, kind, value),
+      new Response(allowed ? "1" : "0", {
         headers: { "Cache-Control": `public, max-age=${seconds}` },
       })
     )
     .catch(() => undefined);
+};
 
 // Whether `host` runs Mastodon or a server with the same API. Only public
 // DNS names are asked; the answer is kept a day, a "no" an hour.
 export const isMastodonServer = async (host: string, verdicts: Verdicts): Promise<boolean> => {
-  if (!isPublicHost(host)) {
+  if (!isPublicHost(host, ownHostOf(verdicts.origin))) {
     return false;
   }
   if (isKnownMastodonHost(host)) {
@@ -132,10 +152,15 @@ export const isMastodonServer = async (host: string, verdicts: Verdicts): Promis
   return isServer;
 };
 
-// The image proxy loads pictures only from hosts seen in a thread this Worker
-// loaded, besides its fixed list.
-export const isMastodonMediaHost = async (host: string, verdicts: Verdicts) =>
-  isPublicHost(host) && (await readVerdict(verdicts, "media", host)) === true;
+// The image proxy loads exact image URLs seen in a loaded Mastodon thread,
+// never arbitrary paths on that host.
+export const isMastodonMediaUrl = async (target: URL, verdicts: Verdicts) =>
+  target.protocol === "https:" &&
+  !target.port &&
+  !target.username &&
+  !target.password &&
+  isPublicHost(target.hostname, ownHostOf(verdicts.origin)) &&
+  (await readVerdict(verdicts, "media-url", target.href)) === true;
 
 interface RawAccount {
   id?: string;
@@ -349,19 +374,18 @@ const parentChain = (status: RawStatus, ancestors: RawStatus[], host: string) =>
   return parent;
 };
 
-// Every host the card's pictures come from that the proxy doesn't already
-// allow.
-export const mediaHostsOf = (thread: MastodonThread): string[] => {
-  const hosts = new Set<string>();
+// Exact picture URLs the card uses that the proxy doesn't already allow.
+export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] => {
+  const urls = new Set<string>();
   const visit = (post: XPost | undefined) => {
     if (!post) {
       return;
     }
-    const urls = [post.author.avatar, post.card?.image, ...post.media.flatMap((item) => [item.url, item.video])];
-    for (const url of urls) {
-      const host = hostOf(url);
-      if (host && !ALLOWED_IMAGE_HOST.test(host) && isPublicHost(host)) {
-        hosts.add(host);
+    const candidates = [post.author.avatar, post.card?.image, ...post.media.map((item) => item.url)];
+    for (const raw of candidates) {
+      const target = raw ? httpsTarget(raw) : null;
+      if (target && !ALLOWED_IMAGE_HOST.test(target.hostname) && isPublicHost(target.hostname, ownHost)) {
+        urls.add(target.href);
       }
     }
     visit(post.parent);
@@ -369,12 +393,14 @@ export const mediaHostsOf = (thread: MastodonThread): string[] => {
   };
   visit(thread.post);
   thread.replies.forEach(visit);
-  return [...hosts].slice(0, MAX_MEDIA_HOSTS);
+  return [...urls].slice(0, MAX_MEDIA_URLS);
 };
 
-export const rememberMediaHosts = (thread: MastodonThread, verdicts: Verdicts) =>
+export const rememberMediaUrls = (thread: MastodonThread, verdicts: Verdicts) =>
   Promise.all(
-    mediaHostsOf(thread).map((host) => writeVerdict(verdicts, "media", host, true, MEDIA_HOST_SECONDS))
+    mediaUrlsOf(thread, ownHostOf(verdicts.origin)).map((url) =>
+      writeVerdict(verdicts, "media-url", url, true, MEDIA_URL_SECONDS)
+    )
   );
 
 export const threadOf = (

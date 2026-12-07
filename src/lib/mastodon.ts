@@ -68,8 +68,13 @@ const HOST_NAME =
 const PRIVATE_SUFFIXES =
   /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|private|arpa|onion|test|example|invalid|threadshot\.app|workers\.dev)$/;
 
-export const isPublicHost = (host: string): boolean =>
-  HOST_NAME.test(host) && !PRIVATE_SUFFIXES.test(host);
+export const isPublicHost = (host: string, ownHost?: string): boolean => {
+  if (!HOST_NAME.test(host) || PRIVATE_SUFFIXES.test(host)) {
+    return false;
+  }
+  const own = ownHost?.toLowerCase().split(":")[0];
+  return !own || (host !== own && !host.endsWith(`.${own}`));
+};
 
 export const isKnownMastodonHost = (host: string) => MASTODON_HOSTS.has(host);
 
