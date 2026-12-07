@@ -464,6 +464,20 @@
   margin-top: 0.75rem;
 }
 
+/* A long post exported as a set of images, one part at a time. */
+[data-split-hidden] {
+  display: none !important;
+}
+
+.ap .split-marker {
+  margin-top: 0.75rem;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ap-muted);
+}
+
 .ap .md a {
   color: var(--ap-link);
   overflow-wrap: anywhere;

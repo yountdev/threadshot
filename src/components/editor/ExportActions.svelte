@@ -10,17 +10,27 @@
 
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
-  import { editor } from "../../lib/editor.svelte";
+  import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
+  import { countBodyBlocks } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
   import Spinner from "../ui/Spinner.svelte";
+  import Switch from "../ui/Switch.svelte";
   import AltText from "./AltText.svelte";
   import type { EditorMedia } from "./media";
 
   let { canDownload, media }: { canDownload: boolean; media: EditorMedia[] } = $props();
 
   const isTouch = isTouchDevice();
+
+  // Paragraphs are counted once the preview shows the text that's set.
+  $effect(() => {
+    void [editor.textLength, editor.postBody, editor.showTranslation, editor.showFullText];
+    const preview = document.getElementById(PREVIEW_ID);
+    editor.bodyBlocks = preview ? countBodyBlocks(preview) : 0;
+  });
+  const shareLabel = $derived(editor.isSplitting ? `Share ${editor.splitParts} images` : "Share image");
   // Touch screens already share from the main button.
   const canShareImage =
     !isTouch && canShareFile(new File([], "threadshot.png", { type: "image/png" }));
@@ -134,25 +144,37 @@
       Rendering…
     {:else if isTouch}
       <Export size={20} weight="bold" aria-hidden="true" />
-      Share image
+      {shareLabel}
     {:else}
       <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-      Download PNG
+      {editor.isSplitting ? `Download ${editor.splitParts} PNGs` : "Download PNG"}
     {/if}
   </button>
   {#if canShareImage}
     <button
       class="btn btn-secondary shrink-0 px-0 size-11"
-      aria-label="Share image"
+      aria-label={shareLabel}
       disabled={!canDownload || editor.isDownloading}
       onclick={() => editor.download(true)}
-      title="Share image"
+      title={shareLabel}
       type="button"
     >
       <Export size={20} weight="bold" aria-hidden="true" />
     </button>
   {/if}
 </div>
+
+{#if editor.splitParts > 1}
+  <!-- Long text reads better as a carousel than as one tall strip. -->
+  <div class="mt-1">
+    <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitLongPosts} />
+    {#if editor.splitLongPosts}
+      <p class="pb-1 text-sm text-ink-2">
+        Breaks between paragraphs, for a carousel on X or Instagram.
+      </p>
+    {/if}
+  </div>
+{/if}
 
 {#if moving.length}
   <!-- A short video can go out as an MP4 or a GIF, side by side. -->

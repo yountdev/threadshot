@@ -32,5 +32,5 @@ export const fitShareImage = async (png: Blob) => {
 // Touch devices share the image, since a download lands in the Files app.
 export const isTouchDevice = () => matchMedia("(pointer: coarse)").matches;
 
-export const canShareFile = (file: File) =>
-  navigator.canShare?.({ files: [file] }) ?? false;
+export const canShareFile = (...files: File[]) =>
+  navigator.canShare?.({ files }) ?? false;

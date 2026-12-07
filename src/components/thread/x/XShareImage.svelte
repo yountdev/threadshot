@@ -81,7 +81,7 @@
   {/if}
   {#each ancestors as above, index (above.id)}
     {@const aboveTimestamp = editor.commentTimestamp(above.createdUtc, post.createdUtc)}
-    <div class={["flex gap-3 px-4", index === 0 ? "pt-4" : "pt-1"]}>
+    <div class={["flex gap-3 px-4", index === 0 ? "pt-4" : "pt-1"]} data-split-first>
       {#if showAvatars}
         <div class="flex shrink-0 flex-col items-center">
           {@render avatar(above.author)}
