@@ -1,4 +1,5 @@
 ---
+import ErrorPage from "../../components/ErrorPage.astro";
 import Base from "../../layouts/Base.astro";
 import { expiresIn } from "../../lib/expiry";
 import { database, nowMs } from "../../server/accounts";
@@ -58,7 +59,7 @@ const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZon
 const pageTitle = live ? `${live.title} | Post on ${site} | Threadshot` : "Link not available | Threadshot";
 const description = live
   ? live.alt_text
-  : "This threadshot.app link isn't available.";
+  : "This Threadshot link isn't available.";
 
 const MESSAGES: Record<Exclude<ShareView["state"], "live">, { heading: string; body: string }> = {
   held: {
@@ -67,7 +68,7 @@ const MESSAGES: Record<Exclude<ShareView["state"], "live">, { heading: string; b
   },
   expired: {
     heading: "This link has expired",
-    body: `Links to threadshot.app images last ${SHARE_DAYS} days, then the image is deleted.`,
+    body: `Links to Threadshot images last ${SHARE_DAYS} days, then the image is deleted.`,
   },
   deleted: {
     heading: "This link was deleted",
@@ -106,7 +107,7 @@ const message = broken
         <article class="flex max-w-2xl flex-col gap-5">
           <header class="flex flex-col gap-2">
             <h1 class="heading text-2xl break-words sm:text-3xl">{live.title}</h1>
-            <p class="text-ink-2">A post on {site}, shared with threadshot.app.</p>
+            <p class="text-ink-2">A post on {site}, shared with Threadshot.</p>
           </header>
           <figure class="flex flex-col gap-3">
             <img
@@ -134,11 +135,7 @@ const message = broken
         </article>
       </div>
     ) : (
-      <div class="mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-4 py-10 md:py-16 lg:px-8">
-        <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">{message?.heading}</h1>
-        <p class="max-w-2xl text-lg leading-relaxed text-ink-2">{message?.body}</p>
-        <a class="btn btn-primary" href="/">Go to the home page</a>
-      </div>
+      <ErrorPage heading={message?.heading ?? ""}>{message?.body}</ErrorPage>
     )
   }
 </Base>

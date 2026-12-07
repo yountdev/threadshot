@@ -17,7 +17,13 @@ import {
   type TimeDisplay,
   type TimeFormat,
 } from "./format";
-import { CARD_WIDTHS, cardSize as sizeFor, type CardWidth } from "./cardWidth";
+import {
+  CARD_WIDTHS,
+  FIT_WIDTHS,
+  cardSize as sizeFor,
+  nextFitStep,
+  type CardWidth,
+} from "./cardWidth";
 import { exportScale, presetById, type FrameBackground } from "./frame";
 import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import {
@@ -35,6 +41,8 @@ import type {
   ExportReason,
   LoadSource,
 } from "./statsEvent";
+import { planSplit, showPart } from "./splitCapture";
+import { partFileName, splitPartCount } from "./splitPost";
 import { STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
@@ -138,9 +146,9 @@ class EditorState {
   showParentPost = $state<boolean>(initial("showParentPost"));
   showFullText = $state<boolean>(initial("showFullText"));
   showCommunityNote = $state<boolean>(initial("showCommunityNote"));
-  // X's own translations, shown in place of each post's text. Off for every
-  // new post, so it is not a saved default.
-  showTranslation = $state(false);
+  // X's own translations, shown in place of each post's text. On for every
+  // new post (only when X can translate it), so it is not a saved default.
+  showTranslation = $state(true);
   showTranslatedNote = $state(true);
   readonly translations = new SvelteMap<string, string>();
   // The language each translated post was written in, as X detected it.
@@ -186,7 +194,35 @@ class EditorState {
       this.frameEnabled ? presetById(this.framePreset).ratio : undefined
     )
   );
-  cardPixels = $derived(CARD_WIDTHS[this.cardSize]);
+  // How far past Wide Auto has gone to fill a framed shape; see nextFitStep.
+  fitStep = $state(0);
+  // Every part of a split export keeps the width the whole post settled at.
+  private capturingParts = false;
+  fitsFrame = $derived(
+    this.cardWidth === "auto" &&
+      this.frameEnabled &&
+      Boolean(presetById(this.framePreset).ratio) &&
+      this.cardSize === "wide"
+  );
+  cardPixels = $derived(this.fitsFrame ? FIT_WIDTHS[this.fitStep] : CARD_WIDTHS[this.cardSize]);
+
+  // Called with each new measurement of the card. Steps go by the width the
+  // card was measured at, so a stale size can't move it twice.
+  fitCard(cardWidth: number, cardHeight: number) {
+    const { ratio } = presetById(this.framePreset);
+    const step = FIT_WIDTHS.indexOf(cardWidth);
+    if (this.fitsFrame && !this.capturingParts && ratio && step >= 0 && cardHeight > 0) {
+      this.fitStep = nextFitStep(step, cardHeight, this.framePadding, ratio);
+    }
+  }
+  // A long post can go out as two or three images, split between paragraphs.
+  splitLongPosts = $state<boolean>(initial("splitLongPosts"));
+  // Paragraphs in the post's text, counted from the preview by the page.
+  bodyBlocks = $state(0);
+  splitParts = $derived(
+    this.postBody === "full" ? Math.min(splitPartCount(this.textLength), this.bodyBlocks) : 1
+  );
+  isSplitting = $derived(this.splitLongPosts && this.splitParts > 1);
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
@@ -194,7 +230,7 @@ class EditorState {
   // more for now, either for this account or for the whole site.
   animatedStatus = $state<AnimatedStatus>("available");
   // The finished image, shown in full when the share sheet could not open.
-  exported = $state<{ file: File; url: string } | null>(null);
+  exported = $state<{ files: File[]; urls: string[] } | null>(null);
   post = $state<OpenPost | null>(null);
   // Which site the card is drawn for; samples count as "sample".
   platform = $state<LoadSource>("x");
@@ -203,6 +239,10 @@ class EditorState {
   // The public link just made with "Get a link", shown in its own dialog.
   shareLink = $state<{ id: string; url: string; expiresAt: number } | null>(null);
   isSharing = $state(false);
+  // The link from "Upload to photo service" (Beta), kept until the next upload.
+  photoLink = $state<string | null>(null);
+  photoCopied = $state(false);
+  isUploading = $state(false);
 
   constructor() {
     this.applyDefaults(readStoredDefaults());
@@ -233,6 +273,9 @@ class EditorState {
       }
     }
   }
+
+  // Express Mode's render page starts from a style code.
+  applyOptions = (options: Record<string, unknown>) => this.applyDefaults(options);
 
   defaultsSnapshot = () =>
     Object.fromEntries(SAVED_OPTIONS.map((key) => [key, this[key]]));
@@ -326,10 +369,10 @@ class EditorState {
   // iOS often refuses to share once rendering has used up the tap, so if this
   // fails the image is shown with its own Share button, which is a new tap.
   // Null when the person closed the share sheet without sharing.
-  private sendToTouchDevice = async (file: File): Promise<Delivery | null> => {
-    if (canShareFile(file)) {
+  private shareFiles = async (files: File[]): Promise<Delivery | null> => {
+    if (canShareFile(...files)) {
       try {
-        await navigator.share({ files: [file] });
+        await navigator.share({ files });
         return "share";
       } catch (error) {
         if (isCanceled(error)) {
@@ -337,7 +380,7 @@ class EditorState {
         }
       }
     }
-    this.exported = { file, url: URL.createObjectURL(file) };
+    this.exported = { files, urls: files.map((file) => URL.createObjectURL(file)) };
     return "share-fallback";
   };
 
@@ -346,7 +389,7 @@ class EditorState {
       return;
     }
     try {
-      await navigator.share({ files: [this.exported.file] });
+      await navigator.share({ files: this.exported.files });
       this.closeExported();
     } catch (error) {
       if (!isCanceled(error)) {
@@ -357,7 +400,7 @@ class EditorState {
 
   closeExported = () => {
     if (this.exported) {
-      URL.revokeObjectURL(this.exported.url);
+      this.exported.urls.forEach((url) => URL.revokeObjectURL(url));
       this.exported = null;
     }
   };
@@ -370,14 +413,20 @@ class EditorState {
     return node;
   };
 
+  // Parts of a split post go out together, numbered.
   private deliver = async (
-    blob: Blob,
-    extension: "png" | AnimatedKind
+    blobs: Blob[],
+    extension: "png" | AnimatedKind,
+    share = isTouchDevice()
   ): Promise<Delivery | null> => {
-    const name = exportFileName(this.alt?.slug ?? "", extension);
-    const delivery = isTouchDevice()
-      ? await this.sendToTouchDevice(new File([blob], name, { type: blob.type }))
-      : this.saveFile(blob, name);
+    const base = exportFileName(this.alt?.slug ?? "", extension);
+    const names = blobs.map((_, index) => (blobs.length > 1 ? partFileName(base, index) : base));
+    const delivery = share
+      ? await this.shareFiles(
+          blobs.map((blob, index) => new File([blob], names[index], { type: blob.type }))
+        )
+      : await this.saveFiles(blobs, names);
+    const [blob] = blobs;
     if (delivery && this.post) {
       // A still of the card is taken now, before the preview can change while
       // the export is being recorded.
@@ -441,8 +490,14 @@ class EditorState {
     return thumbnailFrom(await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth)));
   };
 
-  private saveFile = (blob: Blob, name: string) => {
-    downloadBlob(blob, name);
+  // Browsers can drop downloads started in the same instant, so they're spaced.
+  private saveFiles = async (blobs: Blob[], names: string[]) => {
+    for (const [index, blob] of blobs.entries()) {
+      if (index) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      downloadBlob(blob, names[index]);
+    }
     return "download" as const;
   };
 
@@ -455,13 +510,47 @@ class EditorState {
     );
   };
 
-  download = async () => {
+  renderPng = () => this.capturePng();
+
+  // Layout, and the frame sized from it, settle before each part is captured.
+  private settle = async () => {
+    await tick();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await tick();
+  };
+
+  private captureParts = async (): Promise<Blob[]> => {
+    const node = this.findPreview();
+    const plan = this.isSplitting ? planSplit(node, this.splitParts) : null;
+    if (!plan) {
+      return [await this.capturePng()];
+    }
+    const blobs: Blob[] = [];
+    this.capturingParts = true;
+    try {
+      for (const index of plan.groups.keys()) {
+        const restore = showPart(node, plan, index);
+        try {
+          await this.settle();
+          blobs.push(await this.capturePng());
+        } finally {
+          restore();
+        }
+      }
+    } finally {
+      await this.settle();
+      this.capturingParts = false;
+    }
+    return blobs;
+  };
+
+  download = async (share?: boolean) => {
     await this.finishChoosing();
     this.isDownloading = true;
     const started = performance.now();
     try {
-      const blob = await this.capturePng();
-      this.trackResult("png", started, await this.deliver(blob, "png"));
+      const blobs = await this.captureParts();
+      this.trackResult("png", started, await this.deliver(blobs, "png", share));
     } catch (error) {
       this.trackError("png", started, error);
       alertError(error);
@@ -495,6 +584,33 @@ class EditorState {
       alertError(error);
     } finally {
       this.isSharing = false;
+    }
+  };
+
+  uploadToPhotoService = async () => {
+    if (!this.post) {
+      return;
+    }
+    await this.finishChoosing();
+    this.isUploading = true;
+    this.photoLink = null;
+    this.photoCopied = false;
+    try {
+      this.photoLink = await account.uploadToPhotoService(await this.capturePng());
+      this.photoCopied = await this.copyPhotoLink();
+    } catch (error) {
+      alertError(error);
+    } finally {
+      this.isUploading = false;
+    }
+  };
+
+  copyPhotoLink = async () => {
+    try {
+      await navigator.clipboard.writeText(this.photoLink ?? "");
+      return true;
+    } catch {
+      return false;
     }
   };
 
@@ -573,7 +689,7 @@ class EditorState {
         },
         fromVideo
       );
-      this.trackResult(format, started, await this.deliver(blob, kind));
+      this.trackResult(format, started, await this.deliver([blob], kind));
     } catch (error) {
       this.trackError(format, started, error);
       alertError(error);

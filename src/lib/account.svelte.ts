@@ -21,10 +21,22 @@ export interface AccountUser {
   thumbnailsEnabled: boolean;
   // False on a version of the site without thumbnail storage.
   thumbnailsAvailable: boolean;
+  // Only for listed admins; the routes behind it check again.
+  isAdmin: boolean;
   settings: Record<string, unknown> | null;
   settingsVersion: number;
   passkeys: Passkey[];
   recoveryCodesLeft: number;
+  // The key Express Mode in the Siri Shortcut signs in with.
+  shortcutKey: { createdAt: number; lastUsedAt: number | null } | null;
+}
+
+export interface PhotoUploadSettings {
+  url: string | null;
+  hasKey: boolean;
+  usingDefaultUrl: boolean;
+  defaultUrl: string | null;
+  usingDefaultKey: boolean;
 }
 
 export interface SavedStyle {
@@ -131,7 +143,7 @@ const request = async (path: string, init?: RequestInit): Promise<Response> => {
   try {
     res = await fetch(path, init);
   } catch {
-    throw new AccountError("Couldn't reach threadshot.app. Check your connection.");
+    throw new AccountError("Couldn't reach Threadshot. Check your connection.");
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -336,6 +348,22 @@ class AccountStore {
     return recoveryCodes;
   };
 
+  // Shown once: only its hash is kept.
+  newShortcutKey = async () => {
+    const { key, createdAt } = await send<{ key: string; createdAt: number }>("/api/me/shortcut-key", "POST");
+    if (this.user) {
+      this.user.shortcutKey = { createdAt, lastUsedAt: null };
+    }
+    return key;
+  };
+
+  removeShortcutKey = async () => {
+    await send("/api/me/shortcut-key", "DELETE");
+    if (this.user) {
+      this.user.shortcutKey = null;
+    }
+  };
+
   setHistoryEnabled = async (historyEnabled: boolean) => {
     await send("/api/me", "PATCH", { historyEnabled });
     if (this.user) {
@@ -400,6 +428,22 @@ class AccountStore {
     return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? expiresAt };
   };
 
+  // Beta: sends the image to the photo service and returns its link.
+  uploadToPhotoService = async (image: Blob) => {
+    const res = await request("/api/admin/photo-upload", {
+      method: "POST",
+      headers: { "Content-Type": image.type },
+      body: image,
+    });
+    return ((await res.json()) as { url: string }).url;
+  };
+
+  photoUploadSettings = () => send<PhotoUploadSettings>("/api/admin/photo-upload/settings", "GET");
+
+  // null puts a value back to the server's default.
+  savePhotoUploadSettings = (change: { url?: string | null; key?: string | null }) =>
+    send<PhotoUploadSettings>("/api/admin/photo-upload/settings", "PUT", change);
+
   listShares = () => send<{ shares: PublicLink[]; available: boolean }>("/api/me/shares", "GET");
 
   deleteShare = async (id: string) => {
@@ -450,6 +494,14 @@ class AccountStore {
       return true;
     } catch {
       return false;
+    }
+  };
+
+  resetSettings = async () => {
+    await send("/api/me/settings", "DELETE");
+    if (this.user) {
+      this.user.settings = null;
+      this.user.settingsVersion = 0;
     }
   };
 

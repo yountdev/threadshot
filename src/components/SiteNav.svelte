@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ChatCircleText from "phosphor-svelte/lib/ChatCircleText";
   import ClockCounterClockwise from "phosphor-svelte/lib/ClockCounterClockwise";
   import GearSix from "phosphor-svelte/lib/GearSix";
   import List from "phosphor-svelte/lib/List";
@@ -9,8 +8,6 @@
 
   import { account } from "../lib/account.svelte";
   import SignInSheet from "./account/SignInSheet.svelte";
-
-  let { issueUrl }: { issueUrl: string } = $props();
 
   let isMenuOpen = $state(false);
   let menuButton = $state<HTMLButtonElement>();
@@ -62,10 +59,6 @@
       Settings
     </a>
   {/if}
-  <a class={className} href={issueUrl} rel="noopener" title="Suggestions or issues">
-    {#if withIcons}<ChatCircleText class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
-    Feedback
-  </a>
 {/snippet}
 
 <nav class="flex items-center gap-1 self-stretch sm:gap-2" aria-label="Site" {@attach dismiss}>

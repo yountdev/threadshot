@@ -51,6 +51,15 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
+
+  ::selection {
+    @apply bg-accent text-white;
+  }
+
+  input,
+  textarea {
+    @apply caret-accent;
+  }
 }
 
 @layer components {
@@ -303,6 +312,65 @@
     @apply mt-3;
   }
 
+  /* Docs: guide list beside the guide on wide screens, under it on phones. */
+  .docs-page {
+    @apply mx-auto grid max-w-[1280px] gap-4 px-4 py-6 md:grid-cols-[13rem_minmax(0,42rem)] md:gap-16 md:py-16 lg:px-8;
+  }
+
+  .docs-nav {
+    @apply flex flex-col gap-3 md:sticky md:top-8 md:self-start;
+  }
+
+  .docs-back {
+    @apply -ml-1 flex min-h-11 items-center gap-2 self-start px-1 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-ink active:text-ink md:hidden;
+  }
+
+  .docs-nav-title {
+    @apply hidden self-start font-display text-xl font-extrabold tracking-[-0.02em] text-ink transition-colors duration-150 hover:text-accent md:block;
+  }
+
+  .docs-nav ul {
+    @apply hidden flex-col md:flex;
+  }
+
+  .docs-nav-link {
+    @apply flex min-h-10 items-center rounded-ui px-3 py-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:text-ink active:bg-line pointer-fine:hover:bg-canvas;
+  }
+
+  .docs-nav-link[aria-current="page"] {
+    @apply bg-canvas text-ink;
+  }
+
+  .docs-guide {
+    @apply mx-0 max-w-none p-0 lg:p-0;
+    counter-reset: step;
+  }
+
+  .docs-more {
+    @apply mt-8 md:hidden;
+  }
+
+  .docs-row {
+    @apply flex flex-col gap-1 py-4 transition-colors duration-150 active:bg-line pointer-fine:hover:bg-canvas;
+  }
+
+  .docs-guide[data-steps] :where(h2) {
+    @apply flex items-center gap-3;
+  }
+
+  .docs-guide[data-steps="3"] :where(h2:nth-of-type(-n + 3)),
+  .docs-guide[data-steps="4"] :where(h2:nth-of-type(-n + 4)),
+  .docs-guide[data-steps="5"] :where(h2:nth-of-type(-n + 5)) {
+    counter-increment: step;
+  }
+
+  .docs-guide[data-steps="3"] :where(h2:nth-of-type(-n + 3))::before,
+  .docs-guide[data-steps="4"] :where(h2:nth-of-type(-n + 4))::before,
+  .docs-guide[data-steps="5"] :where(h2:nth-of-type(-n + 5))::before {
+    @apply inline-flex size-9 shrink-0 items-center justify-center rounded-ui bg-ink text-lg text-white tabular-nums;
+    content: counter(step);
+  }
+
 }
 
 /* Export palettes. Reply bars cycle through t1..t6 by depth. */
@@ -396,6 +464,20 @@
   margin-top: 0.75rem;
 }
 
+/* A long post exported as a set of images, one part at a time. */
+[data-split-hidden] {
+  display: none !important;
+}
+
+.ap .split-marker {
+  margin-top: 0.75rem;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ap-muted);
+}
+
 .ap .md a {
   color: var(--ap-link);
   overflow-wrap: anywhere;
@@ -462,6 +544,10 @@
 
   .btn,
   .btn-text,
+  .docs-back,
+  .docs-nav-title,
+  .docs-nav-link,
+  .docs-row,
   .btn-icon,
   .link,
   .nav-link,

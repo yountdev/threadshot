@@ -1,9 +1,9 @@
-# threadshot.app
+# Threadshot
 
 Turn a Reddit post or comment thread, or a post on X, into a clean, shareable
 screenshot at [threadshot.app](https://threadshot.app).
 
-threadshot.app is a fork of [shareddit](https://github.com/logankuzyk/shareddit)
+Threadshot is a fork of [shareddit](https://github.com/logankuzyk/shareddit)
 by [Logan Kuzyk](https://github.com/logankuzyk), who created the project and
 built it through 2021 and 2022. This fork picks up where shareddit left off,
 bringing the idea back online with a new stack and a new name. See
@@ -40,13 +40,18 @@ user agent.
    `node scripts/build-shortcut.mjs` on a Mac. The shortcut checks
    `/shortcut.json` on each run and offers to update when it is behind, so raise
    `SHORTCUT_VERSION` in that script whenever the shortcut's behavior changes.
+   **Express Mode**, a switch at the top of the shortcut, skips the editor:
+   the shortcut posts the link (or the thread) to `/api/express` with a key
+   made in Settings, and the Worker opens the editor in Browser Run with
+   `?render=1`, collects the PNG and sends it back for the Share sheet.
+   Signed-in accounts only, with daily caps in `src/server/exportQuota.ts`.
 2. **The browser extension.** A toolbar button. Safari on a Mac installs it
    with a script (source in [extension/](extension/)). Chrome, Edge and Firefox
    get beta extensions built from the bookmark's own script (see
    [browser-extension/](browser-extension/)), downloaded from the latest GitHub
-   release. See [threadshot.app/install-extension](https://threadshot.app/install-extension).
+   release. See [threadshot.app/docs/install-extension](https://threadshot.app/docs/install-extension).
 3. **The bookmark.** For every other desktop browser, including on Windows. Drag
-   the "Send to threadshot.app" button to your bookmarks bar, open any Reddit
+   the "Send to Threadshot" button to your bookmarks bar, open any Reddit
    post, and click it.
 
 The bookmark and the extension hand the thread to this app in a new window with
@@ -73,7 +78,7 @@ X too, and since X posts need nothing from the page, they only pass the link:
 
 - **Bookmark and extension:** on a post on x.com, they open the editor.
 - **Siri Shortcut:** share a post from the X app (or anywhere) and choose
-  threadshot. Run it with no input, from the Home Screen, a widget, Siri or the
+  Threadshot. Run it with no input, from the Home Screen, a widget, Siri or the
   Action button, and it reads a copied link instead, so no Share sheet is
   needed. X links never run a script, so "Allow Running Scripts" is only for
   Reddit.
@@ -183,9 +188,11 @@ shows the commit without a version.
 
 - `/` - choose Reddit or X and how to send a post; `/#x`, `/#no-key`,
   `/#shortcut`, `/#extension`, `/#bookmark` and `/#key` open an option
-- `/get-a-key` - how to create a Reddit app and copy its client ID
-- `/install-extension` - how to install the Safari extension and the beta
-  Chrome, Edge and Firefox extensions
+- `/docs` - the guides: `/docs/express-mode` (setting up the Siri Shortcut's
+  Express Mode), `/docs/get-a-key` (creating a Reddit app and copying its
+  client ID) and `/docs/install-extension` (the Safari extension and the beta
+  Chrome, Edge and Firefox extensions). The old `/get-a-key` and
+  `/install-extension` paths redirect there
 - `/generate?sub=&postId=&commentId=` (or `sub=&share=`, `x=`, `sample=1`, `sample=x`, or `from=reddit`) - the editor
 - `/r/{sub}/comments/{id}/...` and `/r/{sub}/s/{code}` - reddit URLs with the
   host swapped; redirect to the editor
@@ -199,7 +206,7 @@ shows the commit without a version.
 
 ## Credits
 
-threadshot.app would not exist without
+Threadshot would not exist without
 [shareddit](https://github.com/logankuzyk/shareddit). Logan Kuzyk came up with
 the idea and wrote the original app, and their commits are preserved in this
 repository's history. Thanks, Logan.

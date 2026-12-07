@@ -1,4 +1,4 @@
-# threadshot logo
+# Threadshot logo
 
 Viewfinder corners that close into a speech bubble, around two lines of text. A conversation, kept as a picture.
 
@@ -86,7 +86,7 @@ Print color codes (CMYK and Pantone) still need matching by a printer.
 
 ## In the app
 
-- **Header:** the small symbol beside "threadshot.app" (`src/layouts/Base.astro`).
+- **Header:** the small symbol beside "Threadshot.app" (`src/layouts/Base.astro`).
 - **Watermark:** a one-color small symbol, at the watermark's faint opacity (`src/components/thread/Watermark.svelte`).
 - **Icons:** the favicon, app icons and social preview in `public/`.
 

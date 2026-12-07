@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import {
@@ -9,7 +9,7 @@
   } from "../lib/bookmarklet";
   import { countBotComments } from "../lib/bots";
   import { credentials } from "../lib/credentials.svelte";
-  import { hnAltText, redditAltText, xAltText } from "../lib/altText";
+  import { exportFileName, hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
   import { sampleBskyThread } from "../lib/sampleBskyThread";
   import { editor, PREVIEW_ID } from "../lib/editor.svelte";
@@ -32,6 +32,8 @@
     type RedditData,
     type UserIcons,
   } from "../lib/redditData";
+  import { decodeStyle } from "../lib/styleCode";
+  import { thumbnailFromBlob } from "../lib/thumbnail";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
   import { textLength } from "../lib/cardWidth";
@@ -91,6 +93,14 @@
   const isXCard = isX || isBsky || isMastodon;
   const platform = isX ? "x" : isBsky ? "bsky" : isHn ? "hn" : isMastodon ? "mastodon" : "reddit";
   const xSite = isBsky ? "bsky" : isMastodon ? "mastodon" : "x";
+  // Express Mode in the Siri Shortcut: Browser Run opens the editor like this,
+  // waits for the image left in window.__threadshotRender, and sends it back.
+  // See src/server/expressRender.ts.
+  const isRender = params.get("render") === "1";
+  const renderStyle = isRender ? decodeStyle(params.get("style") ?? "") : null;
+  if (renderStyle) {
+    editor.applyOptions(renderStyle);
+  }
   let mastodonSourceUrl = $state("");
 
   const hasTarget = Boolean(subreddit && (postId || shareCode));
@@ -486,6 +496,100 @@
   });
 
   const card = $derived(xPost ? xCard : hnThread ? hnCard : data ? redditCard : null);
+
+  interface RenderResult {
+    png?: string;
+    name?: string;
+    error?: string;
+    // For export history, which the server records for the account.
+    post?: { sourceUrl: string; title: string };
+    settings?: Record<string, unknown>;
+    thumbnail?: string;
+  }
+
+  const finishRender = (result: RenderResult) => {
+    (window as unknown as { __threadshotRender?: unknown }).__threadshotRender = result;
+  };
+
+  const IMAGE_WAIT_MS = 10_000;
+  const SETTLE_MS = 400;
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const pictures = (node: HTMLElement) => [...node.querySelectorAll("img")];
+  const loaded = (images: HTMLImageElement[]) =>
+    Promise.all(
+      images
+        .filter((img) => !img.complete)
+        .map(
+          (img) =>
+            new Promise((resolve) => {
+              img.addEventListener("load", resolve, { once: true });
+              img.addEventListener("error", resolve, { once: true });
+            })
+        )
+    );
+  // Some pictures arrive late, such as a video's first frame swapped in for a
+  // black thumbnail, so this waits until none have changed for a moment.
+  const imagesLoaded = async (node: HTMLElement) => {
+    const deadline = performance.now() + IMAGE_WAIT_MS;
+    const sources = () => pictures(node).map((img) => img.currentSrc || img.src).join("\n");
+    while (performance.now() < deadline) {
+      await Promise.race([loaded(pictures(node)), wait(deadline - performance.now())]);
+      const before = sources();
+      await wait(SETTLE_MS);
+      if (sources() === before && pictures(node).every((img) => img.complete)) {
+        return;
+      }
+    }
+  };
+
+  const dataUrl = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+
+  const renderCard = async () => {
+    try {
+      await tick();
+      await document.fonts.ready;
+      const node = document.getElementById(PREVIEW_ID);
+      if (node) {
+        await imagesLoaded(node);
+      }
+      const blob = await editor.renderPng();
+      const thumbnail = editor.post ? await thumbnailFromBlob(blob).catch(() => null) : null;
+      finishRender({
+        png: await dataUrl(blob),
+        name: exportFileName(editor.alt?.slug ?? "", "png"),
+        // Plain values: Browser Run reads the result as JSON, and a state
+        // proxy comes through empty.
+        post: editor.post ? { sourceUrl: editor.post.sourceUrl, title: editor.post.title } : undefined,
+        settings: editor.defaultsSnapshot(),
+        thumbnail: thumbnail ? await dataUrl(thumbnail) : undefined,
+      });
+    } catch (error) {
+      finishRender({ error: error instanceof Error ? error.message : "The image couldn't be made." });
+    }
+  };
+
+  let isRendering = false;
+  $effect(() => {
+    if (!isRender || isRendering) {
+      return;
+    }
+    if (errorMessage) {
+      isRendering = true;
+      finishRender({ error: errorMessage });
+      return;
+    }
+    const isWaitingForReplies = Boolean(xPost) && editor.showXReplies && replyStatus === "loading";
+    if (card && !isLoading && !isWaitingForReplies) {
+      isRendering = true;
+      untrack(renderCard);
+    }
+  });
 </script>
 
 {#snippet xCard(id?: string)}
@@ -555,25 +659,30 @@
   </div>
 {:else}
   <div
-    class="mx-auto grid w-full max-w-[1280px] gap-6 px-4 py-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:px-8"
+    class={[
+      "mx-auto grid w-full max-w-[1280px] gap-6 px-4 py-6 lg:items-start lg:px-8",
+      !isRender && "lg:grid-cols-[320px_minmax(0,1fr)]",
+    ]}
   >
-    <aside class="order-2 lg:sticky lg:top-6 lg:order-1">
-      <Controls
-        canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
-        {platform}
-        hasParent={Boolean(xPost?.parent)}
-        hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
-        hasCommunityNote={Boolean(xPost?.communityNote)}
-        {translateLabel}
-        {translateNote}
-        botCount={data ? countBotComments(data[1]) : 0}
-        hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
-        {replyStatus}
-        isAlbum={data?.[0].linkType === "album"}
-        {media}
-        hasBlurImage={Boolean(blurSrc)}
-      />
-    </aside>
+    {#if !isRender}
+      <aside class="order-2 lg:sticky lg:top-6 lg:order-1">
+        <Controls
+          canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
+          {platform}
+          hasParent={Boolean(xPost?.parent)}
+          hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
+          hasCommunityNote={Boolean(xPost?.communityNote)}
+          {translateLabel}
+          {translateNote}
+          botCount={data ? countBotComments(data[1]) : 0}
+          hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
+          {replyStatus}
+          isAlbum={data?.[0].linkType === "album"}
+          {media}
+          hasBlurImage={Boolean(blurSrc)}
+        />
+      </aside>
+    {/if}
 
     <section
       class="order-1 min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6 lg:order-2"

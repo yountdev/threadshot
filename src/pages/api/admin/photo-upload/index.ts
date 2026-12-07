@@ -1,0 +1,67 @@
+import type { APIRoute } from "astro";
+
+import { unavailable } from "../../../../server/accounts";
+import { limitVisitor } from "../../../../server/edge";
+import { fail, json } from "../../../../server/http";
+import { loadPhotoSettings, photoConfig } from "../../../../server/photoUpload";
+import {
+  IMAGE_MIME,
+  parseUploadResponse,
+  PHOTO_MAX_BYTES,
+  PHOTO_TIMEOUT_MS,
+  sniffImageType,
+} from "../../../../server/photoUploadCore";
+import { requireAdmin } from "../../../../server/shares";
+import { APP_VERSION } from "../../../../server/upstream";
+
+export const prerender = false;
+
+// The image is the request body. Answers with the link the service made.
+export const POST: APIRoute = async (context) => {
+  const auth = await requireAdmin(context);
+  if (auth instanceof Response) {
+    return auth;
+  }
+  if ((await limitVisitor("PHOTO_UPLOAD_LIMIT", context, auth.userId)) > 0) {
+    return fail(429, "Too many uploads at once. Try again in a minute.");
+  }
+  const length = Number(context.request.headers.get("Content-Length"));
+  if (length > PHOTO_MAX_BYTES) {
+    return fail(413, "That image is over the 25 MB limit.");
+  }
+  let config: ReturnType<typeof photoConfig>;
+  try {
+    config = photoConfig(await loadPhotoSettings(auth.db, auth.userId));
+  } catch {
+    return unavailable();
+  }
+  if (!config.url || !config.key) {
+    return fail(503, "Photo upload isn't set up. Add an upload URL and key in settings.");
+  }
+  const bytes = new Uint8Array(await context.request.arrayBuffer());
+  if (!bytes.length || bytes.length > PHOTO_MAX_BYTES) {
+    return fail(bytes.length ? 413 : 400, bytes.length ? "That image is over the 25 MB limit." : "No image was sent.");
+  }
+  const type = sniffImageType(bytes);
+  if (!type) {
+    return fail(415, "Only PNG, JPEG, GIF and WebP images can be uploaded.");
+  }
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: IMAGE_MIME[type] }), `threadshot.${type === "jpeg" ? "jpg" : type}`);
+  try {
+    const res = await fetch(config.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.key}`,
+        "User-Agent": `threadshot/${APP_VERSION} (+https://threadshot.app)`,
+      },
+      body: form,
+      redirect: "manual",
+      signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
+    });
+    const result = parseUploadResponse(res.status, (await res.text()).slice(0, 2000));
+    return result.ok ? json({ url: result.url }) : fail(502, result.message);
+  } catch {
+    return fail(502, "Couldn't reach the photo service.");
+  }
+};

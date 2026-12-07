@@ -13,7 +13,7 @@ export const GET: APIRoute = async (context) => {
     return auth;
   }
   try {
-    const [user, settings, passkeys, exports, styles, shares] = await auth.db.batch([
+    const [user, settings, passkeys, exports, styles, shares, shortcutKey] = await auth.db.batch([
       auth.db.prepare("SELECT created_at, history_enabled, thumbnails_enabled FROM users WHERE id = ?").bind(auth.userId),
       auth.db.prepare("SELECT settings, updated_at FROM user_settings WHERE user_id = ?").bind(auth.userId),
       auth.db
@@ -34,6 +34,7 @@ export const GET: APIRoute = async (context) => {
            WHERE user_id = ? ORDER BY created_at DESC`
         )
         .bind(auth.userId),
+      auth.db.prepare("SELECT created_at, last_used_at FROM shortcut_keys WHERE user_id = ?").bind(auth.userId),
     ]);
     const userRow = user.results[0] as
       | { created_at: number; history_enabled: number; thumbnails_enabled: number }
@@ -76,6 +77,10 @@ export const GET: APIRoute = async (context) => {
         title: row.title,
         altText: row.alt_text,
       })),
+      shortcutKey: (() => {
+        const row = shortcutKey.results[0] as { created_at: number; last_used_at: number | null } | undefined;
+        return row ? { createdAt: iso(row.created_at), lastUsedAt: iso(row.last_used_at) } : null;
+      })(),
       exports: (exports.results as ExportRow[]).map((row) => ({
         ...toExport(row),
         createdAt: iso(row.created_at),

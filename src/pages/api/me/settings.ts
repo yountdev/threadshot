@@ -28,3 +28,17 @@ export const PUT: APIRoute = async (context) => {
     return unavailable();
   }
 };
+
+// "Reset" in settings: new posts start from the built-in style again.
+export const DELETE: APIRoute = async (context) => {
+  const auth = await requireUser(context);
+  if (auth instanceof Response) {
+    return auth;
+  }
+  try {
+    await auth.db.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(auth.userId).run();
+    return json({ reset: true });
+  } catch {
+    return unavailable();
+  }
+};

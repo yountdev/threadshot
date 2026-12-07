@@ -7,7 +7,7 @@
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
 
   const text = $derived(
-    `threadshot.app recovery codes\nEach code works once.\n\n${codes.join("\n")}\n`
+    `Threadshot recovery codes\nEach code works once.\n\n${codes.join("\n")}\n`
   );
 
   const copy = async () => {

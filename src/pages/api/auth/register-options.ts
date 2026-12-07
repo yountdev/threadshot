@@ -56,7 +56,7 @@ export const POST: APIRoute = async (context) => {
       rpID,
       userID: new TextEncoder().encode(userId),
       userName: `threadshot-${userId.slice(0, 6).toLowerCase()}`,
-      userDisplayName: "threadshot.app account",
+      userDisplayName: "Threadshot account",
       attestationType: "none",
       excludeCredentials: existing.map((row) => ({
         id: row.id,

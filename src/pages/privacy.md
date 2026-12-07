@@ -1,15 +1,16 @@
 ---
 layout: ../layouts/Guide.astro
 title: Privacy
-description: What threadshot.app keeps when you use it, with or without an account.
+description: What Threadshot keeps when you use it, with or without an account.
 ---
 
 # Privacy
 
-You don't need an account to use threadshot.app. Without one, nothing about you
+You don't need an account to use Threadshot. Without one, nothing about you
 is stored on the server. "Save as default" keeps your settings in your browser's
 local storage, and threads sent with the Shortcut, the bookmark or a browser
-extension never reach the server.
+extension never reach the server, except in the Shortcut's Express Mode, which
+needs an account.
 
 ## Usage counts
 
@@ -50,6 +51,13 @@ password. An account holds:
   with the Shortcut, the bookmark or a browser extension, this means the
   post's link and title reach the server when you export while signed in with
   history on.
+- **Siri Shortcut key,** if you make one for Express Mode: a hash of the key,
+  when it was made and when it was last used. Removing it, making a new one or
+  deleting your account deletes it. In Express Mode, the shortcut sends the
+  post's link, or for Reddit the thread it read in Safari, to the server, which
+  opens it in a browser run by Cloudflare (Browser Run) to make the image. The
+  thread and the image aren't kept. The export goes into your history like any
+  other when history is on.
 - **Pins and tags:** which history entries you pinned and when, and the tag
   names you add to entries (up to 30 per account). A tag goes when no entry
   has it any more, and clearing your history removes them all.
@@ -106,7 +114,7 @@ manager afterwards too.
 
 ## Who else sees it
 
-threadshot.app runs on Cloudflare, which stores the account database, the
+Threadshot runs on Cloudflare, which stores the account database, the
 thumbnails, public link images and the usage counts. Sites you post a public
 link to (such as iMessage, Slack, Discord or X) may keep their own copy of
 the preview image, which deleting the link can't remove. Nobody

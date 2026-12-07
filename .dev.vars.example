@@ -1,0 +1,3 @@
+# Worker secrets for local development: copy to .dev.vars (not committed).
+PHOTO_UPLOAD_URL=
+PHOTO_UPLOAD_KEY=

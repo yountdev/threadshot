@@ -1,29 +1,22 @@
 import type { APIRoute } from "astro";
 
-import { utcDay } from "../../../../lib/time";
-import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
-import { randomToken } from "../../../../server/authCore";
+import { requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
+import { recordExport } from "../../../../server/history";
 import {
   cleanExportEntry,
   cleanTagName,
-  COUNT_SAVE_SQL,
   cursorFor,
   type ExportRow,
-  HISTORY_DAILY_CAP,
-  HISTORY_KEEP,
   HISTORY_PAGE_SIZE,
   historyListQuery,
   parseCursor,
-  postKey,
-  RECORD_EXPORT_SQL,
   searchTerms,
   toExport,
-  TRIM_EXPORTS_SQL,
 } from "../../../../server/historyCore";
 import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
-import { deleteAllThumbnails, deleteThumbnails, thumbnailStore } from "../../../../server/thumbnails";
+import { deleteAllThumbnails } from "../../../../server/thumbnails";
 
 // History, newest first, a page at a time. Pinned entries come apart from
 // the pages, with the first one, along with the tags in use. "tag" and "q"
@@ -88,50 +81,8 @@ export const POST: APIRoute = async (context) => {
   if (!entry) {
     return fail(400, "That export can't be saved.");
   }
-  const now = nowMs();
-  const id = randomToken(12);
-  const day = utcDay(now);
-  const count = auth.db.prepare(COUNT_SAVE_SQL).bind(day, auth.userId, HISTORY_DAILY_CAP);
-  const insert = auth.db
-    .prepare(RECORD_EXPORT_SQL)
-    .bind(
-      id,
-      auth.userId,
-      now,
-      entry.platform,
-      entry.sourceUrl,
-      postKey(entry.platform, entry.sourceUrl),
-      entry.title,
-      entry.kind,
-      entry.settings,
-      day,
-      HISTORY_DAILY_CAP
-    );
-  const thumbnails = auth.db
-    .prepare("SELECT thumbnails_enabled FROM users WHERE id = ?")
-    .bind(auth.userId);
-  // Trimming reads up to HISTORY_KEEP rows, so it runs on about one save in
-  // ten. Pinned entries are never trimmed.
-  const trim = auth.db.prepare(TRIM_EXPORTS_SQL).bind(auth.userId, HISTORY_KEEP);
   try {
-    const [, result, user, trimmed] = await auth.db.batch(
-      Math.random() < 0.1 ? [count, insert, thumbnails, trim] : [count, insert, thumbnails]
-    );
-    // A repeat export of a post comes back with that post's entry.
-    const saved = result.results[0] as { id: string; has_thumbnail: number } | undefined;
-    if (trimmed) {
-      const gone = (trimmed.results as { id: string; has_thumbnail: number }[])
-        .filter((row) => row.has_thumbnail === 1)
-        .map((row) => row.id);
-      context.locals.cfContext.waitUntil(deleteThumbnails(auth.userId, gone).catch(() => undefined));
-    }
-    const wantsThumbnail =
-      (user.results[0] as { thumbnails_enabled: number } | undefined)?.thumbnails_enabled === 1;
-    return json({
-      recorded: saved !== undefined,
-      id: saved?.id ?? null,
-      thumbnail: saved?.has_thumbnail === 0 && wantsThumbnail && thumbnailStore() !== null,
-    });
+    return json(await recordExport(auth.db, auth.userId, entry, (promise) => context.locals.cfContext.waitUntil(promise)));
   } catch {
     return unavailable();
   }

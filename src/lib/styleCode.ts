@@ -65,6 +65,7 @@ const STYLE_RULES: Record<SavedOption, Rule> = {
   frameBlur: int(24, 4, 60),
   frameDim: int(20, 0, 80),
   cardWidth: choice("auto", ["auto", "narrow", "medium", "wide"]),
+  splitLongPosts: flag(false),
 };
 
 export type Style = Record<SavedOption, string | number | boolean>;

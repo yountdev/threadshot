@@ -1,0 +1,18 @@
+---
+interface Props {
+  heading: string;
+  action?: string;
+}
+
+const { heading, action = "Go to the home page" } = Astro.props;
+---
+
+<div class="mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-4 py-10 md:py-16 lg:px-8">
+  <h1 class="heading max-w-3xl text-4xl leading-[1.02] sm:text-5xl">{heading}</h1>
+  {Astro.slots.has("default") && (
+    <p class="max-w-2xl text-lg leading-relaxed text-ink-2">
+      <slot />
+    </p>
+  )}
+  <a class="btn btn-primary" href="/">{action}</a>
+</div>

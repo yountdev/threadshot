@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Check from "phosphor-svelte/lib/Check";
+  import CloudArrowUp from "phosphor-svelte/lib/CloudArrowUp";
+  import Copy from "phosphor-svelte/lib/Copy";
   import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
   import Export from "phosphor-svelte/lib/Export";
   import FilmStrip from "phosphor-svelte/lib/FilmStrip";
@@ -7,17 +10,30 @@
 
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
-  import { editor } from "../../lib/editor.svelte";
-  import { isTouchDevice } from "../../lib/exportFile";
+  import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
+  import { canShareFile, isTouchDevice } from "../../lib/exportFile";
+  import { countBodyBlocks } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
   import Spinner from "../ui/Spinner.svelte";
+  import Switch from "../ui/Switch.svelte";
   import AltText from "./AltText.svelte";
   import type { EditorMedia } from "./media";
 
   let { canDownload, media }: { canDownload: boolean; media: EditorMedia[] } = $props();
 
   const isTouch = isTouchDevice();
+
+  // Paragraphs are counted once the preview shows the text that's set.
+  $effect(() => {
+    void [editor.textLength, editor.postBody, editor.showTranslation, editor.showFullText];
+    const preview = document.getElementById(PREVIEW_ID);
+    editor.bodyBlocks = preview ? countBodyBlocks(preview) : 0;
+  });
+  const shareLabel = $derived(editor.isSplitting ? `Share ${editor.splitParts} images` : "Share image");
+  // Touch screens already share from the main button.
+  const canShareImage =
+    !isTouch && canShareFile(new File([], "threadshot.png", { type: "image/png" }));
 
   // An animated export plays exactly one GIF or video and shows no other
   // media, so with more showing, one has to be picked first.
@@ -116,23 +132,49 @@
 
 <!-- On small screens this sits between the preview and the options. -->
 <span class="sr-only" role="status">{renderStatus}</span>
-<button
-  class="btn btn-primary w-full"
-  disabled={!canDownload || editor.isDownloading}
-  onclick={editor.download}
-  type="button"
->
-  {#if editor.isDownloading && editor.animatedProgress === null}
-    <Spinner />
-    Rendering…
-  {:else if isTouch}
-    <Export size={20} weight="bold" aria-hidden="true" />
-    Share image
-  {:else}
-    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-    Download PNG
+<div class="flex gap-2">
+  <button
+    class="btn btn-primary min-w-0 flex-1"
+    disabled={!canDownload || editor.isDownloading}
+    onclick={() => editor.download()}
+    type="button"
+  >
+    {#if editor.isDownloading && editor.animatedProgress === null}
+      <Spinner />
+      Rendering…
+    {:else if isTouch}
+      <Export size={20} weight="bold" aria-hidden="true" />
+      {shareLabel}
+    {:else}
+      <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+      {editor.isSplitting ? `Download ${editor.splitParts} PNGs` : "Download PNG"}
+    {/if}
+  </button>
+  {#if canShareImage}
+    <button
+      class="btn btn-secondary shrink-0 px-0 size-11"
+      aria-label={shareLabel}
+      disabled={!canDownload || editor.isDownloading}
+      onclick={() => editor.download(true)}
+      title={shareLabel}
+      type="button"
+    >
+      <Export size={20} weight="bold" aria-hidden="true" />
+    </button>
   {/if}
-</button>
+</div>
+
+{#if editor.splitParts > 1}
+  <!-- Long text reads better as a carousel than as one tall strip. -->
+  <div class="mt-1">
+    <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitLongPosts} />
+    {#if editor.splitLongPosts}
+      <p class="pb-1 text-sm text-ink-2">
+        Breaks between paragraphs, for a carousel on X or Instagram.
+      </p>
+    {/if}
+  </div>
+{/if}
 
 {#if moving.length}
   <!-- A short video can go out as an MP4 or a GIF, side by side. -->
@@ -204,7 +246,7 @@
 {#if editor.post && editor.alt}
   <button
     class="btn btn-secondary mt-2 w-full"
-    disabled={!canDownload || editor.isDownloading || editor.isSharing}
+    disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
     onclick={editor.getLink}
     type="button"
   >
@@ -216,6 +258,48 @@
       {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
     {/if}
   </button>
+{/if}
+
+{#if account.user?.isAdmin && editor.post}
+  <button
+    class="btn btn-secondary mt-2 w-full"
+    disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+    onclick={editor.uploadToPhotoService}
+    type="button"
+  >
+    {#if editor.isUploading}
+      <Spinner />
+      Uploading…
+    {:else}
+      <CloudArrowUp size={20} weight="bold" aria-hidden="true" />
+      Upload to photo service (Beta)
+    {/if}
+  </button>
+  {#if editor.photoLink}
+    <div class="mt-2 flex gap-2">
+      <label class="sr-only" for="photo-link">Photo service link</label>
+      <input
+        id="photo-link"
+        class="field min-w-0 flex-1 px-3 font-mono text-sm"
+        readonly
+        value={editor.photoLink}
+        onfocus={(event) => event.currentTarget.select()}
+      />
+      <button
+        class="btn btn-secondary shrink-0"
+        onclick={async () => (editor.photoCopied = await editor.copyPhotoLink())}
+        type="button"
+      >
+        {#if editor.photoCopied}
+          <Check size={20} weight="bold" aria-hidden="true" />
+          Copied
+        {:else}
+          <Copy size={20} weight="bold" aria-hidden="true" />
+          Copy
+        {/if}
+      </button>
+    </div>
+  {/if}
 {/if}
 
 {#if canDownload && editor.alt}

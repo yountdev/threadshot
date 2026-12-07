@@ -1,14 +1,14 @@
 ---
-layout: ../layouts/Guide.astro
+layout: ../../layouts/Doc.astro
 title: Install the browser extension | Threadshot
 description: How to install the Threadshot extension in Safari on a Mac, or the beta extensions for Chrome, Edge and Firefox.
 ---
 
 # Install the browser extension
 
-Adds a toolbar button that sends the post you are reading to
-[threadshot.app](https://threadshot.app). Same idea as the bookmark, without a
-bookmarks bar.
+The extension adds a toolbar button that sends the post you are reading to
+[threadshot.app](https://threadshot.app). It does what the bookmark does, but
+you don't need a bookmarks bar.
 
 - [Safari](#safari) on a Mac, for Reddit and X posts
 - [Chrome and Edge](#chrome-and-edge-beta) (Beta), for Reddit, X, Hacker News and
