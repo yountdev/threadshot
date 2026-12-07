@@ -17,7 +17,9 @@ export type LimitName =
   | "REPORT_LIMIT"
   | "X_TRANSLATE_LIMIT"
   | "PHOTO_UPLOAD_LIMIT"
-  | "EXPRESS_LIMIT";
+  | "EXPRESS_LIMIT"
+  | "IMG_LIMIT"
+  | "ACCOUNT_LIMIT";
 
 // Cloudflare's rate limits only count in whole periods, set in wrangler.jsonc.
 const LIMIT_PERIOD_SECONDS = 60;
@@ -48,10 +50,11 @@ export const limitVisitor = async (name: LimitName, context: APIContext, key?: s
 // on *.workers.dev, only on a custom domain.
 export const edgeCached = async (
   context: APIContext,
-  load: () => Promise<Response>
+  load: () => Promise<Response>,
+  cacheUrl = context.url.toString()
 ) => {
   const cache = caches.default;
-  const key = new Request(context.url.toString());
+  const key = new Request(cacheUrl);
   const hit = await cache.match(key);
   if (hit) {
     return new Response(hit.body, hit);

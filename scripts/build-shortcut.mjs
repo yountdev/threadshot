@@ -38,7 +38,7 @@ import { dirname, join } from "node:path";
 const origin = process.argv[2] ?? "https://threadshot.app";
 const outputPath = process.argv[3] ?? "public/threadshot.shortcut";
 
-const SHORTCUT_VERSION = 5;
+const SHORTCUT_VERSION = 6;
 
 // The shape of the fragment must match decodeThread in src/lib/threadLink.ts.
 // CompressionStream has thrown on input in the shortcut's script environment, so
@@ -73,11 +73,13 @@ const read = async () => {
     location.href = origin + "/generate?x=" + post[1];
     return;
   }
-  if (!/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
+  if (!/(^|\\.)reddit\\.com$/.test(location.hostname) || !/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
     // Express Mode lets the site decide: Hacker News, Bluesky and Mastodon
     // pages only need their link.
     if (isExpress) {
-      return ${JSON.stringify(LINK_PREFIX)} + location.href;
+      return location.protocol === "https:"
+        ? ${JSON.stringify(LINK_PREFIX)} + location.href
+        : "Open a post on X, Reddit, Hacker News, Bluesky or Mastodon first, then run this shortcut again.";
     }
     return "Open a post on X or Reddit first, then run this shortcut again.";
   }
@@ -163,6 +165,13 @@ const UPDATE_AVAILABLE = "Threadshot update available";
 const directX = id();
 const expanded = id();
 const expandedX = id();
+const extractedUrl = id();
+const urlPresent = id();
+const hasExpressUrl = id();
+const nonExpressExtracted = id();
+const nonExpressUrl = id();
+const nonExpressExpanded = id();
+const hasOpenUrl = id();
 const inputType = id();
 const result = id();
 const safariUrl = id();
@@ -199,6 +208,10 @@ const REDDIT_IN_SAFARI = [
   "Use Safari's Share button",
   "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose Threadshot.",
 ];
+const NO_POST_LINK = [
+  "No link to a post",
+  "Share a post from X or Reddit, or copy a post's link and run Threadshot again.",
+];
 
 const variable = (reference) => ({ Type: "Variable", Variable: attachment(reference) });
 
@@ -210,6 +223,23 @@ const toXEditor = (uuid, input) =>
     WFReplaceTextFind: X_LINK,
     WFReplaceTextReplace: `${X_EDITOR}$1`,
   });
+
+const extractHttpUrl = (extractedId, presentId, inputRef) => [
+  action("text.replace", {
+    UUID: extractedId,
+    WFInput: text(inputRef),
+    WFReplaceTextRegularExpression: true,
+    WFReplaceTextFind: "^[\\s\\S]*?(https?://[^\\s<>\"']+)[\\s\\S]*$",
+    WFReplaceTextReplace: "$1",
+  }),
+  action("text.replace", {
+    UUID: presentId,
+    WFInput: text(output(extractedId, "Updated Text")),
+    WFReplaceTextRegularExpression: true,
+    WFReplaceTextFind: "^(?!https?://)[\\s\\S]*$",
+    WFReplaceTextReplace: "",
+  }),
+];
 
 const ifContains = (group, reference, value) =>
   conditional(group, IF, {
@@ -340,9 +370,6 @@ const workflow = {
     conditional(isOutdated, END_IF),
 
     action("getitemtype", { UUID: inputType, WFInput: attachment(shortcutInput) }),
-    // t.co and other short links only show where they go once followed.
-    action("url.expand", { UUID: expanded, URL: text(shortcutInput) }),
-    toXEditor(expandedX, output(expanded, "Expanded URL")),
 
     // A switch reads as Yes, 1 or true depending on the iOS version, and every
     // If here checks text with "contains", so it becomes fixed text first.
@@ -370,10 +397,18 @@ const workflow = {
     conditional(expressSendable, END_IF),
     conditional(expressSafari, OTHERWISE),
 
-    // The server finds the post in the text, so both forms of the link go.
+    // Extract a link first so non-URL clipboard text never triggers url.expand
+    // or leaves the device in Express Mode.
+    ...extractHttpUrl(extractedUrl, urlPresent, shortcutInput),
+    conditional(hasExpressUrl, IF, {
+      WFCondition: HAS_ANY_VALUE,
+      WFInput: variable(output(urlPresent, "Updated Text")),
+    }),
+    action("url.expand", { UUID: expanded, URL: text(output(urlPresent, "Updated Text")) }),
+    // The server checks both expanded and original URLs in case a redirect hits a login wall.
     action("gettext", {
       UUID: expressText,
-      WFTextActionText: textOf(output(expanded, "Expanded URL"), " ", shortcutInput),
+      WFTextActionText: textOf(output(expanded, "Expanded URL"), " ", output(urlPresent, "Updated Text")),
     }),
     toXEditor(expressX, output(expressText, "Text")),
     ifContains(isExpressX, output(expressX, "Updated Text"), X_EDITOR),
@@ -394,6 +429,10 @@ const workflow = {
     ...setExpressInput(expressOtherInput, text(output(expressText, "Text"))),
     conditional(isExpressReddit, END_IF),
     conditional(isExpressX, END_IF),
+    conditional(hasExpressUrl, OTHERWISE),
+    alert(...NO_POST_LINK),
+    action("exit"),
+    conditional(hasExpressUrl, END_IF),
     conditional(expressSafari, END_IF),
 
     action("downloadurl", {
@@ -422,9 +461,6 @@ const workflow = {
     conditional(isRenderedText, END_IF),
     action("exit"),
     conditional(isExpress, END_IF),
-    ifContains(isExpandedX, output(expandedX, "Updated Text"), X_EDITOR),
-    action("openurl", { WFInput: attachment(output(expandedX, "Updated Text")), Show: true }),
-    conditional(isExpandedX, OTHERWISE),
 
     ifContains(source, output(inputType, "Type"), "Safari"),
     action("runjavascriptonwebpage", {
@@ -440,18 +476,30 @@ const workflow = {
     conditional(problem, END_IF),
     conditional(source, OTHERWISE),
 
+    ...extractHttpUrl(nonExpressExtracted, nonExpressUrl, shortcutInput),
+    conditional(hasOpenUrl, IF, {
+      WFCondition: HAS_ANY_VALUE,
+      WFInput: variable(output(nonExpressUrl, "Updated Text")),
+    }),
+    // t.co and other short links only show where they go once followed.
+    action("url.expand", { UUID: nonExpressExpanded, URL: text(output(nonExpressUrl, "Updated Text")) }),
+    toXEditor(expandedX, output(nonExpressExpanded, "Expanded URL")),
+    ifContains(isExpandedX, output(expandedX, "Updated Text"), X_EDITOR),
+    action("openurl", { WFInput: attachment(output(expandedX, "Updated Text")), Show: true }),
+    conditional(isExpandedX, OTHERWISE),
+
     // X may send the shortcut's own request somewhere else, such as a login
     // page, so the link as it arrived is checked too.
-    toXEditor(directX, shortcutInput),
+    toXEditor(directX, output(nonExpressUrl, "Updated Text")),
     ifContains(isDirectX, output(directX, "Updated Text"), X_EDITOR),
     action("openurl", { WFInput: attachment(output(directX, "Updated Text")), Show: true }),
     conditional(isDirectX, OTHERWISE),
 
-    ifContains(isReddit, output(expanded, "Expanded URL"), "reddit.com"),
+    ifContains(isReddit, output(nonExpressExpanded, "Expanded URL"), "reddit.com"),
     // A plain https link to Reddit would bounce straight back to the Reddit app.
     action("text.replace", {
       UUID: safariUrl,
-      WFInput: text(output(expanded, "Expanded URL")),
+      WFInput: text(output(nonExpressExpanded, "Expanded URL")),
       WFReplaceTextRegularExpression: true,
       WFReplaceTextFind: "^https://",
       WFReplaceTextReplace: "x-safari-https://",
@@ -459,22 +507,15 @@ const workflow = {
     alert(...REDDIT_IN_SAFARI),
     action("openurl", { WFInput: attachment(output(safariUrl, "Updated Text")), Show: true }),
     conditional(isReddit, OTHERWISE),
-    // What arrived is shown, to tell a missed share from an empty clipboard or
-    // a link this doesn't recognize.
-    alert(
-      "No link to a post",
-      textOf(
-        "Share a post from X or Reddit, or copy a post's link and run Threadshot again.\n\nReceived (",
-        output(inputType, "Type"),
-        "): ",
-        shortcutInput
-      )
-    ),
+    alert(...NO_POST_LINK),
     conditional(isReddit, END_IF),
 
     conditional(isDirectX, END_IF),
-    conditional(source, END_IF),
     conditional(isExpandedX, END_IF),
+    conditional(hasOpenUrl, OTHERWISE),
+    alert(...NO_POST_LINK),
+    conditional(hasOpenUrl, END_IF),
+    conditional(source, END_IF),
   ],
 };
 

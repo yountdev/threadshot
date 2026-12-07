@@ -3,6 +3,7 @@
 
 export const ALLOWED_IMAGE_HOST =
   /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app)$/;
+export const REDDIT_VIDEO_PROXY_HOST = /^(i|preview|external-preview)\.redd\.it$/;
 
 // SVG (and anything else) is rejected so a navigated proxy URL cannot run
 // script on this origin. Parameters after `;` are ignored.
@@ -12,8 +13,6 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
   "image/webp",
   "image/avif",
-  // Reddit's MP4 copies of GIFs, for animated exports.
-  "video/mp4",
 ]);
 
 // Cap keeps the deployment from becoming an open CDN relay for huge assets.
@@ -37,9 +36,16 @@ export const parseImageTarget = (raw: string): URL | null => {
   return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? target : null;
 };
 
-export const allowedImageType = (contentType: string): string | null => {
+export const allowedImageType = (
+  contentType: string,
+  { allowVideo = false }: { allowVideo?: boolean } = {}
+): string | null => {
   const media = contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  return ALLOWED_IMAGE_TYPES.has(media) ? media : null;
+  if (ALLOWED_IMAGE_TYPES.has(media)) {
+    return media;
+  }
+  // Reddit's MP4 copies of GIFs sit on i/preview/external-preview.redd.it.
+  return allowVideo && media === "video/mp4" ? media : null;
 };
 
 // Read at most `maxBytes` from an upstream body. Returns null when the stream

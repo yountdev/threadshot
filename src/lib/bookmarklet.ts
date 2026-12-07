@@ -19,6 +19,9 @@ export const BOOKMARK_ACK = "threadshot:ack";
 export const REDDIT_ORIGINS = new Set([
   "https://www.reddit.com",
   "https://old.reddit.com",
+  "https://sh.reddit.com",
+  "https://new.reddit.com",
+  "https://np.reddit.com",
   "https://reddit.com",
 ]);
 
@@ -56,7 +59,7 @@ export const bookmarkSource = (appOrigin: string, control = "this bookmark"): st
     if (!window.open(url, "threadshot")) location.href = url;
     return;
   }
-  if (!/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
+  if (!/(^|\\.)reddit\\.com$/.test(location.hostname) || !/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
     alert("Open a post on Reddit, X, Hacker News or Bluesky first, then click ${control} again.");
     return;
   }

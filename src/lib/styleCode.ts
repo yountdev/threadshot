@@ -92,6 +92,9 @@ const isValid = (rule: Rule, value: unknown) => {
   }
 };
 
+export const isValidStyleOption = (key: SavedOption, value: unknown): boolean =>
+  Object.hasOwn(STYLE_RULES, key) && isValid(STYLE_RULES[key], value);
+
 // Every option, valid, with defaults filling the gaps.
 export const normalizeStyle = (input: Record<string, unknown>): Style => {
   const style = { ...STYLE_DEFAULTS };

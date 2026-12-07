@@ -43,7 +43,7 @@ import type {
 } from "./statsEvent";
 import { countBodyBlocks, planSplit, showPart } from "./splitCapture";
 import { partFileName, splitPartCount } from "./splitPost";
-import { STYLE_DEFAULTS } from "./styleCode";
+import { isValidStyleOption, STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
   findStyle,
@@ -288,7 +288,7 @@ class EditorState {
   private applyDefaults(saved: Record<string, unknown>) {
     const options = this as unknown as Record<SavedOption, unknown>;
     for (const key of SAVED_OPTIONS) {
-      if (typeof saved[key] === typeof options[key]) {
+      if (isValidStyleOption(key, saved[key])) {
         options[key] = saved[key];
       }
     }

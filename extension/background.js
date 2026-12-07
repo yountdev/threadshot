@@ -23,7 +23,7 @@ browser.action.onClicked.addListener(async (tab) => {
           if (!window.open(url, "threadshot")) location.href = url;
           return;
         }
-        if (!/^\/r\/[\w-]+\/comments\/\w+/.test(location.pathname)) {
+        if (!/(^|\.)reddit\.com$/.test(location.hostname) || !/^\/r\/[\w-]+\/comments\/\w+/.test(location.pathname)) {
           alert("Open a Reddit or X post first, then click this button again.");
           return;
         }
