@@ -68,7 +68,7 @@ export const bodyBlocks = <T extends Block>(body: T): T[] => {
   let parent = body;
   for (;;) {
     const only = parent.children.length === 1 ? (parent.children[0] as T) : null;
-    if (!only || only.tagName !== "DIV" || only.children.length < 2 || !holdsBlocks(only)) {
+    if (!only || !holdsBlocks(parent) || only.tagName !== "DIV" || only.children.length < 2 || !holdsBlocks(only)) {
       break;
     }
     parent = only;
@@ -79,7 +79,7 @@ export const bodyBlocks = <T extends Block>(body: T): T[] => {
 // Hacker News starts a text with a bare line before its first <p>, which is
 // put in a paragraph of its own so it can't repeat on every split image.
 export const wrapLeadText = (html: string) => {
-  const first = html.search(/<(p|pre|blockquote|ul|ol|h[1-6]|table)\b/i);
+  const first = html.search(/<(p|pre|blockquote|ul|ol|h[1-6]|table|hr|div)\b/i);
   const lead = first < 0 ? "" : html.slice(0, first);
   return lead.trim() ? `<p>${lead}</p>${html.slice(first)}` : html;
 };

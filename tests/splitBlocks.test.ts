@@ -53,3 +53,9 @@ test("Hacker News' bare first line gets a paragraph of its own", () => {
   assert.equal(wrapLeadText("<p>One</p>"), "<p>One</p>");
   assert.equal(wrapLeadText("Only a line"), "Only a line");
 });
+
+test("loose text before a lone wrapper keeps the body whole", () => {
+  const body = { ...node("DIV", [node("DIV", paragraphs(2))]), childNodes: [text("Intro")] };
+  assert.deepEqual(bodyBlocks(body), [body]);
+  assert.equal(wrapLeadText("Intro<hr><p>Two"), "<p>Intro</p><hr><p>Two");
+});
