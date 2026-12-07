@@ -122,7 +122,7 @@
 {#if submission.linkType === "image" && submission.url}
   {@const image = proxiedImageSrc(submission.url)}
   {#if image}
-    <div class="relative overflow-hidden rounded-[10px]">
+    <div class="relative overflow-hidden rounded-[10px]" data-split-first>
       {#if imageCrop}
         <div style:aspect-ratio={imageCrop.aspect}>
           <CroppedImage
@@ -163,6 +163,7 @@
 {:else if submission.linkType === "album" && visibleAlbum.length}
   <div
     class="grid gap-1 overflow-hidden rounded-[10px]"
+    data-split-first
     style:grid-template-columns="repeat({editor.imageColumns}, 1fr)"
   >
     {#each visibleAlbum as item (item.id)}
@@ -184,7 +185,7 @@
     {/each}
   </div>
 {:else if submission.linkType === "video" && videoSrc}
-  <div class="relative overflow-hidden rounded-[10px]">
+  <div class="relative overflow-hidden rounded-[10px]" data-split-first>
     {#if videoKey && videoCrop}
       <div style:aspect-ratio={videoCrop.aspect}>
         <CroppedImage
@@ -228,7 +229,7 @@
     {/if}
   </div>
 {:else if isLinkCard && previewUrl}
-  <div class="relative overflow-hidden rounded-[10px]">
+  <div class="relative overflow-hidden rounded-[10px]" data-split-first>
     {@render picture(previewUrl, "Link preview")}
     <span
       class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-black/60 px-3 py-1.5 text-xs font-semibold text-white"
@@ -238,7 +239,7 @@
     </span>
   </div>
 {:else if isLinkCard && host}
-  <p class="text-sm font-semibold text-ap-link">{host}</p>
+  <p class="text-sm font-semibold text-ap-link" data-split-first>{host}</p>
 {/if}
 
 {#if bodyHtml}

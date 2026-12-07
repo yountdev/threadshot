@@ -469,6 +469,24 @@
   display: none !important;
 }
 
+/* Images after the first start straight at their text, below the header. */
+.ap [data-split-start] {
+  margin-top: 0 !important;
+}
+
+.ap [data-split-first][data-split-hidden] + [data-post-body] {
+  margin-top: 0;
+}
+
+/* X-style cards: with the parent posts left above, the post takes the top spot. */
+.ap [data-split-first][data-split-hidden] + article {
+  padding-top: 1rem;
+}
+
+.ap [data-split-first][data-split-hidden] + article > header[data-logo-gap] {
+  padding-right: 2rem;
+}
+
 .ap .split-marker {
   margin-top: 0.75rem;
   font-size: 13px;

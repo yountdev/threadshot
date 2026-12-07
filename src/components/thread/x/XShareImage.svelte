@@ -101,7 +101,10 @@
   {/each}
 
   <article class={["px-4 pb-3", parent ? "pt-1" : "pt-4"]}>
-    <header class={["flex items-center gap-3", editor.showLogo && !parent && "pr-8"]}>
+    <header
+      class={["flex items-center gap-3", editor.showLogo && !parent && "pr-8"]}
+      data-logo-gap={editor.showLogo ? "" : undefined}
+    >
       {#if showAvatars}
         {@render avatar(post.author)}
       {/if}

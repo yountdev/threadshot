@@ -43,6 +43,47 @@ export const groupParagraphs = (heights: number[], parts: number): number[][] =>
   return groups;
 };
 
+interface Block {
+  tagName: string;
+  children: ArrayLike<Block>;
+  childNodes?: ArrayLike<{ nodeType: number; textContent: string | null }>;
+}
+
+const INLINE_TAGS = new Set([
+  "A", "ABBR", "B", "BR", "CODE", "DEL", "EM", "I", "IMG", "INS", "KBD", "MARK",
+  "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U",
+]);
+const TEXT_NODE = 3;
+
+// Paragraphs only: no loose text or inline tags among the children.
+const holdsBlocks = (element: Block) =>
+  !Array.from(element.childNodes ?? []).some(
+    (child) => child.nodeType === TEXT_NODE && child.textContent?.trim()
+  ) && !Array.from(element.children).some((child) => INLINE_TAGS.has(child.tagName));
+
+// The paragraphs a body can split between. Reddit wraps its markdown in one
+// <div class="md">, so the paragraphs of a lone wrapper count. A body of
+// loose text and links is one block.
+export const bodyBlocks = <T extends Block>(body: T): T[] => {
+  let parent = body;
+  for (;;) {
+    const only = parent.children.length === 1 ? (parent.children[0] as T) : null;
+    if (!only || !holdsBlocks(parent) || only.tagName !== "DIV" || only.children.length < 2 || !holdsBlocks(only)) {
+      break;
+    }
+    parent = only;
+  }
+  return holdsBlocks(parent) ? (Array.from(parent.children) as T[]) : [body];
+};
+
+// Hacker News starts a text with a bare line before its first <p>, which is
+// put in a paragraph of its own so it can't repeat on every split image.
+export const wrapLeadText = (html: string) => {
+  const first = html.search(/<(p|pre|blockquote|ul|ol|h[1-6]|table|hr|div)\b/i);
+  const lead = first < 0 ? "" : html.slice(0, first);
+  return lead.trim() ? `<p>${lead}</p>${html.slice(first)}` : html;
+};
+
 // "post-threadshot.png" becomes "post-threadshot-1.png".
 export const partFileName = (name: string, index: number) => {
   const dot = name.lastIndexOf(".");

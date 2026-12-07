@@ -41,7 +41,7 @@ import type {
   ExportReason,
   LoadSource,
 } from "./statsEvent";
-import { planSplit, showPart } from "./splitCapture";
+import { countBodyBlocks, planSplit, showPart } from "./splitCapture";
 import { partFileName, splitPartCount } from "./splitPost";
 import { STYLE_DEFAULTS } from "./styleCode";
 import {
@@ -187,6 +187,8 @@ class EditorState {
   cardWidth = $state<CardWidth>(initial("cardWidth"));
   // How much text the card shows, set by the page, for the Auto width.
   textLength = $state(0);
+  // The main post's own text, without quoted or parent posts, for splitting.
+  bodyLength = $state(0);
   cardSize = $derived(
     sizeFor(
       this.cardWidth,
@@ -212,8 +214,9 @@ class EditorState {
   // card was measured at, so a stale size can't move it twice.
   fitCard(cardWidth: number, cardHeight: number) {
     const { ratio } = presetById(this.framePreset);
-    const step = FIT_WIDTHS.indexOf(cardWidth);
-    if (this.fitsFrame && !this.capturingParts && ratio && step >= 0 && cardHeight > 0) {
+    // A size measured before a reset or another step is stale and ignored.
+    const step = this.fitStep;
+    if (this.fitsFrame && !this.capturingParts && ratio && cardWidth === FIT_WIDTHS[step] && cardHeight > 0) {
       const next = nextFitStep(step, cardHeight, this.framePadding, ratio);
       // Text can rewrap so that a step looks wrong once taken; it stays rather than
       // flipping back and forth.
@@ -225,14 +228,21 @@ class EditorState {
       this.fitStep = next;
     }
   }
+  // A new post or frame starts fitting again from Wide.
+  resetFit() {
+    this.fitStep = 0;
+    this.fitFrom = -1;
+  }
   // A long post can go out as two or three images, split between paragraphs.
   splitLongPosts = $state<boolean>(initial("splitLongPosts"));
   // Paragraphs in the post's text, counted from the preview by the page.
   bodyBlocks = $state(0);
-  splitParts = $derived(
-    this.postBody === "full" ? Math.min(splitPartCount(this.textLength), this.bodyBlocks) : 1
-  );
+  splitParts = $derived(this.partsFor(this.bodyBlocks));
   isSplitting = $derived(this.splitLongPosts && this.splitParts > 1);
+
+  private partsFor(blocks: number) {
+    return this.postBody === "full" ? Math.min(splitPartCount(this.bodyLength), blocks) : 1;
+  }
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
@@ -531,6 +541,8 @@ class EditorState {
 
   private captureParts = async (): Promise<Blob[]> => {
     const node = this.findPreview();
+    // Counted again from the preview as it is now, in case it changed since.
+    this.bodyBlocks = countBodyBlocks(node);
     const plan = this.isSplitting ? planSplit(node, this.splitParts) : null;
     if (!plan) {
       return [await this.capturePng()];

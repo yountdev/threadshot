@@ -24,11 +24,17 @@
 
   const isTouch = isTouchDevice();
 
-  // Paragraphs are counted once the preview shows the text that's set.
+  // Paragraphs are counted again whenever the page changes, since the preview
+  // itself is swapped out when the frame goes on or off.
   $effect(() => {
-    void [editor.textLength, editor.postBody, editor.showTranslation, editor.showFullText];
-    const preview = document.getElementById(PREVIEW_ID);
-    editor.bodyBlocks = preview ? countBodyBlocks(preview) : 0;
+    const count = () => {
+      const preview = document.getElementById(PREVIEW_ID);
+      editor.bodyBlocks = preview ? countBodyBlocks(preview) : 0;
+    };
+    count();
+    const observer = new MutationObserver(count);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
   });
   const shareLabel = $derived(editor.isSplitting ? `Share ${editor.splitParts} images` : "Share image");
   // Touch screens already share from the main button.
