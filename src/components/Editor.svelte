@@ -151,13 +151,21 @@
     for (let above = editor.showParentPost ? xPost?.parent : undefined; above; above = above.parent) {
       parents += full(above);
     }
-    editor.textLength = xPost
-      ? body(xPostHtml(xPost, editor)) + full(xPost.quoted) + parents
+    const own = xPost
+      ? body(xPostHtml(xPost, editor))
       : hnThread
         ? body(hnThread.story.html)
         : data
           ? body(data[0].selftext_html ?? "")
           : 0;
+    editor.bodyLength = own;
+    editor.textLength = own + (xPost ? full(xPost.quoted) + parents : 0);
+  });
+  // A new post or frame fits from Wide again instead of the last post's width.
+  const postKey = $derived(xPost?.id ?? hnThread?.story.id ?? data?.[0].id);
+  $effect(() => {
+    void [postKey, editor.frameEnabled, editor.framePreset, editor.cardWidth];
+    untrack(() => editor.resetFit());
   });
   let receivedIcons = $state<UserIcons>({});
 

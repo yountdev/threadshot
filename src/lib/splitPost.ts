@@ -43,6 +43,21 @@ export const groupParagraphs = (heights: number[], parts: number): number[][] =>
   return groups;
 };
 
+interface Block {
+  tagName: string;
+  children: ArrayLike<Block>;
+}
+
+// Reddit wraps its markdown in one <div class="md">, so the paragraphs are
+// the children of the innermost lone wrapper.
+export const bodyBlocks = <T extends Block>(body: T): T[] => {
+  let blocks = Array.from(body.children) as T[];
+  while (blocks.length === 1 && blocks[0].tagName === "DIV" && blocks[0].children.length) {
+    blocks = Array.from(blocks[0].children) as T[];
+  }
+  return blocks;
+};
+
 // "post-threadshot.png" becomes "post-threadshot-1.png".
 export const partFileName = (name: string, index: number) => {
   const dot = name.lastIndexOf(".");
