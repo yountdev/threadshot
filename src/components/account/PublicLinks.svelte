@@ -63,7 +63,7 @@
   };
 </script>
 
-<section class="flex flex-col gap-3">
+<section class="flex scroll-mt-16 flex-col gap-3 lg:scroll-mt-8" id="links">
   <h2 class="heading text-2xl">Public links</h2>
   <p class="text-ink-2">Anyone with a link can see its image. Links stop working after 30 days.</p>
   {#if isLoading}

@@ -46,14 +46,11 @@
   };
 </script>
 
-<section class="flex flex-col gap-3">
+<section class="flex scroll-mt-16 flex-col gap-3 lg:scroll-mt-8" id="shortcut">
   <h2 class="heading text-2xl">Siri Shortcut key</h2>
   <p class="text-ink-2">
-    Express Mode in the <a class="link" href="/#shortcut">Siri Shortcut</a> skips the editor and goes
-    straight to the Share sheet with the image. It signs in with this key. Paste it into the
-    <span class="font-semibold">Shortcut key</span> field at the top of the shortcut, then turn
-    on <span class="font-semibold">Express Mode</span>.
-    <a class="link" href="/docs/express-mode">Step-by-step guide</a>
+    Express Mode in the <a class="link" href="/#shortcut">Siri Shortcut</a> signs in with this key.
+    <a class="link" href="/docs/express-mode">How to set it up</a>
   </p>
   <div class="panel">
     <div class="setting-row flex-wrap items-center">

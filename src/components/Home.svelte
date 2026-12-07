@@ -241,7 +241,7 @@
     {#if !historyEnabled}
       <p class="panel p-4 sm:p-5" role="status">
         History is off, so new images aren't kept.
-        <a class="link" href="/account">Turn it on in settings</a>.
+        <a class="link" href="/account#editor">Turn it on in settings</a>.
       </p>
     {/if}
 

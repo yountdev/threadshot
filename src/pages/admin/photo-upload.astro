@@ -1,0 +1,36 @@
+---
+import { env } from "cloudflare:workers";
+
+import PhotoUploadSettings from "../../components/admin/PhotoUploadSettings.svelte";
+import Base from "../../layouts/Base.astro";
+import { currentUserId, database } from "../../server/accounts";
+import { isAdmin } from "../../server/adminStats";
+
+export const prerender = false;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex");
+
+const db = database();
+let userId: string | null;
+try {
+  userId = db ? await currentUserId(db, Astro) : null;
+} catch {
+  userId = null;
+}
+if (!isAdmin(userId, env.ADMIN_USER_IDS)) {
+  const notFound = await Astro.rewrite("/404");
+  notFound.headers.set("Cache-Control", "private, no-store");
+  return notFound;
+}
+---
+
+<Base title="Photo upload | Threadshot" noindex hasCanonical={false}>
+  <div class="account-page">
+    <div class="flex flex-col gap-3">
+      <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">Photo upload (Beta)</h1>
+      <p class="text-ink-2">Where Upload to photo service in the editor sends images.</p>
+    </div>
+    <PhotoUploadSettings client:only="svelte" />
+  </div>
+</Base>

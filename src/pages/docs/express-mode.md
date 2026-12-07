@@ -16,7 +16,7 @@ You need the [Siri Shortcut](/#shortcut) and a free threadshot.app account.
 
 1. [Sign in or create an account](/account). Accounts use passkeys only, with
    no email or password.
-2. In [Settings](/account), find **Siri Shortcut key** and tap **Make a key**.
+2. In [Settings](/account#shortcut), find **Siri Shortcut key** and tap **Make a key**.
 3. Tap **Copy key**. The key starts with `tsk_`.
 
 Settings shows the key once. If you lose it, make a new one, which turns the
@@ -77,7 +77,7 @@ messages.
 - **Express Mode needs your shortcut key:** the Shortcut key row is empty.
   Paste the key from Settings.
 - **That shortcut key doesn't work any more:** the key was replaced or removed.
-  Make a new one in [Settings](/account) and paste it in.
+  Make a new one in [Settings](/account#shortcut) and paste it in.
 - **The style code in the shortcut isn't valid:** copy the style link again
   and paste the whole link.
 - **You've used Express Mode a lot today:** each account gets 20 Express Mode

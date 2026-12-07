@@ -497,6 +497,14 @@ class AccountStore {
     }
   };
 
+  resetSettings = async () => {
+    await send("/api/me/settings", "DELETE");
+    if (this.user) {
+      this.user.settings = null;
+      this.user.settingsVersion = 0;
+    }
+  };
+
   // Loads once per account; later calls reuse the list.
   loadStyles = () => {
     if (!this.user || this.styles) {
