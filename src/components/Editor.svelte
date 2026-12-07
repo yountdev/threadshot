@@ -116,6 +116,9 @@
   let framedWidth = $state(390);
   const imageWidth = $derived(editor.frameEnabled ? framedWidth : editor.cardPixels);
   const zoom = $derived(Math.min(1, frameWidth / imageWidth));
+  // Scaled with a transform, not CSS zoom: zoom changes how text wraps, which
+  // changes the card's height, the frame's width and so the zoom again.
+  let imageHeight = $state(0);
 
   let data = $state<RedditData>();
   let xPost = $state<XPost>();
@@ -690,8 +693,19 @@
       {#if card}
         <div bind:clientWidth={frameWidth}>
           <!-- Only a Reddit thread reloads in place, when the sort changes. -->
-          <div class="mx-auto w-fit" class:opacity-60={card === redditCard && isLoading} style:zoom={zoom}>
-            {@render framed(card)}
+          <div
+            class="mx-auto"
+            style:width="{imageWidth * zoom}px"
+            style:height={zoom < 1 ? `${imageHeight * zoom}px` : undefined}
+          >
+            <div
+              class="w-fit origin-top-left"
+              class:opacity-60={card === redditCard && isLoading}
+              style:transform={zoom < 1 ? `scale(${zoom})` : undefined}
+              bind:offsetHeight={imageHeight}
+            >
+              {@render framed(card)}
+            </div>
           </div>
         </div>
       {:else if isLoading}

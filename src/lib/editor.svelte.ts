@@ -196,6 +196,8 @@ class EditorState {
   );
   // How far past Wide Auto has gone to fill a framed shape; see nextFitStep.
   fitStep = $state(0);
+  // The step the card just moved from, which its next measurement can't go back to.
+  private fitFrom = -1;
   // Every part of a split export keeps the width the whole post settled at.
   private capturingParts = false;
   fitsFrame = $derived(
@@ -212,7 +214,15 @@ class EditorState {
     const { ratio } = presetById(this.framePreset);
     const step = FIT_WIDTHS.indexOf(cardWidth);
     if (this.fitsFrame && !this.capturingParts && ratio && step >= 0 && cardHeight > 0) {
-      this.fitStep = nextFitStep(step, cardHeight, this.framePadding, ratio);
+      const next = nextFitStep(step, cardHeight, this.framePadding, ratio);
+      // Text can rewrap so that a step looks wrong once taken; it stays rather than
+      // flipping back and forth.
+      if (next === this.fitFrom) {
+        this.fitFrom = -1;
+        return;
+      }
+      this.fitFrom = next === step ? -1 : step;
+      this.fitStep = next;
     }
   }
   // A long post can go out as two or three images, split between paragraphs.
