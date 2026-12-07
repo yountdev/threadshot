@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bodyBlocks } from "../src/lib/splitPost.ts";
+import { bodyBlocks, wrapLeadText } from "../src/lib/splitPost.ts";
 
 interface Node {
   tagName: string;
@@ -32,4 +32,24 @@ test("a lone paragraph or empty body stays as it is", () => {
 test("a lone wrapper of links and line breaks is not split inside", () => {
   const body = node("DIV", [node("DIV", [node("A"), node("BR"), node("A")])]);
   assert.equal(bodyBlocks(body).length, 1);
+});
+
+const text = (content: string) => ({ nodeType: 3, textContent: content });
+
+test("a Reddit wrapper holding other blocks, like a nested div, still splits", () => {
+  const body = node("DIV", [node("DIV", [node("P"), node("DIV"), node("FIGURE")])]);
+  assert.equal(bodyBlocks(body).length, 3);
+});
+
+test("a body of loose text and links is one block", () => {
+  const body = { ...node("DIV", [node("A"), node("BR"), node("A")]), childNodes: [text("Hi "), text(" ")] };
+  assert.deepEqual(bodyBlocks(body), [body]);
+  const spaced = { ...node("DIV", paragraphs(2)), childNodes: [text("\n"), text("\n")] };
+  assert.equal(bodyBlocks(spaced).length, 2);
+});
+
+test("Hacker News' bare first line gets a paragraph of its own", () => {
+  assert.equal(wrapLeadText("Intro<p>Two<p>Three"), "<p>Intro</p><p>Two<p>Three");
+  assert.equal(wrapLeadText("<p>One</p>"), "<p>One</p>");
+  assert.equal(wrapLeadText("Only a line"), "Only a line");
 });

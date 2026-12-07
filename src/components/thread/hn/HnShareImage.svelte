@@ -8,6 +8,7 @@
   import { editor } from "../../../lib/editor.svelte";
   import { hnSite, shownHnComments } from "../../../lib/hnData";
   import { pickEntries, type PickNode } from "../../../lib/pickComments";
+  import { wrapLeadText } from "../../../lib/splitPost";
   import type { HnComment as HnCommentData, HnThread } from "../../../types/hn";
   import MoreMarker from "../pick/MoreMarker.svelte";
   import SiteLogo from "../SiteLogo.svelte";
@@ -37,7 +38,7 @@
     if (editor.postBody === "off") {
       return "";
     }
-    const html = (editor.postBody === "snippet" && editor.bodySnippet) || story.html;
+    const html = wrapLeadText((editor.postBody === "snippet" && editor.bodySnippet) || story.html || "");
     return html
       ? applyCensoring(html, {
           subreddits: false,

@@ -214,8 +214,9 @@ class EditorState {
   // card was measured at, so a stale size can't move it twice.
   fitCard(cardWidth: number, cardHeight: number) {
     const { ratio } = presetById(this.framePreset);
-    const step = FIT_WIDTHS.indexOf(cardWidth);
-    if (this.fitsFrame && !this.capturingParts && ratio && step >= 0 && cardHeight > 0) {
+    // A size measured before a reset or another step is stale and ignored.
+    const step = this.fitStep;
+    if (this.fitsFrame && !this.capturingParts && ratio && cardWidth === FIT_WIDTHS[step] && cardHeight > 0) {
       const next = nextFitStep(step, cardHeight, this.framePadding, ratio);
       // Text can rewrap so that a step looks wrong once taken; it stays rather than
       // flipping back and forth.
