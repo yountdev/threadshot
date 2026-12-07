@@ -1,4 +1,5 @@
 ---
+import ErrorPage from "../components/ErrorPage.astro";
 import Base from "../layouts/Base.astro";
 
 // A news.ycombinator.com link with the host swapped: /item?id={id}
@@ -12,10 +13,5 @@ Astro.response.status = 404;
 ---
 
 <Base title="Link not found | Threadshot" noindex>
-  <div class="mx-auto max-w-[1280px] px-4 py-16 lg:px-8">
-    <h1 class="heading text-3xl">That does not look like a link to a post on Hacker News.</h1>
-    <p class="mt-4">
-      <a href="/" class="link">Try another link</a>
-    </p>
-  </div>
+  <ErrorPage heading="That does not look like a link to a post on Hacker News" action="Try another link" />
 </Base>

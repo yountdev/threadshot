@@ -1,4 +1,5 @@
 ---
+import ErrorPage from "../../components/ErrorPage.astro";
 import Base from "../../layouts/Base.astro";
 
 // Handles reddit-style paths so a reddit URL works with the host swapped:
@@ -26,12 +27,5 @@ Astro.response.status = 404;
 ---
 
 <Base title="Link not found | Threadshot" noindex>
-  <div class="mx-auto max-w-[1280px] px-4 py-16 lg:px-8">
-    <h1 class="heading text-3xl">
-      That does not look like a Reddit post or comment link.
-    </h1>
-    <p class="mt-4">
-      <a href="/" class="link">Try another link</a>
-    </p>
-  </div>
+  <ErrorPage heading="That does not look like a Reddit post or comment link" action="Try another link" />
 </Base>
