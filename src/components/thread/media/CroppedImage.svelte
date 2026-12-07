@@ -63,10 +63,15 @@
     data-video={playsInExport ? video : undefined}
     data-video-crop={playsInExport ? mediaKey : undefined}
     onclick={openCrop}
-    onkeydown={(event) => event.key === "Enter" && openCrop()}
+    onkeydown={(event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openCrop();
+      }
+    }}
     role="button"
     tabindex="0"
-    title={video ? "Crop or pick a frame" : "Crop this picture"}
+    title={playsInExport ? "Crop or pick a frame" : "Crop this picture"}
   >
     {@render picture()}
   </div>

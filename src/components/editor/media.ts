@@ -20,14 +20,15 @@ export const xMedia = (post: XPost): EditorMedia[] => {
   const items = [...post.media, ...(post.quoted?.media ?? [])];
   return [...new Map(items.map((item) => [item.url, item])).values()].flatMap((item) => {
     const src = xImageSrc(item.url, "small");
+    const video = isVideoUrl(item.video) ? item.video : undefined;
     return src
       ? [
           {
             key: item.url,
             src,
-            isVideo: Boolean(item.video),
+            isVideo: Boolean(video),
             isGif: item.type === "gif",
-            video: item.video,
+            video,
             duration: item.duration,
           },
         ]

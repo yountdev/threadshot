@@ -169,6 +169,9 @@ export const exportAnimated = async (
   try {
     const start = await track.getFirstTimestamp();
     const duration = (await track.computeDuration()) - start;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error("Could not read this video's duration.");
+    }
     if (isTooLong(kind, duration, fromVideo)) {
       throw new Error(
         fromVideo
@@ -213,13 +216,19 @@ export const exportAnimated = async (
       drawItem(context, item, result.done ? undefined : result.value?.canvas);
     };
 
-    return kind === "gif"
-      ? await encodeGif(canvas, context, item, frameCount, gifFrameMs, nextFrame, base, onProgress)
-      : await encodeMp4(canvas, item, frameCount, fps, duration, nextFrame, onProgress);
+    try {
+      return kind === "gif"
+        ? await encodeGif(canvas, context, item, frameCount, gifFrameMs, nextFrame, base, onProgress)
+        : await encodeMp4(canvas, item, frameCount, fps, duration, nextFrame, onProgress);
+    } finally {
+      await frames.return?.();
+    }
   } finally {
     input.dispose();
   }
 };
+
+const MAX_SAMPLE_SIDE = 320;
 
 const encodeGif = async (
   canvas: OffscreenCanvas,
@@ -233,24 +242,31 @@ const encodeGif = async (
 ) => {
   const { width, height } = canvas;
   // One palette for every frame keeps the card itself from flickering. It is
-  // built from the card and a few frames spread through the GIF.
-  const sample = new OffscreenCanvas(width, height * (GIF_SAMPLE_FRAMES + 1));
-  const sampleContext = sample.getContext("2d");
+  // built from downscaled samples of the card and a few frames spread through the GIF.
+  const sampleScale = Math.min(1, MAX_SAMPLE_SIDE / Math.max(width, height));
+  const sampleWidth = Math.max(1, Math.round(width * sampleScale));
+  const sampleHeight = Math.max(1, Math.round(height * sampleScale));
+  const sample = new OffscreenCanvas(sampleWidth, sampleHeight);
+  const sampleContext = sample.getContext("2d", { willReadFrequently: true });
   if (!sampleContext) {
     throw new Error("Can't draw the export in this browser.");
   }
-  sampleContext.drawImage(base, 0, 0);
+  const frameBytes = sampleWidth * sampleHeight * 4;
+  const sampleBytes = new Uint8Array(frameBytes * (GIF_SAMPLE_FRAMES + 1));
+  sampleContext.clearRect(0, 0, sampleWidth, sampleHeight);
+  sampleContext.drawImage(base, 0, 0, sampleWidth, sampleHeight);
+  sampleBytes.set(sampleContext.getImageData(0, 0, sampleWidth, sampleHeight).data, 0);
   const sink = new CanvasSink(item.track);
   for (let i = 1; i <= GIF_SAMPLE_FRAMES; i++) {
     const time = item.start + (item.duration * (i - 1)) / GIF_SAMPLE_FRAMES;
+    context.globalCompositeOperation = "source-over";
     context.drawImage(base, 0, 0);
     drawItem(context, item, (await sink.getCanvas(time))?.canvas);
-    sampleContext.drawImage(canvas, 0, i * height);
+    sampleContext.clearRect(0, 0, sampleWidth, sampleHeight);
+    sampleContext.drawImage(canvas, 0, 0, sampleWidth, sampleHeight);
+    sampleBytes.set(sampleContext.getImageData(0, 0, sampleWidth, sampleHeight).data, i * frameBytes);
   }
-  const palette = quantize(
-    sampleContext.getImageData(0, 0, sample.width, sample.height).data,
-    256
-  );
+  const palette = quantize(sampleBytes, 256);
 
   const gif = GIFEncoder();
   for (let i = 0; i < frameCount; i++) {

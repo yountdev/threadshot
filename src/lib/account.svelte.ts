@@ -186,6 +186,8 @@ class AccountStore {
   sheetReason = $state<string | null>(null);
 
   private loading: Promise<void> | null = null;
+  private refreshId = 0;
+  private stylesOwner: number | null = null;
   private listeners = new Set<(user: AccountUser | null) => void>();
 
   get isSignedIn() {
@@ -201,15 +203,25 @@ class AccountStore {
     return () => this.listeners.delete(listener);
   };
 
-  load = () => (this.loading ??= this.refresh());
+  load = () => {
+    this.loading ??= this.refresh().catch((problem) => {
+      this.loading = null;
+      throw problem;
+    });
+    return this.loading;
+  };
 
   refresh = async () => {
+    const id = ++this.refreshId;
     try {
       const data = await send<{
         available: boolean;
         user: AccountUser | null;
         turnstileSiteKey?: string | null;
       }>("/api/me", "GET");
+      if (id !== this.refreshId) {
+        return;
+      }
       this.isAvailable = data.available;
       if (data.user?.createdAt !== this.user?.createdAt) {
         this.styles = null;
@@ -217,6 +229,10 @@ class AccountStore {
       this.user = data.user;
       this.turnstileSiteKey = data.turnstileSiteKey ?? null;
     } catch {
+      if (id !== this.refreshId) {
+        return;
+      }
+      this.loading = null;
       this.isAvailable = false;
       this.user = null;
       this.styles = null;
@@ -507,15 +523,29 @@ class AccountStore {
 
   // Loads once per account; later calls reuse the list.
   loadStyles = () => {
-    if (!this.user || this.styles) {
+    const owner = this.user?.createdAt;
+    if (owner === undefined || this.styles) {
       return Promise.resolve();
     }
-    this.stylesLoading ??= send<{ styles: SavedStyle[]; max: number }>("/api/me/styles", "GET")
-      .then(({ styles, max }) => {
-        this.styles = styles;
-        this.stylesMax = max;
-      })
-      .finally(() => (this.stylesLoading = null));
+    if (this.stylesLoading && this.stylesOwner !== owner) {
+      this.stylesLoading = null;
+    }
+    if (!this.stylesLoading) {
+      this.stylesOwner = owner;
+      const promise = send<{ styles: SavedStyle[]; max: number }>("/api/me/styles", "GET")
+        .then(({ styles, max }) => {
+          if (this.user?.createdAt === owner) {
+            this.styles = styles;
+            this.stylesMax = max;
+          }
+        })
+        .finally(() => {
+          if (this.stylesLoading === promise) {
+            this.stylesLoading = null;
+          }
+        });
+      this.stylesLoading = promise;
+    }
     return this.stylesLoading;
   };
 

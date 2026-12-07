@@ -66,11 +66,26 @@ export const isBlack = (source: CanvasImageSource) => {
 
 const once = (video: HTMLVideoElement, event: string) =>
   new Promise<void>((resolve, reject) => {
-    video.addEventListener(event, () => resolve(), { once: true });
-    video.addEventListener("error", () => reject(video.error), { once: true });
+    const cleanup = () => {
+      video.removeEventListener(event, onEvent);
+      video.removeEventListener("error", onError);
+    };
+    const onEvent = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(video.error);
+    };
+    video.addEventListener(event, onEvent, { once: true });
+    video.addEventListener("error", onError, { once: true });
   });
 
 export const seek = (video: HTMLVideoElement, time: number) => {
+  if (video.readyState >= 2 && video.currentTime === time && !video.seeking) {
+    return Promise.resolve();
+  }
   const seeked = once(video, "seeked");
   video.currentTime = time;
   return seeked;

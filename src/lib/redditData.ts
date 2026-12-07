@@ -65,7 +65,7 @@ const prepareComments = (list: Comments, icons: UserIcons): Comments =>
   );
 
 const iconFor = (fullname: string | undefined, icons: UserIcons) =>
-  (fullname && icons[fullname]) || undefined;
+  (fullname && Object.hasOwn(icons, fullname) ? icons[fullname] : undefined);
 
 // Only https images; the image proxy narrows them further to Reddit's hosts.
 const isImageUrl = (value: unknown): value is string =>

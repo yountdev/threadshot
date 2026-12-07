@@ -46,6 +46,12 @@
     isMenuOpen = false;
     account.openSheet();
   };
+
+  $effect(() => {
+    if (!account.isAvailable || !account.user) {
+      isMenuOpen = false;
+    }
+  });
 </script>
 
 {#snippet links(className: string, withIcons: boolean)}
@@ -71,25 +77,27 @@
       Sign in
     </button>
   {/if}
-  <button
-    bind:this={menuButton}
-    class="btn-icon -mr-2.5 sm:hidden"
-    aria-controls="site-menu"
-    aria-expanded={isMenuOpen}
-    aria-label={isMenuOpen ? "Close menu" : "Menu"}
-    onclick={() => (isMenuOpen = !isMenuOpen)}
-    type="button"
-  >
+  {#if account.isAvailable && account.user}
+    <button
+      bind:this={menuButton}
+      class="btn-icon -mr-2.5 sm:hidden"
+      aria-controls="site-menu"
+      aria-expanded={isMenuOpen}
+      aria-label={isMenuOpen ? "Close menu" : "Menu"}
+      onclick={() => (isMenuOpen = !isMenuOpen)}
+      type="button"
+    >
+      {#if isMenuOpen}
+        <Close size={26} aria-hidden="true" />
+      {:else}
+        <List size={26} aria-hidden="true" />
+      {/if}
+    </button>
     {#if isMenuOpen}
-      <Close size={26} aria-hidden="true" />
-    {:else}
-      <List size={26} aria-hidden="true" />
+      <div id="site-menu" class="absolute inset-x-0 top-full z-30 flex flex-col border-b-2 border-ink bg-white py-2 sm:hidden">
+        {@render links("menu-link", true)}
+      </div>
     {/if}
-  </button>
-  {#if isMenuOpen}
-    <div id="site-menu" class="absolute inset-x-0 top-full z-30 flex flex-col border-b-2 border-ink bg-white py-2 sm:hidden">
-      {@render links("menu-link", true)}
-    </div>
   {/if}
 </nav>
 

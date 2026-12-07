@@ -137,7 +137,12 @@
         <div
           class="cursor-pointer"
           onclick={openImageCrop}
-          onkeydown={(event) => event.key === "Enter" && openImageCrop()}
+          onkeydown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openImageCrop();
+            }
+          }}
           role="button"
           tabindex="0"
           title={imageVideo ? "Crop or pick a frame" : "Crop this picture"}
@@ -200,7 +205,12 @@
       <div
         class="cursor-pointer"
         onclick={openVideoCrop}
-        onkeydown={(event) => event.key === "Enter" && openVideoCrop()}
+        onkeydown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openVideoCrop();
+          }
+        }}
         role="button"
         tabindex="0"
         title="Crop or pick a frame"

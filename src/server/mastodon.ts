@@ -418,10 +418,13 @@ export const threadOf = (
     .slice(0, MAX_REPLIES)
     .map((item) => postOf(item, host, 1));
   const acct = status.account?.acct ?? "";
+  const isNumericId = /^\d+$/.test(status.id);
   return {
     post,
     replies,
-    sourceUrl: `https://${host}/@${acct}/${status.id}`,
+    sourceUrl: isNumericId
+      ? `https://${host}/@${acct}/${status.id}`
+      : `https://${host}/@${acct}/statuses/${status.id}`,
   };
 };
 

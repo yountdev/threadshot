@@ -144,11 +144,13 @@ export const bskyHtml = (text: string | undefined, facets: Facet[] = []): string
     at = span.end;
   }
   html += escapeHtml(decoder.decode(bytes.subarray(at)));
-  return html
-    .trim()
-    .split(/\n{2,}/)
-    .map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`)
-    .join("");
+  const trimmed = html.trim();
+  return trimmed
+    ? trimmed
+        .split(/\n{2,}/)
+        .map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`)
+        .join("")
+    : "";
 };
 
 const httpsUrl = (url: string | undefined) => (url?.startsWith("https://") ? url : undefined);
@@ -240,6 +242,8 @@ const quotedOf = (view: ViewRecord | undefined): XPost | undefined => {
     return undefined;
   }
   const embed = view.embeds?.[0];
+  const content = embed?.$type === "app.bsky.embed.recordWithMedia#view" ? embed.media : embed;
+  const media = mediaOf(content);
   return {
     id: rkeyOf(view.uri),
     author: authorOf(view.author),
@@ -248,8 +252,8 @@ const quotedOf = (view: ViewRecord | undefined): XPost | undefined => {
     likes: view.likeCount ?? 0,
     replies: view.replyCount ?? 0,
     reposts: view.repostCount ?? 0,
-    media: mediaOf(embed?.$type === "app.bsky.embed.recordWithMedia#view" ? embed.media : embed),
-    card: cardOf(embed),
+    media,
+    card: media.length ? undefined : cardOf(content),
   };
 };
 
@@ -289,7 +293,7 @@ export const threadOf = (response: ThreadResponse): BskyThread => {
     throw new UpstreamError(403, SIGNED_IN_ONLY);
   }
   const post = withParents(postOf(root.post), root.parent);
-  if (isPostNode(root.parent)) {
+  if (isPostNode(root.parent) && !isHidden(root.parent.post.author)) {
     post.replyingTo = root.parent.post.author.handle;
   }
   // Replies the author hid stay hidden, as on Bluesky.

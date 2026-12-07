@@ -7,6 +7,7 @@ interface List {
   get: () => HistoryEntry[];
   set: (entries: HistoryEntry[]) => void;
   onError: (message: string) => void;
+  onChange?: (before: string[], after: string[]) => void;
 }
 
 const deleteButton = (id: string) =>
@@ -70,6 +71,7 @@ export class HistoryRemoval {
     const entry = entries[index];
     this.#removed[id] = { entry, index };
     this.#list.set(entries.filter((item) => item.id !== id));
+    this.#list.onChange?.(entry.tags, []);
     this.#deletes.schedule(id);
     this.last = entry;
 
@@ -91,6 +93,11 @@ export class HistoryRemoval {
     await tick();
     deleteButton(id)?.focus();
   };
+
+  flush() {
+    this.last = null;
+    this.#deletes.flush();
+  }
 
   // Clearing everything deletes this entry too, so don't send it twice.
   forget() {
@@ -114,8 +121,12 @@ export class HistoryRemoval {
     }
     delete this.#removed[id];
     const entries = [...this.#list.get()];
+    if (entries.some((item) => item.id === id)) {
+      return false;
+    }
     entries.splice(Math.min(removed.index, entries.length), 0, removed.entry);
     this.#list.set(entries);
+    this.#list.onChange?.([], removed.entry.tags);
     return true;
   }
 }

@@ -101,6 +101,9 @@
   // Pointer positions as fractions of the picture shown in the dialog.
   const pointAt = (event: PointerEvent) => {
     const box = picture!.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) {
+      return { x: 0, y: 0 };
+    }
     return {
       x: clamp((event.clientX - box.left) / box.width, 0, 1),
       y: clamp((event.clientY - box.top) / box.height, 0, 1),
@@ -252,13 +255,11 @@
       <div
         bind:this={picture}
         class="relative cursor-crosshair touch-none select-none"
-        aria-label="Crop area"
         onlostpointercapture={onPointerUp}
         onpointerdown={(event) =>
           begin(event, { kind: "draw", anchor: pointAt(event) })}
         onpointermove={onPointerMove}
         onpointerup={onPointerUp}
-        role="application"
       >
         {#if videoSrc}
           <video
@@ -375,7 +376,7 @@
             max={duration}
             min="0"
             oninput={(event) => showFrame(event.currentTarget.valueAsNumber)}
-            step="any"
+            step={FRAME_STEP}
             type="range"
             value={time}
           />

@@ -40,6 +40,8 @@ interface AlgoliaItem {
   created_at_i?: number;
   text?: string | null;
   story_id?: number | null;
+  deleted?: boolean;
+  dead?: boolean;
   children?: AlgoliaItem[];
 }
 
@@ -141,6 +143,8 @@ const commentOf = (
   return { id, by, time: time ?? 0, html: hnHtml(text), replies };
 };
 
+const MAX_DEPTH = 100;
+
 class TreeBuilder {
   private count = 0;
   private readonly items: Map<number, FirebaseItem>;
@@ -153,7 +157,10 @@ class TreeBuilder {
     return this.count >= MAX_COMMENTS;
   }
 
-  fromFirebase = (ids: number[]): HnComment[] => {
+  fromFirebase = (ids: number[], depth = 0): HnComment[] => {
+    if (depth >= MAX_DEPTH) {
+      return [];
+    }
     const out: HnComment[] = [];
     for (const id of ids) {
       const item = this.items.get(id);
@@ -167,7 +174,7 @@ class TreeBuilder {
         item.time,
         item.text,
         Boolean(item.deleted || item.dead),
-        this.fromFirebase(item.kids ?? [])
+        this.fromFirebase(item.kids ?? [], depth + 1)
       );
       if (comment) {
         out.push(comment);
@@ -176,7 +183,10 @@ class TreeBuilder {
     return out;
   };
 
-  fromAlgolia = (nodes: AlgoliaItem[], kids?: number[]): HnComment[] => {
+  fromAlgolia = (nodes: AlgoliaItem[], kids?: number[], depth = 0): HnComment[] => {
+    if (depth >= MAX_DEPTH) {
+      return [];
+    }
     const out: HnComment[] = [];
     for (const node of ranked(nodes, kids)) {
       if (this.isFull || typeof node.id !== "number" || node.type !== "comment") {
@@ -188,8 +198,8 @@ class TreeBuilder {
         node.author,
         node.created_at_i,
         node.text,
-        false,
-        this.fromAlgolia(node.children ?? [], this.items.get(node.id)?.kids)
+        Boolean(node.deleted || node.dead),
+        this.fromAlgolia(node.children ?? [], this.items.get(node.id)?.kids, depth + 1)
       );
       if (comment) {
         out.push(comment);

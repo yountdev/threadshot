@@ -567,6 +567,9 @@ class EditorState {
   };
 
   download = async (share?: boolean) => {
+    if (this.isDownloading) {
+      return;
+    }
     await this.finishChoosing();
     this.isDownloading = true;
     const started = performance.now();
@@ -678,6 +681,9 @@ class EditorState {
   // The card with its GIFs and videos playing. The encoders are large, so
   // they load only when asked for.
   downloadAnimated = async (kind: AnimatedKind, fromVideo = false) => {
+    if (this.isDownloading) {
+      return;
+    }
     await this.finishChoosing();
     this.isDownloading = true;
     this.animatedProgress = 0;
