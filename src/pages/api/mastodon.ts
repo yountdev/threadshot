@@ -26,6 +26,8 @@ export const GET = sourceRoute({
   invalid: "That isn't a link to a post.",
   limit: (ref) => (isKnownMastodonHost(ref.host) ? "MASTODON_API_LIMIT" : "MASTODON_LOOKUP_LIMIT"),
   load,
+  cacheKey: (ref, url) =>
+    `${url.origin}/api/mastodon?host=${encodeURIComponent(ref.host)}&id=${encodeURIComponent(ref.id)}`,
   cache: THREAD_CACHED,
   errorCache: { 404: NOT_FOUND_CACHE, 422: NOT_MASTODON_CACHE },
   noAnswer: "That server did not answer. Try again in a moment.",

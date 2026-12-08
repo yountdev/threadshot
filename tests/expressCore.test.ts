@@ -28,6 +28,7 @@ test("a thread read in Safari goes in the fragment", () => {
   assert.deepEqual(expressTarget(`${THREAD_PREFIX}H4sI_abc-123`), {
     path: "/generate?from=reddit#t=H4sI_abc-123",
   });
+  assert.ok("error" in expressTarget(`https://example.com/?next=${THREAD_PREFIX}H4sI_abc-123`));
   assert.ok("error" in expressTarget(`${THREAD_PREFIX}not base64!`));
   assert.ok("error" in expressTarget(THREAD_PREFIX));
 });

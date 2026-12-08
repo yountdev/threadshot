@@ -48,10 +48,10 @@ export const allowedImageType = (
   return allowVideo && media === "video/mp4" ? media : null;
 };
 
-// Read at most `maxBytes` from an upstream body. Returns null when the stream
+// Read at most `maxBytes` from a request or response body. Returns null when the stream
 // is missing or larger than the cap (including a declared Content-Length).
 export const readLimitedBody = async (
-  upstream: Response,
+  upstream: Request | Response,
   maxBytes = MAX_IMAGE_BYTES
 ): Promise<ArrayBuffer | null> => {
   const declared = upstream.headers.get("content-length");

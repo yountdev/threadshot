@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
 import { limitVisitor } from "../../server/edge";
+import { readLimitedBody } from "../../server/img";
 import { isSameOrigin } from "../../server/sameOrigin";
 import { buildName, statsSample, writeStat } from "../../server/stats";
 import { exportDataPoint, isStatsOn, parseExportEvent } from "../../lib/statsEvent";
@@ -18,10 +19,11 @@ export const POST: APIRoute = async (context) => {
   if (!isStatsOn(env.ANALYTICS) || (await limitVisitor("STATS_LIMIT", context))) {
     return done();
   }
-  const text = await request.text().catch(() => "");
-  if (text.length > 1024) {
+  const bytes = await readLimitedBody(request, 1024).catch(() => null);
+  if (!bytes) {
     return done();
   }
+  const text = new TextDecoder().decode(bytes);
   let body: unknown;
   try {
     body = JSON.parse(text);

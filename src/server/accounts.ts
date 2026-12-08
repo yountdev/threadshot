@@ -213,6 +213,7 @@ export const passesTurnstile = async (token: unknown, ip: string | null) => {
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
       body: form,
+      signal: AbortSignal.timeout(8000),
     });
     return ((await res.json()) as { success?: boolean }).success === true;
   } catch {

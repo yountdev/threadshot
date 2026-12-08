@@ -252,6 +252,7 @@
     <h2 id={titleId} class="heading text-xl">{video ? "Crop and pick a frame" : "Crop picture"}</h2>
     <div class="flex justify-center bg-canvas p-3">
       <!-- Sized by the picture, so fractions of this box are fractions of it. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         bind:this={picture}
         class="relative cursor-crosshair touch-none select-none"
