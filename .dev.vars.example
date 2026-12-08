@@ -1,3 +1,9 @@
-# Worker secrets for local development: copy to .dev.vars (not committed).
+# Optional Worker secrets for local development: copy to .dev.vars (not committed).
+# See README.md and wrangler.jsonc for production secrets.
+
+# Enables POST /api/auth/dev-login locally (32+ characters).
+DEV_LOGIN_TOKEN=
+
+# Default endpoint and key for admin photo-service uploads (beta).
 PHOTO_UPLOAD_URL=
 PHOTO_UPLOAD_KEY=
