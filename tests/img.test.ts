@@ -7,6 +7,7 @@ import {
   MAX_IMAGE_BYTES,
   parseImageTarget,
   readLimitedBody,
+  REDDIT_VIDEO_PROXY_HOST,
 } from "../src/server/img.ts";
 
 test("host matrix: Reddit and pbs.twimg https hosts are allowed", () => {
@@ -46,11 +47,22 @@ test("host matrix: lookalikes, other twimg hosts, http, and IPs are rejected", (
   }
 });
 
-test("ALLOWED_IMAGE_HOST rejects suffix lookalikes the route used to rely on alone", () => {
+test("ALLOWED_IMAGE_HOST rejects suffix lookalikes and allows Bluesky media hosts", () => {
   assert.equal(ALLOWED_IMAGE_HOST.test("evilredd.it"), false);
   assert.equal(ALLOWED_IMAGE_HOST.test("i.redd.it"), true);
   assert.equal(ALLOWED_IMAGE_HOST.test("pbs.twimg.com"), true);
+  assert.equal(ALLOWED_IMAGE_HOST.test("cdn.bsky.app"), true);
+  assert.equal(ALLOWED_IMAGE_HOST.test("video.bsky.app"), true);
+  assert.equal(ALLOWED_IMAGE_HOST.test("video.cdn.bsky.app"), true);
   assert.equal(ALLOWED_IMAGE_HOST.test("video.twimg.com"), false);
+});
+
+test("REDDIT_VIDEO_PROXY_HOST matches only Reddit media hosts", () => {
+  assert.equal(REDDIT_VIDEO_PROXY_HOST.test("i.redd.it"), true);
+  assert.equal(REDDIT_VIDEO_PROXY_HOST.test("preview.redd.it"), true);
+  assert.equal(REDDIT_VIDEO_PROXY_HOST.test("external-preview.redd.it"), true);
+  assert.equal(REDDIT_VIDEO_PROXY_HOST.test("pbs.twimg.com"), false);
+  assert.equal(REDDIT_VIDEO_PROXY_HOST.test("cdn.bsky.app"), false);
 });
 
 test("allows only jpeg, png, gif, webp, avif, and mp4 only when allowed", () => {
@@ -115,9 +127,23 @@ test("readLimitedBody rejects streams that exceed the cap", async () => {
   assert.equal(await readLimitedBody(new Response(body), MAX_IMAGE_BYTES), null);
 });
 
-test("readLimitedBody returns bytes within the cap", async () => {
+test("readLimitedBody returns bytes within the cap and accepts Request objects", async () => {
   const bytes = new Uint8Array([10, 20, 30, 40]);
   const got = await readLimitedBody(new Response(bytes), MAX_IMAGE_BYTES);
   assert.ok(got);
   assert.deepEqual([...new Uint8Array(got)], [10, 20, 30, 40]);
+
+  const smallReq = new Request("https://threadshot.app/api/stats", {
+    method: "POST",
+    body: '{"ok":true}',
+  });
+  const reqBytes = await readLimitedBody(smallReq, 64);
+  assert.ok(reqBytes);
+  assert.equal(new TextDecoder().decode(reqBytes), '{"ok":true}');
+
+  const largeReq = new Request("https://threadshot.app/api/stats", {
+    method: "POST",
+    body: "x".repeat(128),
+  });
+  assert.equal(await readLimitedBody(largeReq, 64), null);
 });

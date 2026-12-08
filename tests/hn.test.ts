@@ -167,3 +167,68 @@ test("missing items and HN outages", async () => {
   globalThis.fetch = async () => new Response("", { status: 500 });
   await assert.rejects(fetchHnThread(5), (error) => error instanceof UpstreamError && error.status === 502);
 });
+
+test("Algolia tree filters dead/deleted comments and caps deep recursion", async () => {
+  const kids = Array.from({ length: MAX_FIREBASE_ITEMS + 5 }, (_, index) => 2000 + index);
+  const items: Record<number, object> = {
+    1: { id: 1, type: "story", by: "pg", time: 10, title: "Big", kids },
+  };
+  for (const id of kids) {
+    items[id] = { id, type: "comment", by: "user", time: id, text: "t", parent: 1 };
+  }
+  let deep: {
+    id: number;
+    type: string;
+    author: string;
+    created_at_i: number;
+    text: string;
+    children: object[];
+  } = {
+    id: 3119,
+    type: "comment",
+    author: "leaf",
+    created_at_i: 3119,
+    text: "leaf",
+    children: [],
+  };
+  for (let id = 3118; id >= 3000; id -= 1) {
+    deep = {
+      id,
+      type: "comment",
+      author: "nested",
+      created_at_i: id,
+      text: "deep",
+      children: [deep],
+    };
+  }
+  serve(items, {
+    1: {
+      id: 1,
+      children: [
+        { id: 2000, type: "comment", author: "spam", dead: true, created_at_i: 11, text: "dead", children: [] },
+        {
+          id: 2001,
+          type: "comment",
+          author: "gone",
+          deleted: true,
+          created_at_i: 12,
+          text: "hidden",
+          children: [{ id: 2002, type: "comment", author: "live", created_at_i: 13, text: "kept", children: [] }],
+        },
+        deep,
+      ],
+    },
+  });
+  const thread = await fetchHnThread(1);
+  assert.deepEqual(ids(thread.comments.slice(0, 1)), [[2001, [2002]]]);
+  assert.equal(thread.comments[0].by, undefined);
+  assert.equal(thread.comments[0].html, "");
+
+  let depth = 0;
+  let current: HnComment | undefined = thread.comments[1];
+  while (current) {
+    depth += 1;
+    current = current.replies[0];
+  }
+  assert.equal(depth, 100);
+});

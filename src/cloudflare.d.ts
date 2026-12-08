@@ -29,6 +29,11 @@ declare namespace Cloudflare {
     TURNSTILE_SECRET_KEY?: string;
     RECOVERY_CODE_KEY?: string;
     DEV_LOGIN_TOKEN?: string;
+    ADMIN_USER_IDS?: string;
+    ANALYTICS_READ_TOKEN?: string;
+    SHARE_REPORT_KEY?: string;
+    PHOTO_UPLOAD_URL?: string;
+    PHOTO_UPLOAD_KEY?: string;
   }
 }
 

@@ -1,9 +1,11 @@
+import { readLimitedBody } from "../../server/img";
 import { explainStatus, redditFetch } from "../../server/reddit";
 import { reply, redditRoute } from "../../server/redditRoute";
 import { countLoad } from "../../server/stats";
 
 const SAFE = /^[\w-]+$/;
 const SORTS = new Set(["best", "confidence", "top", "new", "controversial", "old", "qa", "random"]);
+const MAX_REDDIT_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export const POST = redditRoute(
   (body) => {
@@ -25,9 +27,13 @@ export const POST = redditRoute(
     if (!upstream.ok) {
       return reply({ error: explainStatus(upstream.status) }, upstream.status === 404 ? 404 : 502);
     }
+    const bytes = await readLimitedBody(upstream, MAX_REDDIT_RESPONSE_BYTES).catch(() => null);
+    if (bytes === null) {
+      return reply({ error: "Reddit returned a response that was too large." }, 502);
+    }
     return countLoad(
       "reddit",
-      new Response(await upstream.text(), { headers: { "Content-Type": "application/json" } })
+      new Response(bytes, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } })
     );
   }
 );

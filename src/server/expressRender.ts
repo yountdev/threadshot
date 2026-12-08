@@ -20,7 +20,7 @@ const MAX_RENDER_PNG_BYTES = 15 * 1024 * 1024;
 const MAX_RENDER_WIDTH = 16384;
 const MAX_RENDER_HEIGHT = 32768;
 
-const decodeDataUrl = (dataUrl: unknown, prefix: string, maxBytes: number): Uint8Array | null => {
+const decodeDataUrl = (dataUrl: unknown, prefix: string, maxBytes: number): Uint8Array<ArrayBuffer> | null => {
   if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix)) {
     return null;
   }
@@ -37,7 +37,7 @@ const decodeDataUrl = (dataUrl: unknown, prefix: string, maxBytes: number): Uint
   }
 };
 
-const decodePng = (dataUrl: unknown): Uint8Array | null => {
+const decodePng = (dataUrl: unknown): Uint8Array<ArrayBuffer> | null => {
   const bytes = decodeDataUrl(dataUrl, PNG_DATA_PREFIX, MAX_RENDER_PNG_BYTES);
   const info = bytes ? pngInfo(bytes) : null;
   if (
@@ -53,7 +53,7 @@ const decodePng = (dataUrl: unknown): Uint8Array | null => {
   return bytes;
 };
 
-const decodeThumbnail = (dataUrl: unknown): Uint8Array | null => {
+const decodeThumbnail = (dataUrl: unknown): Uint8Array<ArrayBuffer> | null => {
   const bytes = decodeDataUrl(dataUrl, JPEG_DATA_PREFIX, THUMBNAIL_MAX_BYTES);
   return bytes && isThumbnail(bytes) ? bytes : null;
 };

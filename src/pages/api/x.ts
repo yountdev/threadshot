@@ -11,6 +11,7 @@ export const GET = sourceRoute({
   invalid: "Invalid post id",
   limit: "X_POST_LIMIT",
   load: (id) => fetchXPost(id),
+  cacheKey: (id, url) => `${url.origin}/api/x?id=${encodeURIComponent(id)}`,
   cache: POST_CACHED,
   errorCache: { 404: NOT_FOUND_CACHE },
   stat: "x",

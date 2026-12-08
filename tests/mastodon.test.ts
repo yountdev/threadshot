@@ -14,6 +14,7 @@ import {
   mastodonHtml,
   mediaUrlsOf,
   rememberMediaUrls,
+  threadOf,
   type Verdicts,
 } from "../src/server/mastodon.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
@@ -381,4 +382,79 @@ test("alt text names Mastodon and the authors' picture descriptions", () => {
     "Alice (@alice@mastodon.social) posted a photo on Mastodon: “Hello fediverse.” Photo description: A cat.",
   );
   assert.equal(slug, "alice-hello-fediverse");
+});
+
+test("isPublicHost rejects ownHost case-insensitively", () => {
+  assert.equal(isPublicHost("custom.social", "Custom.Social:8443"), false);
+  assert.equal(isPublicHost("sub.custom.social", "custom.social"), false);
+  assert.equal(isPublicHost("mastodon.social", "custom.social"), true);
+});
+
+test("mediaUrlsOf returns exact media URLs excluding videos, allowed CDNs, and ownHost", () => {
+  const urls = mediaUrlsOf(
+    {
+      post: {
+        id: "1",
+        author: {
+          name: "Alice",
+          handle: "alice@social.org",
+          avatar: "https://custom.social/avatar.png",
+          isSquare: true,
+          verified: null,
+        },
+        createdUtc: 0,
+        html: "",
+        likes: 0,
+        replies: 0,
+        media: [
+          { type: "photo", url: "https://pbs.twimg.com/media/allowed.jpg", width: 1, height: 1 },
+          { type: "photo", url: "https://media.social.org/photo.png", width: 1, height: 1 },
+          {
+            type: "video",
+            url: "https://media.social.org/poster.jpg",
+            video: "https://media.social.org/clip.mp4",
+            width: 1,
+            height: 1,
+          },
+        ],
+      },
+      replies: [],
+      sourceUrl: "https://social.org/@alice/1",
+    },
+    "custom.social"
+  );
+  assert.deepEqual(urls, [
+    "https://media.social.org/photo.png",
+    "https://media.social.org/poster.jpg",
+  ]);
+});
+
+test("alphanumeric Fediverse status IDs round-trip with /@user/statuses/id", () => {
+  const built = threadOf(
+    {
+      id: "AbCdEf123",
+      created_at: "2026-11-30T10:00:00.000Z",
+      content: "<p>hello</p>",
+      account: { acct: "alice", display_name: "Alice", username: "alice", avatar: "" },
+    },
+    null,
+    "pleroma.org"
+  );
+  assert.equal(built.sourceUrl, "https://pleroma.org/@alice/statuses/AbCdEf123");
+  assert.deepEqual(mastodonStatusFrom(new URL(built.sourceUrl)), {
+    host: "pleroma.org",
+    id: "AbCdEf123",
+  });
+  assert.deepEqual(
+    mastodonStatusFrom(new URL("https://pleroma.org/@alice@remote.org/statuses/AbCdEf123")),
+    { host: "pleroma.org", id: "AbCdEf123" }
+  );
+  assert.deepEqual(canonicalSourceUrl(built.sourceUrl), {
+    platform: "mastodon",
+    url: "https://pleroma.org/@alice/statuses/AbCdEf123",
+  });
+  assert.deepEqual(canonicalSourceUrl("https://pleroma.org/@alice@remote.org/statuses/AbCdEf123/"), {
+    platform: "mastodon",
+    url: "https://pleroma.org/@alice@remote.org/statuses/AbCdEf123",
+  });
 });

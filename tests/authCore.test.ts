@@ -10,6 +10,7 @@ import {
   recoveryCodeHashes,
   relyingParty,
   sanitizeSettings,
+  sessionCookieName,
   sha256Hex,
 } from "../src/server/authCore.ts";
 
@@ -56,6 +57,23 @@ test("settings keep only saved options with plain values", () => {
   assert.equal(sanitizeSettings(null), null);
   assert.equal(sanitizeSettings([1, 2]), null);
   assert.deepEqual(sanitizeSettings({ framePadding: Number.NaN }), {});
+});
+
+test("settings reject invalid option values while keeping valid ones", () => {
+  assert.deepEqual(
+    sanitizeSettings({
+      redactStyle: '" onclick=x',
+      theme: "hacked",
+      fontSize: "huge",
+      isCensorUsernames: true,
+    }),
+    { isCensorUsernames: true }
+  );
+});
+
+test("sessionCookieName uses __Host- prefix only on HTTPS", () => {
+  assert.equal(sessionCookieName(new URL("https://threadshot.app/api/auth/login-verify")), "__Host-ts_session");
+  assert.equal(sessionCookieName(new URL("http://localhost:4321/api/auth/login-verify")), "ts_session");
 });
 
 test("passkey names are trimmed and capped", () => {

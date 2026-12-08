@@ -1,11 +1,17 @@
 import type { APIRoute } from "astro";
 
 import { limitVisitor } from "./edge";
+import { readLimitedBody } from "./img";
 import { CredentialsError, parseCredentials, type RedditCredentials } from "./reddit";
 import { isSameOrigin } from "./sameOrigin";
 
-export const reply = (body: unknown, status = 200, headers?: HeadersInit) =>
-  Response.json(body, { status, headers });
+export const reply = (body: unknown, status = 200, headers?: HeadersInit) => {
+  const merged = new Headers(headers);
+  if (!merged.has("Cache-Control")) {
+    merged.set("Cache-Control", "no-store");
+  }
+  return Response.json(body, { status, headers: merged });
+};
 
 // POST, not GET, so the visitor's credentials travel in the body and never end
 // up in a URL, an access log or the browser history.
@@ -28,9 +34,16 @@ export const redditRoute =
       );
     }
 
-    let body: Record<string, unknown> | null;
+    const bytes = await readLimitedBody(request, 64 * 1024).catch(() => null);
+    if (bytes === null) {
+      return reply({ error: "Request too large" }, 413);
+    }
+    let body: Record<string, unknown> | null = null;
     try {
-      body = await request.json();
+      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        body = parsed as Record<string, unknown>;
+      }
     } catch {
       return reply({ error: "Invalid request" }, 400);
     }
