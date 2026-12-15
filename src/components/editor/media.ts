@@ -3,6 +3,7 @@ import type { XPost } from "../../types/x";
 import { albumItems, gifVideo } from "../thread/media/album";
 import { proxiedImageSrc, xImageSrc } from "../thread/media/proxy";
 import { isVideoUrl } from "../thread/media/videoFrame";
+import { xVideoOf } from "../../lib/xVideo";
 
 // A picture the options can show, hide and crop, keyed by its original URL,
 // and the video its frame can be picked from.
@@ -20,7 +21,8 @@ export const xMedia = (post: XPost): EditorMedia[] => {
   const items = [...post.media, ...(post.quoted?.media ?? [])];
   return [...new Map(items.map((item) => [item.url, item])).values()].flatMap((item) => {
     const src = xImageSrc(item.url, "small");
-    const video = isVideoUrl(item.video) ? item.video : undefined;
+    const url = xVideoOf(item);
+    const video = isVideoUrl(url) ? url : undefined;
     return src
       ? [
           {

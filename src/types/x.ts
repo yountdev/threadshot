@@ -15,6 +15,8 @@ export interface XMedia {
   height: number;
   // An MP4 of a video or GIF, to pick a frame from.
   video?: string;
+  // A sharper MP4 of a long video, for accounts allowed 5-minute exports.
+  longVideo?: string;
   // Length of a video or GIF in seconds, when X gives it.
   duration?: number;
   // The author's own description, where the site has one.

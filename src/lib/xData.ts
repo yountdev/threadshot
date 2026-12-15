@@ -27,6 +27,7 @@ const isXPost = (value: unknown, depth = 0): value is XPost => {
         typeof item.url === "string" &&
         isHttpsUrl(item.url) &&
         isHttpsUrl(item.video) &&
+        isHttpsUrl(item.longVideo) &&
         (item.alt === undefined || typeof item.alt === "string")
     ) &&
     isHttpsUrl(post.card?.image) &&
