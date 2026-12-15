@@ -19,6 +19,13 @@ export const isAdmin = (userId: string | null, list: string | undefined) =>
     .filter(Boolean)
     .includes(userId);
 
+// Accounts that may export videos up to 5 minutes long: LONG_VIDEO_USER_IDS,
+// or the admins when it isn't set.
+export const canExportLongVideos = (
+  userId: string | null,
+  vars: { LONG_VIDEO_USER_IDS?: string; ADMIN_USER_IDS?: string }
+) => isAdmin(userId, vars.LONG_VIDEO_USER_IDS?.trim() ? vars.LONG_VIDEO_USER_IDS : vars.ADMIN_USER_IDS);
+
 const DATASET_PATTERN = /^[a-z0-9_]+$/;
 
 // Every query weights by sampling: _sample_interval times the event's own weight.

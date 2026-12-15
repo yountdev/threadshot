@@ -23,6 +23,8 @@ export interface AccountUser {
   thumbnailsAvailable: boolean;
   // Only for listed admins; the routes behind it check again.
   isAdmin: boolean;
+  // May export videos up to LONG_VIDEO_MAX_SECONDS.
+  longVideos?: boolean;
   settings: Record<string, unknown> | null;
   settingsVersion: number;
   passkeys: Passkey[];
