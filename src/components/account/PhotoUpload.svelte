@@ -75,7 +75,7 @@
     <div class="setting-row">
       <Switch
         label="Upload to a photo service"
-        description="Adds an Upload to photo service button to the editor. It sends the image to the URL below and copies the link it sends back."
+        description="Adds an Upload to photo service button to the editor. It sends the image to the service you set up here and copies the link it sends back."
         bind:checked={() => enabled, toggle}
         disabled={isBusy}
       />

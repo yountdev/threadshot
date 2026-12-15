@@ -4,6 +4,6 @@
 # Enables POST /api/auth/dev-login locally (32+ characters).
 DEV_LOGIN_TOKEN=
 
-# Default endpoint and key for admin photo-service uploads (beta).
+# Default endpoint and key for photo-service uploads by admins.
 PHOTO_UPLOAD_URL=
 PHOTO_UPLOAD_KEY=
