@@ -12,7 +12,9 @@
   // (production and Previews base config).
   // ANALYTICS "off" stops the anonymous usage counts; STATS_SAMPLE sends 1 in
   // N of them. ADMIN_USER_IDS and ANALYTICS_READ_TOKEN (Account Analytics
-  // Read) are Worker secrets that open /admin/stats.
+  // Read) are Worker secrets that open /admin/stats. LONG_VIDEO_USER_IDS
+  // (optional) lists the accounts that may export videos up to 5 minutes;
+  // without it, that's the ADMIN_USER_IDS accounts.
   // PHOTO_UPLOAD_URL and PHOTO_UPLOAD_KEY are Worker secrets: the default for
   // "Upload to photo service" (beta), which can be overridden in settings.
   "vars": {
@@ -149,10 +151,13 @@
   // Opt-in export history thumbnails (src/server/thumbnails.ts), and the
   // images behind public links (/s/<id>, src/server/shares.ts). The shares
   // bucket has a lifecycle rule that deletes shares/ after 32 days, in case
-  // the cron misses one.
+  // the cron misses one. MEDIA keeps pictures, GIFs and videos fetched through
+  // /api/img (src/server/mediaCache.ts); its lifecycle rule deletes media/
+  // after 30 days.
   "r2_buckets": [
     { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails" },
-    { "binding": "SHARES", "bucket_name": "threadshot-shares" }
+    { "binding": "SHARES", "bucket_name": "threadshot-shares" },
+    { "binding": "MEDIA", "bucket_name": "threadshot-media" }
   ],
   // Express Mode renders the editor in Browser Run (src/server/expressRender.ts).
   "browser": { "binding": "BROWSER" },
@@ -204,7 +209,8 @@
     ],
     "r2_buckets": [
       { "binding": "THUMBNAILS", "bucket_name": "threadshot-thumbnails-preview" },
-      { "binding": "SHARES", "bucket_name": "threadshot-shares-preview" }
+      { "binding": "SHARES", "bucket_name": "threadshot-shares-preview" },
+      { "binding": "MEDIA", "bucket_name": "threadshot-media-preview" }
     ]
   }
 }

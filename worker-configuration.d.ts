@@ -4,6 +4,7 @@ interface __BaseEnv_Env {
 	LIMITS: KVNamespace;
 	THUMBNAILS: R2Bucket;
 	SHARES: R2Bucket;
+	MEDIA: R2Bucket;
 	DB: D1Database;
 	X_POST_LIMIT: RateLimit;
 	X_REPLIES_LIMIT: RateLimit;
@@ -32,6 +33,7 @@ interface __BaseEnv_Env {
 	STATS_DATASET: "threadshot_events" | "threadshot_events_preview";
 	CF_ACCOUNT_ID: "9b6bbef38c855e664e4db4a0a46039d6";
 	ADMIN_USER_IDS?: string;
+	LONG_VIDEO_USER_IDS?: string;
 	ANALYTICS_READ_TOKEN?: string;
 	SHARE_REPORT_KEY?: string;
 	PHOTO_UPLOAD_URL?: string;

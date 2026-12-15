@@ -19,6 +19,11 @@ interface ExecutionContext {
   passThroughOnException(): void;
 }
 
+// A stream R2 can store without buffering, since its length is known.
+declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(length: number | bigint);
+}
+
 interface CacheStorage {
   readonly default: Cache;
 }
@@ -59,10 +64,14 @@ interface D1Database {
   batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
 }
 
+type R2Range = { offset?: number; length?: number; suffix?: number };
+
 interface R2Object {
   key: string;
   uploaded: Date;
   size?: number;
+  httpEtag?: string;
+  range?: R2Range;
   checksums?: { md5?: ArrayBuffer };
   httpMetadata?: { contentType?: string };
 }
@@ -78,10 +87,10 @@ interface R2Objects {
 }
 
 interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
+  get(key: string, options?: { range?: R2Range | Headers }): Promise<R2ObjectBody | null>;
   put(
     key: string,
-    value: ArrayBuffer | ArrayBufferView | string,
+    value: ArrayBuffer | ArrayBufferView | string | ReadableStream,
     options?: { httpMetadata?: { contentType?: string } }
   ): Promise<R2Object>;
   delete(keys: string | string[]): Promise<void>;
