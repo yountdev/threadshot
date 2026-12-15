@@ -4,6 +4,10 @@
 export const ALLOWED_IMAGE_HOST =
   /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app)$/;
 
+// X's video host, for videos and GIFs (which X serves as MP4). Only MP4 is
+// accepted from it.
+export const ALLOWED_VIDEO_HOST = /^video\.twimg\.com$/;
+
 // SVG (and anything else) is rejected so a navigated proxy URL cannot run
 // script on this origin. Parameters after `;` are ignored.
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -18,6 +22,11 @@ const ALLOWED_IMAGE_TYPES = new Set([
 
 // Cap keeps the deployment from becoming an open CDN relay for huge assets.
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+// X picks a video variant of about 90 MB at most (src/server/x.ts). Videos
+// are streamed into R2, never held in memory.
+export const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
+
+export const maxBytesFor = (type: string) => (type === "video/mp4" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES);
 
 // Any https address on the default port, without user info.
 export const httpsTarget = (raw: string): URL | null => {
@@ -37,8 +46,19 @@ export const parseImageTarget = (raw: string): URL | null => {
   return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? target : null;
 };
 
-export const allowedImageType = (contentType: string): string | null => {
+// Images and Reddit's MP4s, or MP4s from X's video host.
+export const parseMediaTarget = (raw: string): URL | null => {
+  const target = httpsTarget(raw);
+  return target && (ALLOWED_IMAGE_HOST.test(target.hostname) || ALLOWED_VIDEO_HOST.test(target.hostname))
+    ? target
+    : null;
+};
+
+export const allowedImageType = (contentType: string, host?: string): string | null => {
   const media = contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  if (host && ALLOWED_VIDEO_HOST.test(host)) {
+    return media === "video/mp4" ? media : null;
+  }
   return ALLOWED_IMAGE_TYPES.has(media) ? media : null;
 };
 

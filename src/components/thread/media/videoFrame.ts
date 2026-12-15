@@ -1,9 +1,9 @@
 import { proxiedImageSrc } from "./proxy.ts";
 
 // Reddit's thumbnail is a video's first frame, so a video that opens on black
-// gets a black thumbnail. v.redd.it and X's video host allow cross-origin
-// reads, so the browser can take a better frame from the video itself, or let
-// a frame be picked by hand.
+// gets a black thumbnail. The browser can take a better frame from the video
+// itself, or let a frame be picked by hand. Every video loads through the
+// same-origin media proxy, which keeps a copy (src/server/mediaCache.ts).
 
 // Average brightness out of 255, below which a frame counts as black.
 const BLACK_LUMA = 12;
@@ -12,34 +12,39 @@ const TIMEOUT_MS = 10000;
 // Thread data can come from a crafted link, so only Reddit's and X's video
 // hosts load.
 const VIDEO_URL = /^https:\/\/(v\.redd\.it|video\.twimg\.com)\//;
-// The MP4 copies of Reddit GIFs sit on its image hosts, which don't allow
-// cross-origin reads, so they load through the image proxy.
+// The MP4 copies of Reddit GIFs sit on its image hosts.
 const PROXIED_VIDEO_URL = /^https:\/\/(i|preview|external-preview)\.redd\.it\//;
 
 export const isVideoUrl = (url: string | undefined): url is string =>
   url !== undefined && (VIDEO_URL.test(url) || PROXIED_VIDEO_URL.test(url));
 
-export const videoFetchUrl = (url: string) =>
-  (PROXIED_VIDEO_URL.test(url) && proxiedImageSrc(url)) || url;
+export const videoFetchUrl = (url: string) => proxiedImageSrc(url) ?? url;
 
-// X's video host turns away requests that name another site as the referrer,
-// which a video element always does, so its videos are fetched whole without
-// one. The URL returned is revoked with releaseVideo.
+// The last video fetched whole, so exporting again doesn't download it again.
+let lastVideo: { url: string; blob: Promise<Blob> } | undefined;
+
 export const fetchVideo = async (url: string) => {
   if (!isVideoUrl(url)) {
     throw new Error("That video is not from Reddit or X.");
   }
-  const res = await fetch(videoFetchUrl(url), { referrerPolicy: "no-referrer" });
-  if (!res.ok) {
-    throw new Error(`The video host returned ${res.status}.`);
+  if (lastVideo?.url !== url) {
+    const blob = fetch(videoFetchUrl(url)).then((res) => {
+      if (!res.ok) {
+        throw new Error(`The video host returned ${res.status}.`);
+      }
+      return res.blob();
+    });
+    lastVideo = { url, blob };
+    blob.catch(() => {
+      if (lastVideo?.blob === blob) {
+        lastVideo = undefined;
+      }
+    });
   }
-  return res.blob();
+  return lastVideo.blob;
 };
 
-export const loadVideo = async (url: string) =>
-  url.startsWith("https://video.twimg.com/")
-    ? URL.createObjectURL(await fetchVideo(url))
-    : videoFetchUrl(url);
+export const loadVideo = async (url: string) => videoFetchUrl(url);
 
 export const releaseVideo = (src: string) => {
   if (src.startsWith("blob:")) {
@@ -104,7 +109,7 @@ export const videoFrame = async (url: string): Promise<string | null> => {
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
-  video.src = url;
+  video.src = videoFetchUrl(url);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
