@@ -715,7 +715,8 @@ class EditorState {
         (fraction) => {
           this.animatedProgress = fraction;
         },
-        fromVideo
+        fromVideo,
+        account.user?.longVideos ?? false
       );
       this.trackResult(format, started, await this.deliver([blob], kind));
     } catch (error) {

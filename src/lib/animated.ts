@@ -5,6 +5,11 @@ export type ExportKind = "png" | AnimatedKind;
 
 // GIFs grow quickly with length and size, so they are kept shorter and smaller.
 export const MAX_SECONDS: Record<AnimatedKind, number> = { gif: 15, mp4: 60 };
+// For the accounts the server lists (src/server/adminStats.ts).
+export const LONG_VIDEO_MAX_SECONDS = 300;
+
+export const maxSeconds = (kind: AnimatedKind, longVideos = false) =>
+  kind === "mp4" && longVideos ? LONG_VIDEO_MAX_SECONDS : MAX_SECONDS[kind];
 // A real video turned into a GIF changes every pixel on every frame, so only
 // short ones are offered. Longer ones play at a lower frame rate to stay
 // within a frame budget, and every GIF is made narrower to stay within a
@@ -103,8 +108,12 @@ export const placeVideo = (
 };
 
 // Longer items aren't exported at all rather than cut short.
-export const isTooLong = (kind: AnimatedKind, duration: number, fromVideo = false) =>
-  duration > (fromVideo ? VIDEO_GIF_MAX_SECONDS : MAX_SECONDS[kind]) + 0.05;
+export const isTooLong = (
+  kind: AnimatedKind,
+  duration: number,
+  fromVideo = false,
+  longVideos = false
+) => duration > (fromVideo ? VIDEO_GIF_MAX_SECONDS : maxSeconds(kind, longVideos)) + 0.05;
 
 // The delay between frames of a GIF made from a video: 70ms (about 14 fps) up
 // to 10.5 seconds, stepping down to 100ms (10 fps) at 15 and 140ms (about

@@ -23,7 +23,7 @@ import {
   animatedSize,
   frameRate,
   isTooLong,
-  MAX_SECONDS,
+  maxSeconds,
   GIF_FRAME_MS,
   maskBounds,
   placeVideo,
@@ -158,7 +158,8 @@ export const exportAnimated = async (
   kind: AnimatedKind,
   crops: Record<string, MediaCrop>,
   onProgress: (fraction: number) => void,
-  fromVideo = false
+  fromVideo = false,
+  longVideos = false
 ): Promise<Blob> => {
   const elements = node.querySelectorAll<HTMLElement>(SELECTOR);
   if (elements.length !== 1) {
@@ -172,11 +173,11 @@ export const exportAnimated = async (
     if (!Number.isFinite(duration) || duration <= 0) {
       throw new Error("Could not read this video's duration.");
     }
-    if (isTooLong(kind, duration, fromVideo)) {
+    if (isTooLong(kind, duration, fromVideo, longVideos)) {
       throw new Error(
         fromVideo
           ? `Only videos up to ${VIDEO_GIF_MAX_SECONDS} seconds can be saved as a GIF.`
-          : `${kind === "gif" ? "GIFs" : "Videos"} over ${MAX_SECONDS[kind]} seconds can't be exported.`
+          : `${kind === "gif" ? "GIFs" : "Videos"} over ${maxSeconds(kind, longVideos)} seconds can't be exported.`
       );
     }
     const { averagePacketRate } = await track.computePacketStats(60);

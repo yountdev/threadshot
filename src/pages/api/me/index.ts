@@ -10,7 +10,7 @@ import {
   turnstileSiteKey,
   unavailable,
 } from "../../../server/accounts";
-import { isAdmin } from "../../../server/adminStats";
+import { canExportLongVideos, isAdmin } from "../../../server/adminStats";
 import { limitVisitor } from "../../../server/edge";
 import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
@@ -69,6 +69,7 @@ export const GET: APIRoute = async (context) => {
         thumbnailsEnabled: userRow.thumbnails_enabled === 1,
         thumbnailsAvailable: thumbnailStore() !== null,
         isAdmin: isAdmin(userId, env.ADMIN_USER_IDS),
+        longVideos: canExportLongVideos(userId, env),
         settings: settingsRow ? JSON.parse(settingsRow.settings) : null,
         settingsVersion: settingsRow?.version ?? 0,
         passkeys: (passkeys.results as PasskeyRow[]).map((row) => ({

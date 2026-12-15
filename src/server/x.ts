@@ -256,9 +256,9 @@ const authorOf = (user: RawUser): XAuthor => ({
   verified: verifiedOf(user),
 });
 
-// The browser downloads the whole MP4 to pick a frame from it, so it gets the
-// sharpest one that stays around this size, in bits.
-const MAX_VIDEO_BITS = 200_000_000;
+// An export downloads the whole MP4 (through the media cache), so it gets the
+// sharpest one that stays around this size, in bits: 720p for a 5-minute video.
+const MAX_VIDEO_BITS = 700_000_000;
 const MAX_BITRATE = 2_500_000;
 
 const videoOf = (item: RawMedia) => {
