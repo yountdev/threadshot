@@ -13,31 +13,50 @@ export const mediaKey = async (url: string) => `media/${await sha256Hex(url)}`;
 
 export const MEDIA_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
 
+export type ByteRange = { offset: number; length?: number } | { suffix: number };
+
 interface ResolvedRange {
   offset: number;
   length: number;
 }
 
-// R2 reports a range as asked: an offset and length, or a suffix.
-export const resolveRange = (
-  range: { offset?: number; length?: number; suffix?: number } | undefined,
-  size: number
-): ResolvedRange | null => {
-  if (!range) {
+// One `bytes=` range. Anything else (several ranges, other units, a
+// malformed value) is ignored, which HTTP allows: the whole file is sent.
+export const parseRange = (header: string | null): ByteRange | null => {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (!match) {
     return null;
   }
-  if (range.suffix !== undefined) {
-    const length = Math.min(range.suffix, size);
-    return { offset: size - length, length };
+  const [, start = "", end = ""] = match;
+  if (!start) {
+    const suffix = Number(end);
+    return end && suffix > 0 ? { suffix } : null;
   }
-  const offset = range.offset ?? 0;
-  return { offset, length: range.length ?? Math.max(0, size - offset) };
+  const offset = Number(start);
+  if (!end) {
+    return { offset };
+  }
+  const last = Number(end);
+  return last >= offset ? { offset, length: last - offset + 1 } : null;
+};
+
+// A range clamped to the file, or "unsatisfiable" when it starts past the end.
+export const resolveRange = (range: ByteRange, size: number): ResolvedRange | "unsatisfiable" => {
+  if ("suffix" in range) {
+    const length = Math.min(range.suffix, size);
+    return length > 0 ? { offset: size - length, length } : "unsatisfiable";
+  }
+  if (range.offset >= size) {
+    return "unsatisfiable";
+  }
+  const rest = size - range.offset;
+  return { offset: range.offset, length: Math.min(range.length ?? rest, rest) };
 };
 
 export const contentRange = ({ offset, length }: ResolvedRange, size: number) =>
   `bytes ${offset}-${offset + length - 1}/${size}`;
 
-const baseHeaders = (type: string, state: CacheState) => ({
+export const baseHeaders = (type: string, state: CacheState) => ({
   "Content-Type": type,
   "Content-Disposition": "inline",
   "X-Content-Type-Options": "nosniff",
@@ -46,18 +65,28 @@ const baseHeaders = (type: string, state: CacheState) => ({
   [CACHE_HEADER]: state,
 });
 
-// A stored object as a reply, partial when the request asked for a range.
-export const objectResponse = (object: R2ObjectBody, wantsRange: boolean, state: CacheState) => {
+export const unsatisfiableResponse = (size: number) =>
+  new Response(null, {
+    status: 416,
+    headers: { "Content-Range": `bytes */${size}`, "Cache-Control": "no-store" },
+  });
+
+// A stored object as a reply, partial when it was read with a range.
+export const objectResponse = (object: R2ObjectBody, range: ByteRange | null, state: CacheState) => {
   const type = object.httpMetadata?.contentType ?? "application/octet-stream";
   const headers = new Headers(baseHeaders(type, state));
   const size = object.size ?? 0;
   if (object.httpEtag) {
     headers.set("ETag", object.httpEtag);
   }
-  const range = wantsRange ? resolveRange(object.range, size) : null;
-  if (range && (range.offset > 0 || range.length < size)) {
-    headers.set("Content-Range", contentRange(range, size));
-    headers.set("Content-Length", String(range.length));
+  const resolved = range ? resolveRange(range, size) : null;
+  if (resolved === "unsatisfiable") {
+    object.body.cancel().catch(() => undefined);
+    return unsatisfiableResponse(size);
+  }
+  if (resolved && (resolved.offset > 0 || resolved.length < size)) {
+    headers.set("Content-Range", contentRange(resolved, size));
+    headers.set("Content-Length", String(resolved.length));
     return new Response(object.body, { status: 206, headers });
   }
   headers.set("Content-Length", String(size));
@@ -65,10 +94,27 @@ export const objectResponse = (object: R2ObjectBody, wantsRange: boolean, state:
 };
 
 export const bufferResponse = (bytes: ArrayBuffer, type: string, state: CacheState) =>
-  new Response(bytes, { headers: baseHeaders(type, state) });
+  new Response(bytes, { headers: { ...baseHeaders(type, state), "Content-Length": String(bytes.byteLength) } });
+
+// Workers' fetch decodes a compressed body, so its Content-Length (of the
+// encoded bytes) no longer matches what is read.
+export const isEncoded = (headers: Headers) => {
+  const encoding = headers.get("content-encoding")?.trim().toLowerCase();
+  return Boolean(encoding && encoding !== "identity");
+};
+
+// The upstream size, when it is known and matches the bytes read.
+export const declaredLength = (headers: Headers) => {
+  if (isEncoded(headers)) {
+    return null;
+  }
+  const declared = Number(headers.get("content-length") ?? NaN);
+  return Number.isFinite(declared) && declared >= 0 ? declared : null;
+};
 
 // Stores an upstream body without holding it in memory when its length is
-// known; otherwise `fallback` reads it (capped) first.
+// known; otherwise `fallback` reads it (capped) first. Empty bodies are
+// never stored, since a bad reply would then stick for 30 days.
 export const storeUpstream = async (
   store: R2Bucket,
   key: string,
@@ -77,10 +123,10 @@ export const storeUpstream = async (
   maxBytes: number,
   fallback: () => Promise<ArrayBuffer | null>
 ) => {
-  const declared = Number(upstream.headers.get("content-length") ?? NaN);
+  const declared = declaredLength(upstream.headers);
   const httpMetadata = { contentType: type };
-  if (Number.isFinite(declared) && declared > 0 && upstream.body) {
-    if (declared > maxBytes) {
+  if (declared !== null && upstream.body) {
+    if (declared === 0 || declared > maxBytes) {
       await upstream.body.cancel();
       return false;
     }
@@ -92,9 +138,26 @@ export const storeUpstream = async (
     return put !== null;
   }
   const bytes = await fallback();
-  if (!bytes) {
+  if (!bytes || bytes.byteLength === 0) {
     return false;
   }
   await store.put(key, bytes, { httpMetadata });
   return true;
+};
+
+// Passes a body through, failing it once more than `maxBytes` have gone by.
+export const limitedStream = (body: ReadableStream<Uint8Array>, maxBytes: number) => {
+  let total = 0;
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        total += chunk.byteLength;
+        if (total > maxBytes) {
+          controller.error(new Error("Upstream media too large"));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    })
+  );
 };

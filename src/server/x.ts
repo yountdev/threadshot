@@ -1,4 +1,5 @@
 import type { XAuthor, XLinkCard, XMedia, XPost, XVerified } from "../types/x";
+import { MAX_VIDEO_BYTES } from "./img.ts";
 import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // FxTwitter's public API, which has the whole text of a long post.
@@ -257,17 +258,39 @@ const authorOf = (user: RawUser): XAuthor => ({
 });
 
 // An export downloads the whole MP4 (through the media cache), so it gets the
-// sharpest one that stays around this size, in bits: 720p for a 5-minute video.
-const MAX_VIDEO_BITS = 700_000_000;
+// sharpest one that stays around this size, in bits: up to 60 seconds at the
+// top bitrate for everyone, and 720p for a 5-minute video for the accounts
+// allowed long videos (longVideo, picked in the browser). Nothing over the
+// media proxy's cap is offered; without a length, the smallest one is.
+const MAX_VIDEO_BITS = 200_000_000;
+const MAX_LONG_VIDEO_BITS = 700_000_000;
 const MAX_BITRATE = 2_500_000;
+const PROXY_CAP_BITS = MAX_VIDEO_BYTES * 8;
 
-const videoOf = (item: RawMedia) => {
-  const seconds = (item.video_info?.duration_millis ?? 0) / 1000;
-  const limit = Math.min(MAX_BITRATE, MAX_VIDEO_BITS / Math.max(seconds, 1));
-  const mp4s = (item.video_info?.variants ?? [])
-    .filter((variant) => variant.content_type === "video/mp4")
+interface RawVariant {
+  bitrate?: number;
+  content_type?: string;
+  url?: string;
+}
+
+export const pickVariant = (variants: RawVariant[], seconds: number, maxBits: number) => {
+  const mp4s = variants
+    .filter((variant) => variant.content_type === "video/mp4" && variant.url)
     .sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0));
-  return (mp4s.findLast((variant) => (variant.bitrate ?? 0) <= limit) ?? mp4s[0])?.url;
+  if (seconds <= 0) {
+    return mp4s[0]?.url;
+  }
+  const limit = Math.min(MAX_BITRATE, Math.min(maxBits, PROXY_CAP_BITS) / seconds);
+  const pick = mp4s.findLast((variant) => (variant.bitrate ?? 0) <= limit) ?? mp4s[0];
+  return pick && (pick.bitrate ?? 0) * seconds <= PROXY_CAP_BITS ? pick.url : undefined;
+};
+
+const videosOf = (item: RawMedia) => {
+  const seconds = (item.video_info?.duration_millis ?? 0) / 1000;
+  const variants = item.video_info?.variants ?? [];
+  const video = pickVariant(variants, seconds, MAX_VIDEO_BITS);
+  const longVideo = pickVariant(variants, seconds, MAX_LONG_VIDEO_BITS);
+  return { video, longVideo: longVideo !== video ? longVideo : undefined };
 };
 
 // Plain text, kept short; it only ever goes into alt text.
@@ -281,7 +304,7 @@ const mediaOf = (media: RawMedia[] = []): XMedia[] =>
     url: item.media_url_https,
     width: item.original_info?.width ?? 16,
     height: item.original_info?.height ?? 9,
-    video: item.type === "photo" ? undefined : videoOf(item),
+    ...(item.type === "photo" ? {} : videosOf(item)),
     duration: item.video_info?.duration_millis ? item.video_info.duration_millis / 1000 : undefined,
     alt: altOf(item.ext_alt_text),
   }));

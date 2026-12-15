@@ -122,6 +122,12 @@
       "namespace_id": "1017",
       "simple": { "limit": 60, "period": 60 }
     },
+    // Videos downloaded whole into the media cache (src/pages/api/img.ts).
+    {
+      "name": "VIDEO_STORE_LIMIT",
+      "namespace_id": "1019",
+      "simple": { "limit": 6, "period": 60 }
+    },
     // Per account: settings, passkey, recovery code and shortcut key changes.
     {
       "name": "ACCOUNT_LIMIT",
@@ -191,6 +197,7 @@
       { "name": "PHOTO_UPLOAD_LIMIT", "namespace_id": "2015", "simple": { "limit": 10, "period": 60 } },
       { "name": "EXPRESS_LIMIT", "namespace_id": "2016", "simple": { "limit": 3, "period": 60 } },
       { "name": "IMG_LIMIT", "namespace_id": "2017", "simple": { "limit": 60, "period": 60 } },
+      { "name": "VIDEO_STORE_LIMIT", "namespace_id": "2019", "simple": { "limit": 6, "period": 60 } },
       { "name": "ACCOUNT_LIMIT", "namespace_id": "2018", "simple": { "limit": 20, "period": 60 } }
     ],
     "browser": { "binding": "BROWSER" },

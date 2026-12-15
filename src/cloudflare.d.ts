@@ -88,6 +88,7 @@ interface R2Objects {
 
 interface R2Bucket {
   get(key: string, options?: { range?: R2Range | Headers }): Promise<R2ObjectBody | null>;
+  head(key: string): Promise<R2Object | null>;
   put(
     key: string,
     value: ArrayBuffer | ArrayBufferView | string | ReadableStream,

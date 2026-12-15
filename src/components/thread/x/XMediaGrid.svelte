@@ -2,6 +2,7 @@
   import Play from "phosphor-svelte/lib/Play";
 
   import { editor } from "../../../lib/editor.svelte";
+  import { xVideoOf } from "../../../lib/xVideo";
   import type { XMedia } from "../../../types/x";
   import CroppedImage from "../media/CroppedImage.svelte";
   import MediaTag from "../media/MediaTag.svelte";
@@ -63,7 +64,7 @@
             alt={item.type === "photo" ? "Post image" : "Video thumbnail"}
             mediaKey={isEditable ? item.url : undefined}
             src={src}
-            video={item.video}
+            video={xVideoOf(item)}
           />
         {/if}
         {#if item.type !== "photo" && !hasFrame}
