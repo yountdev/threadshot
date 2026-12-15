@@ -259,7 +259,7 @@ class EditorState {
   // The public link just made with "Get a link", shown in its own dialog.
   shareLink = $state<{ id: string; url: string; expiresAt: number } | null>(null);
   isSharing = $state(false);
-  // The link from "Upload to photo service" (Beta), kept until the next upload.
+  // The link from "Upload to photo service", kept until the next upload.
   photoLink = $state<string | null>(null);
   photoCopied = $state(false);
   isUploading = $state(false);

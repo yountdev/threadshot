@@ -1,5 +1,5 @@
-// Upload to the photo service (Beta): checks and parsing that don't need
-// the Worker runtime, so node tests can import them.
+// Upload to the photo service: checks and parsing that don't need the
+// Worker runtime, so node tests can import them.
 
 import { isPublicHost } from "../lib/mastodon.ts";
 
@@ -116,8 +116,14 @@ export interface PhotoUploadEnv {
 
 // The account's own value when set, else the Worker's default. An invalid
 // stored or default URL counts as none. The Worker's key only ever goes to
-// the Worker's URL, so an account's own URL needs its own key.
-export const resolveConfig = (user: PhotoUploadSettings | null, env: PhotoUploadEnv) => {
+// the Worker's URL, so an account's own URL needs its own key. Only admins
+// get the Worker's default; everyone else brings their own service.
+export const resolveConfig = (
+  user: PhotoUploadSettings | null,
+  serverEnv: PhotoUploadEnv,
+  allowDefault = true
+) => {
+  const env = allowDefault ? serverEnv : {};
   const own = user?.url ? validateUploadUrl(user.url) : null;
   const fallback = env.PHOTO_UPLOAD_URL ? validateUploadUrl(env.PHOTO_UPLOAD_URL) : null;
   const url = own?.ok ? own.url : fallback?.ok ? fallback.url : null;
@@ -128,5 +134,6 @@ export const resolveConfig = (user: PhotoUploadSettings | null, env: PhotoUpload
     key,
     usingDefaultUrl: !own?.ok,
     usingDefaultKey,
+    defaultUrl: allowDefault ? (fallback?.ok ? fallback.url : null) : null,
   };
 };

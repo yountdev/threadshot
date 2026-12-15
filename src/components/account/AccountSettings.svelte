@@ -5,6 +5,7 @@
   import { passkeyRemovalBlock, passkeyRemovalWarning } from "../../lib/passkeyRemoval";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
+  import PhotoUpload from "./PhotoUpload.svelte";
   import PublicLinks from "./PublicLinks.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
   import SectionNav from "./SectionNav.svelte";
@@ -46,6 +47,7 @@
   const SECTIONS = [
     { id: "editor", label: "Editor" },
     { id: "links", label: "Links" },
+    { id: "photos", label: "Photos" },
     { id: "shortcut", label: "Shortcut" },
     { id: "security", label: "Sign-in" },
     { id: "account", label: "Account" },
@@ -218,6 +220,8 @@
         </section>
 
         <PublicLinks />
+
+        <PhotoUpload />
 
         <ShortcutKey {day} />
 
@@ -413,8 +417,7 @@
             <p class="text-sm text-ink-2">
               Admin:
               <a class="link" href="/admin/stats">Stats</a> ·
-              <a class="link" href="/admin/shares">Shares</a> ·
-              <a class="link" href="/admin/photo-upload">Photo upload</a>
+              <a class="link" href="/admin/shares">Shares</a>
             </p>
           {/if}
         </section>

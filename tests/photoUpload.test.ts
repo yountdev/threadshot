@@ -100,6 +100,7 @@ test("resolveConfig prefers the account's values", () => {
     key: "mine",
     usingDefaultUrl: false,
     usingDefaultKey: false,
+    defaultUrl: "https://photos.example.com/upload",
   });
 });
 
@@ -110,6 +111,7 @@ test("resolveConfig falls back to the server defaults", () => {
     key: "server",
     usingDefaultUrl: true,
     usingDefaultKey: true,
+    defaultUrl: "https://photos.example.com/upload",
   };
   assert.deepEqual(resolveConfig({ url: null, key: null }, env), expected);
   assert.deepEqual(resolveConfig(null, env), expected);
@@ -131,4 +133,19 @@ test("resolveConfig never sends the server key to the account's own URL", () => 
   assert.equal(config.url, "https://other.example.com/up");
   assert.equal(config.key, null);
   assert.equal(config.usingDefaultKey, false);
+});
+
+test("resolveConfig keeps the server default from accounts that aren't allowed it", () => {
+  const env = { PHOTO_UPLOAD_URL: "https://photos.example.com/up", PHOTO_UPLOAD_KEY: "server-key" };
+  const blocked = resolveConfig({ url: null, key: null }, env, false);
+  assert.equal(blocked.url, null);
+  assert.equal(blocked.key, null);
+  assert.equal(blocked.defaultUrl, null);
+  const own = resolveConfig({ url: "https://mine.example.org/up", key: "mine" }, env, false);
+  assert.equal(own.url, "https://mine.example.org/up");
+  assert.equal(own.key, "mine");
+  const admin = resolveConfig({ url: null, key: null }, env);
+  assert.equal(admin.url, "https://photos.example.com/up");
+  assert.equal(admin.key, "server-key");
+  assert.equal(admin.defaultUrl, "https://photos.example.com/up");
 });

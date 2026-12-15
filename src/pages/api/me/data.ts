@@ -19,7 +19,11 @@ export const GET: APIRoute = async (context) => {
   }
   try {
     const [user, settings, passkeys, exports, styles, shares, shortcutKey] = await auth.db.batch([
-      auth.db.prepare("SELECT created_at, history_enabled, thumbnails_enabled FROM users WHERE id = ?").bind(auth.userId),
+      auth.db
+        .prepare(
+          "SELECT created_at, history_enabled, thumbnails_enabled, photo_upload_enabled, photo_upload_url FROM users WHERE id = ?"
+        )
+        .bind(auth.userId),
       auth.db.prepare("SELECT settings, updated_at FROM user_settings WHERE user_id = ?").bind(auth.userId),
       auth.db
         .prepare("SELECT name, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at")
@@ -42,7 +46,13 @@ export const GET: APIRoute = async (context) => {
       auth.db.prepare("SELECT created_at, last_used_at FROM shortcut_keys WHERE user_id = ?").bind(auth.userId),
     ]);
     const userRow = user.results[0] as
-      | { created_at: number; history_enabled: number; thumbnails_enabled: number }
+      | {
+          created_at: number;
+          history_enabled: number;
+          thumbnails_enabled: number;
+          photo_upload_enabled: number;
+          photo_upload_url: string | null;
+        }
       | undefined;
     const settingsRow = settings.results[0] as { settings: string; updated_at: number } | undefined;
     const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
@@ -52,6 +62,8 @@ export const GET: APIRoute = async (context) => {
         createdAt: iso(userRow?.created_at ?? null),
         historyEnabled: userRow?.history_enabled === 1,
         thumbnailsEnabled: userRow?.thumbnails_enabled === 1,
+        photoUploadEnabled: userRow?.photo_upload_enabled === 1,
+        photoUploadUrl: userRow?.photo_upload_url ?? null,
       },
       defaultSettings: settingsRow
         ? { updatedAt: iso(settingsRow.updated_at), settings: JSON.parse(settingsRow.settings) }

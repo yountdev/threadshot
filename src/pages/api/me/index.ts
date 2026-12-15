@@ -39,7 +39,9 @@ export const GET: APIRoute = async (context) => {
       return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
     }
     const [user, settings, passkeys, codes, shortcutKey] = await db.batch([
-      db.prepare("SELECT created_at, history_enabled, thumbnails_enabled FROM users WHERE id = ?").bind(userId),
+      db
+        .prepare("SELECT created_at, history_enabled, thumbnails_enabled, photo_upload_enabled FROM users WHERE id = ?")
+        .bind(userId),
       db.prepare("SELECT settings, version FROM user_settings WHERE user_id = ?").bind(userId),
       db
         .prepare(
@@ -54,7 +56,7 @@ export const GET: APIRoute = async (context) => {
       db.prepare("SELECT created_at, last_used_at FROM shortcut_keys WHERE user_id = ?").bind(userId),
     ]);
     const userRow = user.results[0] as
-      | { created_at: number; history_enabled: number; thumbnails_enabled: number }
+      | { created_at: number; history_enabled: number; thumbnails_enabled: number; photo_upload_enabled: number }
       | undefined;
     if (!userRow) {
       return json({ available: true, user: null, turnstileSiteKey: turnstileSiteKey() });
@@ -68,6 +70,7 @@ export const GET: APIRoute = async (context) => {
         historyEnabled: userRow.history_enabled === 1,
         thumbnailsEnabled: userRow.thumbnails_enabled === 1,
         thumbnailsAvailable: thumbnailStore() !== null,
+        photoUploadEnabled: userRow.photo_upload_enabled === 1,
         isAdmin: isAdmin(userId, env.ADMIN_USER_IDS),
         longVideos: canExportLongVideos(userId, env),
         settings: settingsRow ? JSON.parse(settingsRow.settings) : null,
@@ -127,6 +130,17 @@ export const PATCH: APIRoute = async (context) => {
         }
       }
       return json({ thumbnailsEnabled: body.thumbnailsEnabled });
+    } catch {
+      return unavailable();
+    }
+  }
+  if (typeof body.photoUploadEnabled === "boolean") {
+    try {
+      await auth.db
+        .prepare("UPDATE users SET photo_upload_enabled = ? WHERE id = ?")
+        .bind(body.photoUploadEnabled ? 1 : 0, auth.userId)
+        .run();
+      return json({ photoUploadEnabled: body.photoUploadEnabled });
     } catch {
       return unavailable();
     }

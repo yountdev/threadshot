@@ -21,6 +21,8 @@ export interface AccountUser {
   thumbnailsEnabled: boolean;
   // False on a version of the site without thumbnail storage.
   thumbnailsAvailable: boolean;
+  // Shows "Upload to photo service" in the editor. Off by default.
+  photoUploadEnabled: boolean;
   // Only for listed admins; the routes behind it check again.
   isAdmin: boolean;
   // May export videos up to LONG_VIDEO_MAX_SECONDS.
@@ -396,6 +398,13 @@ class AccountStore {
     }
   };
 
+  setPhotoUploadEnabled = async (photoUploadEnabled: boolean) => {
+    await send("/api/me", "PATCH", { photoUploadEnabled });
+    if (this.user) {
+      this.user.photoUploadEnabled = photoUploadEnabled;
+    }
+  };
+
   // Fire and forget: a failure never gets in the way of the download. The
   // thumbnail is captured early to match the exported card, and uploaded only
   // if the server says it will keep it.
@@ -446,9 +455,9 @@ class AccountStore {
     return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? expiresAt };
   };
 
-  // Beta: sends the image to the photo service and returns its link.
+  // Sends the image to the photo service and returns its link.
   uploadToPhotoService = async (image: Blob) => {
-    const res = await request("/api/admin/photo-upload", {
+    const res = await request("/api/me/photo-upload", {
       method: "POST",
       headers: { "Content-Type": image.type },
       body: image,
@@ -456,11 +465,11 @@ class AccountStore {
     return ((await res.json()) as { url: string }).url;
   };
 
-  photoUploadSettings = () => send<PhotoUploadSettings>("/api/admin/photo-upload/settings", "GET");
+  photoUploadSettings = () => send<PhotoUploadSettings>("/api/me/photo-upload/settings", "GET");
 
   // null puts a value back to the server's default.
   savePhotoUploadSettings = (change: { url?: string | null; key?: string | null }) =>
-    send<PhotoUploadSettings>("/api/admin/photo-upload/settings", "PUT", change);
+    send<PhotoUploadSettings>("/api/me/photo-upload/settings", "PUT", change);
 
   listShares = () => send<{ shares: PublicLink[]; available: boolean }>("/api/me/shares", "GET");
 

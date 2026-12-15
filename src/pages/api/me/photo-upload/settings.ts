@@ -1,32 +1,31 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
-import { unavailable } from "../../../../server/accounts";
+import { requireUser, unavailable } from "../../../../server/accounts";
+import { limitVisitor } from "../../../../server/edge";
 import { fail, json, readJson } from "../../../../server/http";
 import { loadPhotoSettings, photoConfig } from "../../../../server/photoUpload";
 import { validateUploadKey, validateUploadUrl } from "../../../../server/photoUploadCore";
-import { requireAdmin } from "../../../../server/shares";
 
 export const prerender = false;
 
-const view = (settings: Awaited<ReturnType<typeof loadPhotoSettings>>) => {
-  const config = photoConfig(settings);
+const view = (settings: Awaited<ReturnType<typeof loadPhotoSettings>>, userId: string) => {
+  const config = photoConfig(settings, userId);
   return {
     url: config.url,
     usingDefaultUrl: config.usingDefaultUrl,
     hasKey: config.key !== null,
-    defaultUrl: env.PHOTO_UPLOAD_URL ?? null,
+    defaultUrl: config.defaultUrl,
     usingDefaultKey: config.usingDefaultKey,
   };
 };
 
 export const GET: APIRoute = async (context) => {
-  const auth = await requireAdmin(context);
+  const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
   }
   try {
-    return json(view(await loadPhotoSettings(auth.db, auth.userId)));
+    return json(view(await loadPhotoSettings(auth.db, auth.userId), auth.userId));
   } catch {
     return unavailable();
   }
@@ -34,9 +33,12 @@ export const GET: APIRoute = async (context) => {
 
 // null or "" puts a value back to the Worker's default; the key is write-only.
 export const PUT: APIRoute = async (context) => {
-  const auth = await requireAdmin(context);
+  const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `account:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
   }
   const body = await readJson(context.request);
   const changes: string[] = [];
@@ -73,7 +75,7 @@ export const PUT: APIRoute = async (context) => {
       .prepare(`UPDATE users SET ${changes.join(", ")} WHERE id = ?`)
       .bind(...values, auth.userId)
       .run();
-    return json(view(await loadPhotoSettings(auth.db, auth.userId)));
+    return json(view(await loadPhotoSettings(auth.db, auth.userId), auth.userId));
   } catch {
     return unavailable();
   }

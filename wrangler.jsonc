@@ -16,7 +16,7 @@
   // (optional) lists the accounts that may export videos up to 5 minutes;
   // without it, that's the ADMIN_USER_IDS accounts.
   // PHOTO_UPLOAD_URL and PHOTO_UPLOAD_KEY are Worker secrets: the default for
-  // "Upload to photo service" (beta), which can be overridden in settings.
+  // "Upload to photo service" for admins. Other accounts set their own in settings.
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30",
     "ANALYTICS": "on",
@@ -105,7 +105,7 @@
       "namespace_id": "1014",
       "simple": { "limit": 60, "period": 60 }
     },
-    // Per admin: uploads to the photo service (/api/admin/photo-upload).
+    // Per account: uploads to the photo service (/api/me/photo-upload).
     {
       "name": "PHOTO_UPLOAD_LIMIT",
       "namespace_id": "1015",

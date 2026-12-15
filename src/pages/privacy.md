@@ -65,6 +65,11 @@ password. An account holds:
   of the top of each export (at most 48 KB), visible only to you. You can turn
   them off in your settings at any time. Deleting an entry, clearing your
   history, turning thumbnails off or deleting your account deletes them.
+- **Photo service,** off unless you turn it on in your settings: the upload
+  URL and key you enter. The key is never shown again or included in
+  **Download my data**. When you press **Upload to photo service**, the image
+  goes through Threadshot to that URL and isn't kept. What that service does
+  with it is up to whoever runs it.
 - **GIF and MP4 export counts:** GIF and MP4 exports need an account, and the
   number each account makes per day is counted to keep within daily limits.
   The counts expire after two days. A one-way hash of your network address is

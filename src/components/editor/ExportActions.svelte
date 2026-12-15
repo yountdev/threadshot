@@ -266,7 +266,7 @@
   </button>
 {/if}
 
-{#if account.user?.isAdmin && editor.post}
+{#if account.user?.photoUploadEnabled && editor.post}
   <button
     class="btn btn-secondary mt-2 w-full"
     disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
@@ -278,7 +278,7 @@
       Uploading…
     {:else}
       <CloudArrowUp size={20} weight="bold" aria-hidden="true" />
-      Upload to photo service (Beta)
+      Upload to photo service
     {/if}
   </button>
   {#if editor.photoLink}

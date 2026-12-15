@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 
-import { unavailable } from "../../../../server/accounts";
+import { requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
 import { fail, json } from "../../../../server/http";
 import { readLimitedBody } from "../../../../server/img";
@@ -12,14 +12,13 @@ import {
   PHOTO_TIMEOUT_MS,
   sniffImageType,
 } from "../../../../server/photoUploadCore";
-import { requireAdmin } from "../../../../server/shares";
 import { APP_VERSION } from "../../../../server/upstream";
 
 export const prerender = false;
 
 // The image is the request body. Answers with the link the service made.
 export const POST: APIRoute = async (context) => {
-  const auth = await requireAdmin(context);
+  const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
   }
@@ -32,12 +31,16 @@ export const POST: APIRoute = async (context) => {
   }
   let config: ReturnType<typeof photoConfig>;
   try {
-    config = photoConfig(await loadPhotoSettings(auth.db, auth.userId));
+    const settings = await loadPhotoSettings(auth.db, auth.userId);
+    if (!settings.enabled) {
+      return fail(403, "Photo upload is off. Turn it on in your settings first.");
+    }
+    config = photoConfig(settings, auth.userId);
   } catch {
     return unavailable();
   }
   if (!config.url || !config.key) {
-    return fail(503, "Photo upload isn't set up. Add an upload URL and key in settings.");
+    return fail(503, "Photo upload isn't set up. Add an upload URL and key in your settings.");
   }
   const buffer = await readLimitedBody(context.request, PHOTO_MAX_BYTES).catch(() => null);
   if (buffer === null) {
