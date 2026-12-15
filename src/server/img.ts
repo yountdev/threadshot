@@ -21,11 +21,34 @@ const ALLOWED_IMAGE_TYPES = new Set([
 
 // Cap keeps the deployment from becoming an open CDN relay for huge assets.
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-// X picks a video variant of about 90 MB at most (src/server/x.ts). Videos
-// are streamed into R2, never held in memory.
+// X's videos (src/server/x.ts picks a variant under this). They are streamed,
+// never held in memory. Reddit's MP4 copies of GIFs keep the picture cap.
 export const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
 
-export const maxBytesFor = (type: string) => (type === "video/mp4" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES);
+export const maxBytesFor = (type: string, host: string) =>
+  type === "video/mp4" && ALLOWED_VIDEO_HOST.test(host) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+
+// X ignores query values it doesn't know, so each made-up one would be a new
+// download and a new stored copy. Only the ones X uses are kept.
+const KEPT_PARAMS: Record<string, Record<string, RegExp>> = {
+  "video.twimg.com": { tag: /^\d{1,3}$/ },
+  "pbs.twimg.com": { format: /^[a-z]{3,4}$/, name: /^[a-z0-9]{1,12}$/ },
+};
+
+const canonicalTarget = (target: URL): URL => {
+  const kept = KEPT_PARAMS[target.hostname];
+  if (!kept) {
+    return target;
+  }
+  const canonical = new URL(target.origin + target.pathname);
+  for (const [name, pattern] of Object.entries(kept)) {
+    const value = target.searchParams.get(name);
+    if (value !== null && pattern.test(value)) {
+      canonical.searchParams.set(name, value);
+    }
+  }
+  return canonical;
+};
 
 // Any https address on the default port, without user info.
 export const httpsTarget = (raw: string): URL | null => {
@@ -45,12 +68,16 @@ export const parseImageTarget = (raw: string): URL | null => {
   return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? target : null;
 };
 
-// Images and Reddit's MP4s, or MP4s from X's video host.
+// Images and Reddit's MP4s, or MP4 files from X's video host.
 export const parseMediaTarget = (raw: string): URL | null => {
   const target = httpsTarget(raw);
-  return target && (ALLOWED_IMAGE_HOST.test(target.hostname) || ALLOWED_VIDEO_HOST.test(target.hostname))
-    ? target
-    : null;
+  if (!target) {
+    return null;
+  }
+  if (ALLOWED_VIDEO_HOST.test(target.hostname)) {
+    return target.pathname.endsWith(".mp4") ? canonicalTarget(target) : null;
+  }
+  return ALLOWED_IMAGE_HOST.test(target.hostname) ? canonicalTarget(target) : null;
 };
 
 export const allowedImageType = (

@@ -23,6 +23,7 @@ interface __BaseEnv_Env {
 	PHOTO_UPLOAD_LIMIT: RateLimit;
 	EXPRESS_LIMIT: RateLimit;
 	IMG_LIMIT: RateLimit;
+	VIDEO_STORE_LIMIT: RateLimit;
 	ACCOUNT_LIMIT: RateLimit;
 	BROWSER: import("@cloudflare/puppeteer").BrowserWorker;
 	EVENTS: AnalyticsEngineDataset;

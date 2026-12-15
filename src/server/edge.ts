@@ -19,6 +19,7 @@ export type LimitName =
   | "PHOTO_UPLOAD_LIMIT"
   | "EXPRESS_LIMIT"
   | "IMG_LIMIT"
+  | "VIDEO_STORE_LIMIT"
   | "ACCOUNT_LIMIT";
 
 // Cloudflare's rate limits only count in whole periods, set in wrangler.jsonc.
