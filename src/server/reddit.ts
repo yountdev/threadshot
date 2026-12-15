@@ -35,6 +35,8 @@ const MAX_CACHED_TOKENS = 200;
 const tokenKey = ({ clientId, clientSecret }: RedditCredentials) =>
   sha256Hex(`${clientId}:${clientSecret ?? ""}`);
 
+const REDDIT_TIMEOUT_MS = 10_000;
+
 // An app with a secret (script or web) uses the standard app login. An
 // installed app has no secret, so it uses Reddit's installed-client login.
 const requestToken = async (credentials: RedditCredentials) => {
@@ -50,6 +52,7 @@ const requestToken = async (credentials: RedditCredentials) => {
       "User-Agent": USER_AGENT,
     },
     body,
+    signal: AbortSignal.timeout(REDDIT_TIMEOUT_MS),
   });
 
   if (res.status === 401 || res.status === 403) {
@@ -101,6 +104,7 @@ export const redditFetch = async (
         Authorization: `Bearer ${await getToken(credentials, fresh)}`,
         "User-Agent": USER_AGENT,
       },
+      signal: AbortSignal.timeout(REDDIT_TIMEOUT_MS),
     });
 
   const res = await call(false);

@@ -75,6 +75,7 @@ let review: ShareRow[] = [];
 let lookup: ShareRow | null = null;
 let removals: ShareRow[] = [];
 let reports: ReportRow[] = [];
+let childSafetyIds = new Set<string>();
 let totals = { up: 0, today: 0, stored: 0, blocked: 0 };
 let loadError = false;
 try {
@@ -105,15 +106,22 @@ try {
   totals = totalRows.results[0] as typeof totals;
   const ids = [...review.map((row) => row.id), ...(lookup ? [lookup.id] : [])];
   if (ids.length > 0) {
-    reports = (
-      await db
+    const [reportRows, safetyRows] = await db.batch([
+      db
         .prepare(
           `SELECT share_id, created_at, reason, details, resolved_at FROM share_reports
            WHERE share_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC LIMIT 500`
         )
-        .bind(JSON.stringify(ids))
-        .all<ReportRow>()
-    ).results;
+        .bind(JSON.stringify(ids)),
+      db
+        .prepare(
+          `SELECT DISTINCT share_id FROM share_reports
+           WHERE share_id IN (SELECT value FROM json_each(?)) AND reason = 'child-safety' AND resolved_at IS NULL`
+        )
+        .bind(JSON.stringify(ids)),
+    ]);
+    reports = reportRows.results as ReportRow[];
+    childSafetyIds = new Set((safetyRows.results as { share_id: string }[]).map((item) => item.share_id));
   }
 } catch {
   loadError = true;
@@ -127,8 +135,7 @@ const statusLabel = (row: ShareRow) =>
   row.status === "live" && row.expires_at <= now ? "expired" : row.status;
 const hasImage = (row: ShareRow) => row.status === "live" || row.status === "held";
 // Never loaded into the reviewer's browser while a child-safety report is open.
-const childSafety = (row: ShareRow) =>
-  reportsFor(row.id).some((report) => report.reason === "child-safety" && report.resolved_at === null);
+const childSafety = (row: ShareRow) => childSafetyIds.has(row.id);
 const cards = [...(lookup ? [{ row: lookup, heading: "Lookup" }] : [])];
 
 const tiles = [

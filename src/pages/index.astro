@@ -12,14 +12,13 @@ import { sampleHnThread } from "../lib/sampleHnThread";
 import { sampleBskyThread } from "../lib/sampleBskyThread";
 import { sampleMastodonThread } from "../lib/sampleMastodonThread";
 import Base from "../layouts/Base.astro";
-import { currentUserId, database } from "../server/accounts";
-import { SESSION_COOKIE } from "../server/authCore";
+import { currentUserId, database, hasSessionCookie } from "../server/accounts";
 
 // Signed-in visitors get their own home, with their history on it. Only a
 // session cookie costs a database read.
 const isSignedIn = await (async () => {
   const db = database();
-  if (!db || !Astro.cookies.has(SESSION_COOKIE)) {
+  if (!db || !hasSessionCookie(Astro.cookies)) {
     return false;
   }
   try {

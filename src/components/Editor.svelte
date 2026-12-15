@@ -596,7 +596,8 @@
       return;
     }
     const isWaitingForReplies = Boolean(xPost) && editor.showXReplies && replyStatus === "loading";
-    if (card && !isLoading && !isWaitingForReplies) {
+    const isWaitingForTranslation = Boolean(xPost) && editor.showTranslation && translateStatus === "loading";
+    if (card && !isLoading && !isWaitingForReplies && !isWaitingForTranslation) {
       isRendering = true;
       untrack(renderCard);
     }

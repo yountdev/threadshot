@@ -3,7 +3,7 @@ import type { APIRoute } from "astro";
 import { requireUser, unavailable } from "../../../../server/accounts";
 import { fail, json } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
-import { isShareId } from "../../../../server/sharesCore";
+import { isShareId, UNDER_CHILD_SAFETY_SQL } from "../../../../server/sharesCore";
 
 // Takes one link down. The page then says its owner deleted it.
 export const DELETE: APIRoute = async (context) => {
@@ -22,7 +22,7 @@ export const DELETE: APIRoute = async (context) => {
       .first<{ id: string }>();
     if (!row) {
       const held = await auth.db
-        .prepare("SELECT 1 AS ok FROM shares WHERE id = ? AND user_id = ? AND status = 'held'")
+        .prepare(`SELECT 1 AS ok FROM shares WHERE id = ? AND user_id = ? AND (status = 'held' OR ${UNDER_CHILD_SAFETY_SQL})`)
         .bind(id, auth.userId)
         .first();
       return held

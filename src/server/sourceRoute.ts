@@ -21,6 +21,7 @@ interface Source<T> {
   limit: LimitName | ((target: T) => LimitName);
   tooMany?: string;
   load: (target: T, context: APIContext) => Promise<unknown>;
+  cacheKey: (target: T, url: URL) => string;
   cache: HeadersInit;
   errorCache?: Record<number, HeadersInit>;
   // The error for a failure that isn't an UpstreamError, instead of its own message.
@@ -39,7 +40,11 @@ export const sourceRoute =
     if (target === null) {
       return json({ error: source.invalid }, 400, NOT_CACHED);
     }
-    const response = await edgeCached(context, () => load(source, target, context));
+    const response = await edgeCached(
+      context,
+      () => load(source, target, context),
+      source.cacheKey(target, context.url)
+    );
     return source.stat ? countLoad(source.stat, response) : response;
   };
 

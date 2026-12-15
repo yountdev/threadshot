@@ -12,10 +12,10 @@ test("media proxy takes X's video host, for MP4 only", () => {
   assert.equal(parseMediaTarget("https://abs.twimg.com/a.png"), null);
   assert.equal(parseMediaTarget("https://evilvideo.twimg.com/a.mp4"), null);
   assert.equal(parseMediaTarget("http://video.twimg.com/a.mp4"), null);
-  assert.equal(allowedImageType("video/mp4", "video.twimg.com"), "video/mp4");
-  assert.equal(allowedImageType("image/png", "video.twimg.com"), null);
-  assert.equal(allowedImageType("text/html", "video.twimg.com"), null);
-  assert.equal(allowedImageType("image/png", "pbs.twimg.com"), "image/png");
+  assert.equal(allowedImageType("video/mp4", { host: "video.twimg.com" }), "video/mp4");
+  assert.equal(allowedImageType("image/png", { host: "video.twimg.com" }), null);
+  assert.equal(allowedImageType("text/html", { host: "video.twimg.com" }), null);
+  assert.equal(allowedImageType("image/png", { host: "pbs.twimg.com" }), "image/png");
 });
 
 test("videos get a bigger size cap than pictures", () => {

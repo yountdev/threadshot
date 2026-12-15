@@ -1,6 +1,6 @@
 ---
 name: Threadshot
-description: Ink-on-white utility for turning Reddit threads and X posts into share images.
+description: Ink-on-white utility for turning posts and threads from X, Reddit, Hacker News, Bluesky and Mastodon into share images.
 colors:
   ink: "#0f1419"
   ink-2: "#3a444d"
@@ -20,11 +20,16 @@ spacing:
   base: 4px
 ---
 
+<img src="design/logo/svg/threadshot-horizontal-color.svg" alt="Threadshot" height="36">
+
 # Threadshot design system
 
 Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
 (`@theme`). Shared component classes live in the same file under
-`@layer components`; use them instead of retyping utilities.
+`@layer components`; use them instead of retyping utilities. Logo rules and
+masters live in [design/logo/README.md](design/logo/README.md).
+
+![Threadshot design system specimen](design/system/board.png)
 
 ## Two systems
 
@@ -38,14 +43,16 @@ Source of truth for UI tidy-up work. Tokens live in `src/styles/global.css`
 
 ## Color
 
-| Token | Use |
-| --- | --- |
-| `ink` | Body text, headings, 2px panel borders, selected tabs and segments |
-| `ink-2` | Secondary text and inactive tabs (AA on white and on `canvas`) |
-| `line` | Hairline borders, dividers, field borders, pressed fills |
-| `canvas` | Hover fills, preview backdrop, inline code |
-| `accent` / `-hover` / `-press` | Primary buttons, links, focus outline, on switches |
-| `white` | Page background, text on `ink` and `accent` |
+| | Token | Hex | Use |
+| --- | --- | --- | --- |
+| ![ink](design/system/swatches/ink.svg) | `ink` | `#0f1419` | Body text, headings, 2px panel borders, selected tabs and segments |
+| ![ink-2](design/system/swatches/ink-2.svg) | `ink-2` | `#3a444d` | Secondary text and inactive tabs (AA on white and on `canvas`) |
+| ![line](design/system/swatches/line.svg) | `line` | `#d3d9df` | Hairline borders, dividers, field borders, pressed fills |
+| ![canvas](design/system/swatches/canvas.svg) | `canvas` | `#e9edf0` | Hover fills, preview backdrop, inline code |
+| ![accent](design/system/swatches/accent.svg) | `accent` | `#bf3b0f` | Primary buttons, links, focus outline, on switches |
+| ![accent-hover](design/system/swatches/accent-hover.svg) | `accent-hover` | `#a2310c` | Primary button and link hover |
+| ![accent-press](design/system/swatches/accent-press.svg) | `accent-press` | `#862508` | Primary button and link press |
+| ![white](design/system/swatches/white.svg) | `white` | `#ffffff` | Page background, text on `ink` and `accent` |
 
 Overlays use `bg-black/60`. No other grays, no Tailwind palette colors.
 Text below `ink-2` contrast is not allowed. Errors use `accent` text. One
@@ -66,7 +73,8 @@ exception: the header wordmark's ".app" is `ink/50` at the same 800 weight
 ## Spacing and layout
 
 - Tailwind's 4px scale only. Page frame: `max-w-[1280px] px-4 lg:px-8`,
-  matching the header. Account pages use `.account-page`; guides use `.guide`.
+  matching the header. Account pages use `.account-page`; guides use `.guide`
+  (and `.docs-page` for the docs sidebar layout).
 - Vertical rhythm: page padding `py-10 md:py-16`, section gap `gap-10`,
   rows `p-4 sm:p-5`.
 
@@ -78,12 +86,15 @@ exception: the header wordmark's ".app" is `ink/50` at the same 800 weight
 | `.btn-text` | Underlined text action, 44px tall hit area |
 | `.btn-icon` | 44px square icon button, needs `aria-label` |
 | `.link` | Inline accent link |
+| `.kbd` | Keyboard keycap in hints |
 | `.field` | 44px text input with `line` border |
 | `.panel` | Primary container, 2px ink border |
 | `.menu-item` | 40px (44px on touch) row in a small dropdown such as a history link menu |
 | `.box` | Secondary container, 1px line border |
 | `.setting-row` | Label left, control right, divided rows |
 | `.option-row` | Compact editor option row |
+| `.block-control` | Shared hover/press styling for tabs and accordion headers |
+| `.style-chip`, `.tag-chip`, `.platform-chip` | Selectable chips for saved styles, history tags and platform choice |
 | `.nav-link`, `.menu-link` | Header links, phone menu links |
 | `ui/Switch`, `ui/Segmented`, `ui/Select`, `ui/Range`, `ui/NumberField` | Form controls |
 
@@ -96,3 +107,12 @@ exception: the header wordmark's ".app" is `ink/50` at the same 800 weight
 - Loading: `ui/Spinner` plus text ending in `…`.
 - Motion: 150ms color transitions; accordions and tabs 240ms. All of it is
   switched off under `prefers-reduced-motion`.
+
+## Rebuilding visuals
+
+After changing tokens or component styles, regenerate the swatches and specimen
+board in `design/system/`:
+
+```sh
+node scripts/design/board.mjs
+```

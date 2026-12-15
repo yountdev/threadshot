@@ -1,132 +1,90 @@
 # Threadshot
 
-Turn a Reddit post or comment thread, or a post on X, into a clean, shareable
-screenshot at [threadshot.app](https://threadshot.app).
+Turn posts and comment threads from X, Reddit, Hacker News, Bluesky and Mastodon
+into clean, shareable images at [threadshot.app](https://threadshot.app).
 
-Threadshot is a fork of [shareddit](https://github.com/logankuzyk/shareddit)
-by [Logan Kuzyk](https://github.com/logankuzyk), who created the project and
-built it through 2021 and 2022. This fork picks up where shareddit left off,
-bringing the idea back online with a new stack and a new name. See
-[Credits](#credits).
+Threadshot is a fork of [shareddit](https://github.com/logankuzyk/shareddit) by
+[Logan Kuzyk](https://github.com/logankuzyk), who created the project and built
+it through 2021 and 2022. This fork picks up where shareddit left off, bringing
+the idea back online with a new stack and a new name. See [Credits](#credits).
 
-Built with [Astro](https://astro.build) (server output, on Cloudflare Workers),
-[Tailwind CSS](https://tailwindcss.com) and a [Svelte](https://svelte.dev) island for the editor.
+Built with [Astro](https://astro.build) (SSR on Cloudflare Workers),
+[Tailwind CSS](https://tailwindcss.com) and [Svelte 5](https://svelte.dev).
 
-## Design
+## How it works
 
-The app UI is deliberately plain: ink on white, one vermilion accent, 6px
-radius, hairline borders, Archivo and IBM Plex Sans.
+- **X, Hacker News, Bluesky and Mastodon:** fetched on the server with no API
+  key required. Host-swapping a post URL to `threadshot.app` (or sharing to the
+  installed PWA on Android) opens it directly in the editor.
+- **Reddit:** Reddit blocks most unauthenticated server requests, so the default
+  flow reads the thread from the visitor's own open page and passes it to the
+  editor:
+  - **Siri Shortcut** on iOS/iPadOS (URL fragment, sanitized on load; rebuild
+    `public/threadshot.shortcut` on macOS with `node scripts/build-shortcut.mjs`
+    and bump `SHORTCUT_VERSION` when behavior changes). Also supports **Express
+    Mode** (`/api/express`), which renders a PNG headlessly in Cloudflare
+    Browser Rendering and returns it to the Share sheet.
+  - **Browser extensions** for Safari ([extension/](extension/)) and Chrome,
+    Edge and Firefox ([browser-extension/](browser-extension/)).
+  - **Bookmarklet** for any desktop browser (`src/lib/bookmarklet.ts`).
+  - **Bring-your-own Reddit app** (optional): visitors with a Reddit client ID
+    can paste links directly; the key stays in `localStorage` and is never
+    stored or logged on the server.
+- **Editor & exports:** PNG at 3x (self-hosted fonts via `modern-screenshot`),
+  animated GIF/MP4 exports (`gifenc`, `mediabunny`), alt text, redaction,
+  splitting long posts, and shareable style codes (`/style/<code>`).
+- **Accounts (optional):** passkey-only WebAuthn accounts with recovery codes,
+  synced defaults, saved styles, searchable export history (with pins, tags and
+  opt-in thumbnails), public share links (`/s/<id>`), and Siri Shortcut keys.
 
-The exported image is a separate system (`.ap` in `src/styles/global.css`):
-a 390px phone-width share card (480 or 600px for long text), exported at 3x, with large type, a compact
-stats row and color-coded reply bars. It is modeled on the share-as-image
-style of Apollo for Reddit, in iOS-style light and dark palettes, set in Inter
-with Phosphor icons. Fonts are self-hosted so modern-screenshot can embed them in the PNG.
+End-user setup guides live at
+[threadshot.app/docs](https://threadshot.app/docs). UI tokens and component
+conventions live in [DESIGN.md](DESIGN.md); logo assets and rebuild scripts live
+in [design/logo/README.md](design/logo/README.md).
 
-## Getting a post in
+## Project layout
 
-Reddit refuses most requests that do not come from an approved app or a normal
-page, so nothing here uses anyone else's key. No key is the default: the home
-page lists three ways to send a post, with the one that fits the visitor's
-device first (`src/lib/device.ts`). All three read the post from the Reddit page
-you have open, as an ordinary same-origin load with your own session, IP and
-user agent.
-
-1. **The Siri Shortcut.** iOS Safari won't run bookmarks like this, so iPhones
-   and iPads get a Share sheet shortcut. It opens the editor in the same tab
-   with the compressed thread in the URL fragment, which is never sent to a
-   server. A link can't prove where it came from, so thread HTML is sanitized
-   before it is shown. Rebuild `public/threadshot.shortcut` with
-   `node scripts/build-shortcut.mjs` on a Mac. The shortcut checks
-   `/shortcut.json` on each run and offers to update when it is behind, so raise
-   `SHORTCUT_VERSION` in that script whenever the shortcut's behavior changes.
-   **Express Mode**, a switch at the top of the shortcut, skips the editor:
-   the shortcut posts the link (or the thread) to `/api/express` with a key
-   made in Settings, and the Worker opens the editor in Browser Run with
-   `?render=1`, collects the PNG and sends it back for the Share sheet.
-   Signed-in accounts only, with daily caps in `src/server/exportQuota.ts`.
-2. **The browser extension.** A toolbar button. Safari on a Mac installs it
-   with a script (source in [extension/](extension/)). Chrome, Edge and Firefox
-   get beta extensions built from the bookmark's own script (see
-   [browser-extension/](browser-extension/)), downloaded from the latest GitHub
-   release. See [threadshot.app/docs/install-extension](https://threadshot.app/docs/install-extension).
-3. **The bookmark.** For every other desktop browser, including on Windows. Drag
-   the "Send to Threadshot" button to your bookmarks bar, open any Reddit
-   post, and click it.
-
-The bookmark and the extension hand the thread to this app in a new window with
-`postMessage`. Only pages on reddit.com can send data, only well-formed threads
-are accepted, and each click carries a one-time id so a window that is being
-replaced cannot acknowledge it by mistake. Sorting then happens in the browser.
-
-**Your own Reddit app** is the separate option for the few who have a key. The
-home page asks for a client ID (and a client secret, only for script or web
-apps). Create an app at
-[reddit.com/prefs/apps](https://www.reddit.com/prefs/apps); an "installed app"
-needs only the client ID. The key is kept in your browser's `localStorage`. It is
-sent in the body of each request to this site's server over HTTPS so the server
-can log in to Reddit for you; the server keeps only a short-lived token in memory
-and never stores or logs the key. An app with no secret uses Reddit's
-installed-client login; with a secret it uses the standard app login. Reddit may
-need to approve your app first.
-
-## Posts on X
-
-Paste an x.com or twitter.com link on the home page, or swap the host of one for
-threadshot.app. The bookmark, the browser extensions and the Siri Shortcut work on
-X too, and since X posts need nothing from the page, they only pass the link:
-
-- **Bookmark and extension:** on a post on x.com, they open the editor.
-- **Siri Shortcut:** share a post from the X app (or anywhere) and choose
-  Threadshot. Run it with no input, from the Home Screen, a widget, Siri or the
-  Action button, and it reads a copied link instead, so no Share sheet is
-  needed. X links never run a script, so "Allow Running Scripts" is only for
-  Reddit.
-- **Android:** once the site is added to the Home screen, it appears in the
-  Share sheet (`share_target` in `public/manifest.json`), so posts can be shared
-  to it from the X app. X posts load without a key: the server reads them from X's
-syndication endpoint, the one its embedded posts use (`src/server/x.ts`). That
-endpoint includes the post being replied to and any quoted post, but not the
-replies, so an X image shows one post in its conversation.
-
-The sample links (`/generate?sample=1` for Reddit, `/generate?sample=x` for X)
-need neither.
+- `src/pages/` — Astro pages, host-swap redirects, and `/api/*` endpoints
+- `src/server/` — Worker-side data fetchers, auth, storage, quotas and cleanup
+- `src/components/` — Svelte editor, account UI, thread renderers and shared controls
+- `src/lib/` — Platform parsers, capture/export logic, bookmarklet and helpers
+- `migrations/` — Cloudflare D1 SQL migrations
+- `extension/` — Safari extension source and installer (packaged into release zip)
+- `browser-extension/` — Chrome, Edge and Firefox extension icons and build docs
+- `scripts/` — Build helpers for extensions, Siri Shortcut, logo, favicons, OG images and versioning
 
 ## Develop
 
-Requires Node 22.23.4+ (26 recommended).
+Requires **Node 26** (see `.nvmrc`).
 
 ```sh
 npm ci
-npm run dev        # then open http://localhost:4321
+npx wrangler d1 migrations apply DB --local
+npm run dev        # http://localhost:4321
 ```
 
-`SITE_URL` is optional. Canonical links point at threadshot.app; set `SITE_URL`
-to override that for a fork or a staging copy.
+`npm run dev` runs server routes in `workerd` (Cloudflare's runtime) so rate
+limits and bindings behave like production; the edge cache does not run locally.
 
-`REPO_HOST` is optional too. The site's Feedback and repository links, its
-`git clone` commands, the `/extension.sh` installer and the version count all
-use GitHub. A fork hosted on GitLab can set `REPO_HOST=gitlab` at build time
-(`scripts/repository.mjs`).
+Optional configuration templates:
 
-`npm run dev` runs the server routes in workerd, Cloudflare's runtime, so they
-behave as they do in production. Rate limits work locally too; the edge cache
-does not.
+- Copy `.env.example` to `.env` for build-time overrides (`SITE_URL`,
+  `REPO_HOST`).
+- Copy `.dev.vars.example` to `.dev.vars` for local Worker secrets.
 
 ### Test account sign-in
 
-Automated checks can sign into one fixed test account (`dev-test-user`)
-without a passkey. `POST /api/auth/dev-login` with
-`Authorization: Bearer <DEV_LOGIN_TOKEN>` starts a session and sets the
-`ts_session` cookie. It works only when all of these hold, and returns 404
-otherwise:
+Automated checks can sign into a fixed test account (`dev-test-user`) without a
+passkey via `POST /api/auth/dev-login` with
+`Authorization: Bearer <DEV_LOGIN_TOKEN>`, which sets the `ts_session` cookie.
+It returns `404` unless all of these hold:
 
-- the build is `npm run dev`, or a Workers Builds build of a branch other
-  than `main` (production builds compile the route out);
-- the host isn't threadshot.app;
-- `DEV_LOGIN_TOKEN` (32+ characters) is set: in `.dev.vars` locally, or as a
+- running under `npm run dev` or a Workers Builds preview of a non-`main` branch
+  (production builds compile the route out);
+- the host is not `threadshot.app`;
+- `DEV_LOGIN_TOKEN` (32+ characters) is set in `.dev.vars` locally or as a
   Worker Preview secret (`npx wrangler preview secret put DEV_LOGIN_TOKEN --name dev`),
-  never as a production secret.
+  never in production.
 
 ```sh
 curl -s -c cookies.txt -X POST https://dev.threadshot.app/api/auth/dev-login \
@@ -134,75 +92,76 @@ curl -s -c cookies.txt -X POST https://dev.threadshot.app/api/auth/dev-login \
 curl -s -b cookies.txt -H "Sec-Fetch-Site: same-origin" https://dev.threadshot.app/api/me
 ```
 
-Other `/api/me` calls need that header (or a matching `Origin` for writes).
-For a browser test, add the cookie to the browser before opening the page.
-
-## Deploy
-
-The site is a Cloudflare Worker, configured in `wrangler.jsonc`. Cloudflare
-Workers Builds deploys it from GitHub with `npm run build` then
-`npx wrangler deploy`. To deploy by hand, sign in with `npx wrangler login`
-and run `npm run deploy`.
-
-- **Rate limits.** `/api/x` and `/api/x-replies` allow 30 requests a minute per
-  visitor, using Cloudflare's rate-limit bindings (`X_POST_LIMIT`,
-  `X_REPLIES_LIMIT`).
-- **Caching.** X posts and proxied images are kept in Cloudflare's cache for
-  as long as their `s-maxage` says (`src/server/edge.ts`), so repeat requests
-  never reach X or Reddit. The cache only works on a custom domain, not on
-  `*.workers.dev`.
-- **Secrets.** All optional, set with `npx wrangler secret put <NAME>`.
-  `TURNSTILE_SECRET_KEY` turns on Turnstile checks at sign-up (the public
-  `TURNSTILE_SITE_KEY` is only sent to browsers when the secret is set).
-  `RECOVERY_CODE_KEY` (a long random string) stores new recovery codes as
-  HMAC-SHA-256 hashes keyed by it; codes made before it was set keep working.
-  Changing or removing it later breaks codes made while it was set.
-- **Types.** After changing `wrangler.jsonc`, run `npm run types` to update the
-  binding types in `worker-configuration.d.ts`.
-
-## Versions
-
-The version in the footer is counted from conventional commits at build time
-(`scripts/version.mjs`), so it is never set by hand. The first commit of this
-fork is v2.0.0. After that, a breaking change bumps the major number, `feat` and
-`fix` bump the minor, and anything else bumps the patch. As in semver, a bump
-resets the numbers to its right, and merge commits don't count. Run
-`node scripts/version.mjs` to print the current version.
-
-If the checkout has only part of the history, as a CI build may, the script
-clones the commits from GitHub to count them. If that fails too, the footer
-shows the commit without a version.
+Other `/api/me` calls require `Sec-Fetch-Site: same-origin` (or a matching
+`Origin` for writes).
 
 ## Scripts
 
 - `npm run dev` / `npm run build` / `npm run preview`
-- `npm run deploy` - build and deploy to Cloudflare
-- `npm run types` - regenerate the Cloudflare binding types
-- `npm test`
-- `npm run check` - type-check Astro, TypeScript and Svelte
-- `npm run lint`
-- `npm run build:extensions` - zip the Chrome, Edge, Firefox and Safari
-  extensions into `build/extensions/` for a GitHub release
+- `npm run deploy` — build and deploy to Cloudflare Workers
+- `npm run types` — regenerate Cloudflare binding types in `worker-configuration.d.ts`
+- `npm test` — run unit tests (`node --test`)
+- `npm run check` — type-check Astro, TypeScript and Svelte
+- `npm run lint` — run ESLint on `src/`
+- `npm run build:extensions` — build Chrome, Edge, Firefox and Safari zips into `build/extensions/`
 
-## Routes
+Asset & shortcut scripts (run directly with `node`):
 
-- `/` - choose Reddit or X and how to send a post; `/#x`, `/#no-key`,
-  `/#shortcut`, `/#extension`, `/#bookmark` and `/#key` open an option
-- `/docs` - the guides: `/docs/express-mode` (setting up the Siri Shortcut's
-  Express Mode), `/docs/get-a-key` (creating a Reddit app and copying its
-  client ID) and `/docs/install-extension` (the Safari extension and the beta
-  Chrome, Edge and Firefox extensions). The old `/get-a-key` and
-  `/install-extension` paths redirect there
-- `/generate?sub=&postId=&commentId=` (or `sub=&share=`, `x=`, `sample=1`, `sample=x`, or `from=reddit`) - the editor
-- `/r/{sub}/comments/{id}/...` and `/r/{sub}/s/{code}` - reddit URLs with the
-  host swapped; redirect to the editor
-- `/{user}/status/{id}` - x.com URLs with the host swapped; redirect to the editor
-- `/open?url=` (or `text=`) - opens the first X or Reddit post link it finds in
-  the editor; the Android share target
-- `GET /api/x?id=` - fetches a post on X
-- `POST /api/reddit` - fetches a post and its comments with the visitor's credentials
-- `POST /api/resolve` - turns a `/s/` share link into a post
-- `/api/img` - same-origin proxy for Reddit- and X-hosted images
+- `scripts/build-shortcut.mjs` — build and sign `public/threadshot.shortcut` (macOS)
+- `scripts/logo/build.mjs` / `scripts/logo/board.mjs` — regenerate logo SVGs and PNGs
+- `scripts/design/board.mjs` — regenerate design system swatches and specimen board (`design/system/`)
+- `scripts/favicon/build.mjs` — regenerate icons in `public/` and `browser-extension/icons/`
+- `scripts/og-image/build.mjs` — regenerate Open Graph images
+- `scripts/version.mjs` — print the current commit-derived version
+
+## Deploy
+
+The app runs on Cloudflare Workers, configured in [wrangler.jsonc](wrangler.jsonc).
+Cloudflare Workers Builds deploys `main` with `npm run build` followed by
+`npx wrangler deploy` (or run `npm run deploy` locally after `npx wrangler login`).
+
+### Cloudflare bindings
+
+See [wrangler.jsonc](wrangler.jsonc) for the full list of bindings and preview
+namespaces:
+
+- **D1 (`DB`)** — accounts, passkeys, sessions, recovery codes, settings, styles,
+  history and share metadata (`migrations/`).
+- **R2 (`THUMBNAILS`, `SHARES`)** — opt-in history thumbnails and public share
+  link images.
+- **KV (`LIMITS`)** — daily quotas (GIF/MP4 exports, Express Mode, share links)
+  and cleanup cursors.
+- **Analytics Engine (`EVENTS`)** — anonymous usage counts.
+- **Browser Rendering (`BROWSER`)** — headless rendering for Express Mode.
+- **Rate limits** — per-visitor and per-account bindings defined in `wrangler.jsonc`.
+- **Cron trigger** — nightly sweep in `src/worker.ts` cleans up expired share
+  links and orphaned thumbnails.
+- **Edge cache** — X posts and proxied images cache via `s-maxage`
+  (`src/server/edge.ts`) on custom domains (inactive on `*.workers.dev`).
+
+After changing bindings in `wrangler.jsonc`, run `npm run types`.
+
+### Worker secrets
+
+All secrets are optional and set with `npx wrangler secret put <NAME>`:
+
+| Secret | Purpose |
+| --- | --- |
+| `TURNSTILE_SECRET_KEY` | Enables Turnstile on passkey sign-up (`TURNSTILE_SITE_KEY` is only sent when set). |
+| `RECOVERY_CODE_KEY` | Keys HMAC-SHA-256 hashes for new recovery codes. Do not rotate or remove once set. |
+| `SHARE_REPORT_KEY` | Keys reporter IP hashes on public share reports (falls back to `TURNSTILE_SECRET_KEY`). |
+| `ADMIN_USER_IDS` | Comma-separated user IDs allowed to access `/admin/*`. |
+| `ANALYTICS_READ_TOKEN` | Cloudflare token with Account Analytics Read for `/admin/stats`. |
+| `PHOTO_UPLOAD_URL` / `PHOTO_UPLOAD_KEY` | Default endpoint and key for admin photo-service uploads (beta). |
+| `DEV_LOGIN_TOKEN` | Preview/local only. Enables `POST /api/auth/dev-login`. |
+
+## Versioning
+
+The footer version is derived from conventional commits at build time by
+[scripts/version.mjs](scripts/version.mjs) starting from `v2.0.0`: breaking
+changes bump major, `feat`/`fix` bump minor, and other commits bump patch
+(merge commits are ignored). In shallow CI checkouts, the script fetches commit
+history from the configured repository host (`REPO_HOST`, default `github`).
 
 ## Credits
 
@@ -211,5 +170,5 @@ Threadshot would not exist without
 the idea and wrote the original app, and their commits are preserved in this
 repository's history. Thanks, Logan.
 
-This project is released under the MIT License. The original copyright notice
-is kept in [LICENSE](LICENSE).
+Released under the MIT License. The original copyright notice is kept in
+[LICENSE](LICENSE).

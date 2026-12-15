@@ -10,6 +10,7 @@ export const GET = sourceRoute({
   limit: "X_REPLIES_LIMIT",
   tooMany: "Too many replies loaded at once. Wait a minute and try again.",
   load: (id) => fetchXReplies(id),
+  cacheKey: (id, url) => `${url.origin}/api/x-replies?id=${encodeURIComponent(id)}`,
   cache: POST_CACHED,
   errorCache: { 404: NOT_FOUND_CACHE },
 });

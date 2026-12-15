@@ -49,11 +49,15 @@ export const requireAdmin = async (context: APIContext) => {
     : new Response(null, { status: 404 });
 };
 
-export const imageHeaders = (contentType: string, cache: string) => ({
+export const imageHeaders = (
+  contentType: string,
+  cache: string,
+  corp: "cross-origin" | "same-origin" = "cross-origin"
+) => ({
   "Content-Type": contentType === "image/jpeg" ? "image/jpeg" : "image/png",
   "Cache-Control": cache,
   "X-Content-Type-Options": "nosniff",
   "X-Robots-Tag": "noindex, noimageindex",
   "Content-Security-Policy": "default-src 'none'; sandbox",
-  "Cross-Origin-Resource-Policy": "cross-origin",
+  "Cross-Origin-Resource-Policy": corp,
 });

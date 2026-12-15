@@ -9,11 +9,12 @@ import { applyCensoring } from "../src/lib/censorText.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {
   fetchMastodonThread,
-  isMastodonMediaHost,
+  isMastodonMediaUrl,
   isMastodonServer,
   mastodonHtml,
-  mediaHostsOf,
-  rememberMediaHosts,
+  mediaUrlsOf,
+  rememberMediaUrls,
+  threadOf,
   type Verdicts,
 } from "../src/server/mastodon.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
@@ -235,7 +236,14 @@ test("a post comes with the posts above it and its direct replies", async () => 
   assert.equal(thread.post.parent?.parent?.id, "8");
   assert.equal(thread.post.parent?.parent?.parent?.id, "7");
   assert.deepEqual(thread.replies.map((reply) => reply.id), ["11", "13"]);
-  assert.deepEqual(mediaHostsOf(thread).toSorted(), ["cdn.example.net", "files.mastodon.social"]);
+  assert.deepEqual(mediaUrlsOf(thread).toSorted(), [
+    "https://cdn.example.net/v.jpg",
+    "https://files.mastodon.social/a.png",
+    "https://files.mastodon.social/avatars/1.png",
+    "https://files.mastodon.social/avatars/2.png",
+    "https://files.mastodon.social/avatars/3.png",
+    "https://files.mastodon.social/avatars/4.png",
+  ]);
 });
 
 test("another host must show it runs Mastodon before a post is asked for", async () => {
@@ -302,27 +310,36 @@ test("redirects, sign-in walls and huge answers are refused", async () => {
   );
 });
 
-test("the image proxy allows only hosts seen in a loaded thread", async () => {
+test("the image proxy allows only exact URLs seen in a loaded thread", async () => {
   const { verdicts } = memoryCache();
-  assert.equal(await isMastodonMediaHost("cdn.example.net", verdicts), false);
-  await rememberMediaHosts(
+  const seen = new URL("https://cdn.example.net/a.png");
+  const sameHostOtherPath = new URL("https://cdn.example.net/other.png");
+  const videoUrl = new URL("https://cdn.example.net/v.mp4");
+  const otherHost = new URL("https://other.example.net/a.png");
+  assert.equal(await isMastodonMediaUrl(seen, verdicts), false);
+  await rememberMediaUrls(
     {
       post: {
         id: "1",
-        author: { name: "a", handle: "a@x.example", avatar: "https://cdn.example.net/a.png", isSquare: true, verified: null },
+        author: { name: "a", handle: "a@x.example", avatar: seen.href, isSquare: true, verified: null },
         createdUtc: 0,
         html: "",
         likes: 0,
         replies: 0,
-        media: [{ type: "photo", url: "https://pbs.twimg.com/media/a.jpg", width: 1, height: 1 }],
+        media: [
+          { type: "photo", url: "https://pbs.twimg.com/media/a.jpg", width: 1, height: 1 },
+          { type: "video", url: seen.href, video: videoUrl.href, width: 1, height: 1 },
+        ],
       },
       replies: [],
       sourceUrl: "https://x.example/@a/1",
     },
     verdicts
   );
-  assert.equal(await isMastodonMediaHost("cdn.example.net", verdicts), true);
-  assert.equal(await isMastodonMediaHost("other.example.net", verdicts), false);
+  assert.equal(await isMastodonMediaUrl(seen, verdicts), true);
+  assert.equal(await isMastodonMediaUrl(sameHostOtherPath, verdicts), false);
+  assert.equal(await isMastodonMediaUrl(videoUrl, verdicts), false);
+  assert.equal(await isMastodonMediaUrl(otherHost, verdicts), false);
 });
 
 test("Mastodon handles are redacted whole", () => {
@@ -365,4 +382,79 @@ test("alt text names Mastodon and the authors' picture descriptions", () => {
     "Alice (@alice@mastodon.social) posted a photo on Mastodon: “Hello fediverse.” Photo description: A cat.",
   );
   assert.equal(slug, "alice-hello-fediverse");
+});
+
+test("isPublicHost rejects ownHost case-insensitively", () => {
+  assert.equal(isPublicHost("custom.social", "Custom.Social:8443"), false);
+  assert.equal(isPublicHost("sub.custom.social", "custom.social"), false);
+  assert.equal(isPublicHost("mastodon.social", "custom.social"), true);
+});
+
+test("mediaUrlsOf returns exact media URLs excluding videos, allowed CDNs, and ownHost", () => {
+  const urls = mediaUrlsOf(
+    {
+      post: {
+        id: "1",
+        author: {
+          name: "Alice",
+          handle: "alice@social.org",
+          avatar: "https://custom.social/avatar.png",
+          isSquare: true,
+          verified: null,
+        },
+        createdUtc: 0,
+        html: "",
+        likes: 0,
+        replies: 0,
+        media: [
+          { type: "photo", url: "https://pbs.twimg.com/media/allowed.jpg", width: 1, height: 1 },
+          { type: "photo", url: "https://media.social.org/photo.png", width: 1, height: 1 },
+          {
+            type: "video",
+            url: "https://media.social.org/poster.jpg",
+            video: "https://media.social.org/clip.mp4",
+            width: 1,
+            height: 1,
+          },
+        ],
+      },
+      replies: [],
+      sourceUrl: "https://social.org/@alice/1",
+    },
+    "custom.social"
+  );
+  assert.deepEqual(urls, [
+    "https://media.social.org/photo.png",
+    "https://media.social.org/poster.jpg",
+  ]);
+});
+
+test("alphanumeric Fediverse status IDs round-trip with /@user/statuses/id", () => {
+  const built = threadOf(
+    {
+      id: "AbCdEf123",
+      created_at: "2026-11-30T10:00:00.000Z",
+      content: "<p>hello</p>",
+      account: { acct: "alice", display_name: "Alice", username: "alice", avatar: "" },
+    },
+    null,
+    "pleroma.org"
+  );
+  assert.equal(built.sourceUrl, "https://pleroma.org/@alice/statuses/AbCdEf123");
+  assert.deepEqual(mastodonStatusFrom(new URL(built.sourceUrl)), {
+    host: "pleroma.org",
+    id: "AbCdEf123",
+  });
+  assert.deepEqual(
+    mastodonStatusFrom(new URL("https://pleroma.org/@alice@remote.org/statuses/AbCdEf123")),
+    { host: "pleroma.org", id: "AbCdEf123" }
+  );
+  assert.deepEqual(canonicalSourceUrl(built.sourceUrl), {
+    platform: "mastodon",
+    url: "https://pleroma.org/@alice/statuses/AbCdEf123",
+  });
+  assert.deepEqual(canonicalSourceUrl("https://pleroma.org/@alice@remote.org/statuses/AbCdEf123/"), {
+    platform: "mastodon",
+    url: "https://pleroma.org/@alice@remote.org/statuses/AbCdEf123",
+  });
 });

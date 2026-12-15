@@ -14,9 +14,8 @@ export type ExpressTarget = { path: string } | { error: string };
 
 export const expressTarget = (input: string, ownHost?: string): ExpressTarget => {
   const text = input.trim();
-  const at = text.indexOf(THREAD_PREFIX);
-  if (at !== -1) {
-    const encoded = text.slice(at + THREAD_PREFIX.length).trim();
+  if (text.startsWith(THREAD_PREFIX)) {
+    const encoded = text.slice(THREAD_PREFIX.length).trim();
     if (!encoded || encoded.length > MAX_THREAD_LENGTH || !/^[\w-]+$/.test(encoded)) {
       return { error: "That Reddit thread couldn't be read." };
     }

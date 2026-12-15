@@ -2,7 +2,8 @@
 // are safe to forward, and how large a response may be.
 
 export const ALLOWED_IMAGE_HOST =
-  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app)$/;
+  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|cdn\.bsky\.app|video\.bsky\.app|video\.cdn\.bsky\.app)$/;
+export const REDDIT_VIDEO_PROXY_HOST = /^(i|preview|external-preview)\.redd\.it$/;
 
 // X's video host, for videos and GIFs (which X serves as MP4). Only MP4 is
 // accepted from it.
@@ -16,8 +17,6 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
   "image/webp",
   "image/avif",
-  // Reddit's MP4 copies of GIFs, for animated exports.
-  "video/mp4",
 ]);
 
 // Cap keeps the deployment from becoming an open CDN relay for huge assets.
@@ -54,18 +53,25 @@ export const parseMediaTarget = (raw: string): URL | null => {
     : null;
 };
 
-export const allowedImageType = (contentType: string, host?: string): string | null => {
+export const allowedImageType = (
+  contentType: string,
+  { allowVideo = false, host }: { allowVideo?: boolean; host?: string } = {}
+): string | null => {
   const media = contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (host && ALLOWED_VIDEO_HOST.test(host)) {
     return media === "video/mp4" ? media : null;
   }
-  return ALLOWED_IMAGE_TYPES.has(media) ? media : null;
+  if (ALLOWED_IMAGE_TYPES.has(media)) {
+    return media;
+  }
+  // Reddit's MP4 copies of GIFs sit on i/preview/external-preview.redd.it.
+  return allowVideo && media === "video/mp4" ? media : null;
 };
 
-// Read at most `maxBytes` from an upstream body. Returns null when the stream
+// Read at most `maxBytes` from a request or response body. Returns null when the stream
 // is missing or larger than the cap (including a declared Content-Length).
 export const readLimitedBody = async (
-  upstream: Response,
+  upstream: Request | Response,
   maxBytes = MAX_IMAGE_BYTES
 ): Promise<ArrayBuffer | null> => {
   const declared = upstream.headers.get("content-length");

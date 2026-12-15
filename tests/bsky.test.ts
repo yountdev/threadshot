@@ -270,3 +270,45 @@ test("redacting handles covers Bluesky's dotted handles and still X's", () => {
   assert.equal(redact("hi @jack."), "hi .");
   assert.equal(redact("mail a@b.com"), "mail a@b.com");
 });
+
+test("bskyHtml returns empty string for whitespace-only text", () => {
+  assert.equal(bskyHtml("   \n\t  "), "");
+});
+
+test("quoted recordWithMedia preserves external link card and hidden parent suppresses replyingTo", () => {
+  const hiddenParent = view("3parent", "hidden.bsky.social", "Hidden", {
+    author: author("hidden.bsky.social", { labels: [{ val: "!no-unauthenticated" }] }),
+  });
+  const root = view("3main", "alice.bsky.social", "Reply", {
+    embed: {
+      $type: "app.bsky.embed.record#view",
+      record: {
+        $type: "app.bsky.embed.record#viewRecord",
+        uri: "at://did:plc:carol/app.bsky.feed.post/3quote",
+        author: author("carol.bsky.social"),
+        value: { text: "Quote with card", createdAt: "2026-11-29T10:00:00.000Z" },
+        indexedAt: "2026-11-29T10:00:00.000Z",
+        embeds: [
+          {
+            $type: "app.bsky.embed.recordWithMedia#view",
+            media: {
+              $type: "app.bsky.embed.external#view",
+              external: {
+                uri: "https://example.com/article",
+                title: "Article Title",
+              },
+            },
+          },
+        ],
+      },
+    },
+  });
+  const mapped = threadOf({ thread: node(root, { parent: node(hiddenParent) }) });
+  assert.equal(mapped.post.replyingTo, undefined);
+  assert.equal(mapped.post.parent, undefined);
+  assert.deepEqual(mapped.post.quoted?.card, {
+    title: "Article Title",
+    domain: "example.com",
+    image: undefined,
+  });
+});

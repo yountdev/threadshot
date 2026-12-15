@@ -75,6 +75,11 @@
   const show = (next: View) => {
     view = next;
     error = "";
+    if (next === "create") {
+      turnstileFailed = false;
+      turnstileToken = null;
+      turnstileAttempt += 1;
+    }
   };
 
   const run = async (task: () => Promise<void>) => {

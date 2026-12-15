@@ -4,8 +4,10 @@
   import Clock from "phosphor-svelte/lib/Clock";
   import Medal from "phosphor-svelte/lib/Medal";
 
+  import { applyCensoring } from "../../lib/censorText";
   import { formatCount } from "../../lib/format";
   import { editor } from "../../lib/editor.svelte";
+  import { escapeHtml } from "../../lib/escapeHtml";
   import type { RedditSubmission } from "../../types/reddit";
   import Avatar from "./Avatar.svelte";
   import FlairBadge from "./FlairBadge.svelte";
@@ -23,6 +25,20 @@
   const community = $derived(
     submission.subreddit_name_prefixed ?? `r/${submission.subreddit}`
   );
+  // A post on a profile sits in "u/name", which is a username too.
+  const isProfile = $derived(/^u\//i.test(community));
+  const isCommunityRedacted = $derived(
+    editor.isCensorSubreddits || (isProfile && editor.isCensorUsernames)
+  );
+  const titleHtml = $derived(
+    editor.isCensorUsernames || editor.isCensorSubreddits
+      ? applyCensoring(escapeHtml(submission.title), {
+          usernames: editor.isCensorUsernames,
+          subreddits: editor.isCensorSubreddits,
+          style: editor.redactStyle,
+        })
+      : ""
+  );
 </script>
 
 <article
@@ -30,21 +46,26 @@
 >
   <!-- Room for the logo in the corner, when it is shown. -->
   <h1 class={["text-[22px] leading-[1.2] font-bold", editor.showLogo && "pr-9"]}>
-    {submission.title}
+    {#if titleHtml}
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped and redacted -->
+      {@html titleHtml}
+    {:else}
+      {submission.title}
+    {/if}
   </h1>
 
   <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
     <!-- "r/" (or "u/" for a post on a profile) stays when the name is covered, and
          both go when it is hidden. -->
     <!-- The icon would give the community away, so it goes when that is redacted. -->
-    {#if editor.showSubredditIcon && !editor.isCensorSubreddits && submission.subredditIcon}
+    {#if editor.showSubredditIcon && !isCommunityRedacted && submission.subredditIcon}
       <Avatar
         name={community.slice(2)}
         src={submission.subredditIcon}
         hasFallback={false}
       />
     {/if}
-    {#if !editor.isCensorSubreddits}
+    {#if !isCommunityRedacted}
       <span class="font-semibold text-ap-link">{community}</span>
     {:else if editor.redactStyle !== "hide"}
       <span class="font-semibold text-ap-link"

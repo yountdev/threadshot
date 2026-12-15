@@ -52,7 +52,7 @@ let queryError = "";
 if (mock) {
   stats = mockStats(days);
 } else if (hasToken) {
-  const result = await loadStats(env.STATS_DATASET, days, env);
+  const result = await loadStats(env.STATS_DATASET, days, env, Astro.url.origin);
   if (result.ok) {
     stats = result.stats;
   } else {

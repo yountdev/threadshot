@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 
 import { nowMs, requireUser, sanitizedSettingsJson, unavailable } from "../../../server/accounts";
+import { limitVisitor } from "../../../server/edge";
 import { fail, json, readJson } from "../../../server/http";
 
 // Saves "Save as default" to the account. The last save wins.
@@ -8,6 +9,9 @@ export const PUT: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `settings:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
   }
   const settings = sanitizedSettingsJson((await readJson(context.request)).settings);
   if (!settings) {
@@ -34,6 +38,9 @@ export const DELETE: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `settings:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
   }
   try {
     await auth.db.prepare("DELETE FROM user_settings WHERE user_id = ?").bind(auth.userId).run();

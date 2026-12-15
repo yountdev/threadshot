@@ -9,6 +9,7 @@ export const GET = sourceRoute({
   invalid: "Invalid item id",
   limit: "HN_API_LIMIT",
   load: (id) => fetchHnThread(id),
+  cacheKey: (id, url) => `${url.origin}/api/hn?id=${id}`,
   cache: THREAD_CACHED,
   errorCache: { 404: NOT_FOUND_CACHE },
   noAnswer: "Hacker News did not answer. Try again in a moment.",

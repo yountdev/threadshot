@@ -25,26 +25,39 @@ import {
   toShare,
 } from "../../../../server/sharesCore";
 
-// Site-wide counts, at most ten minutes old, counting this request's link
-// so the cache doesn't let a burst through.
-const siteStats = async (
-  dayStart: number,
-  load: () => Promise<Pick<ShareQuota, "site_today" | "stored"> | null>
-): Promise<Pick<ShareQuota, "site_today" | "stored">> => {
-  const kv = env.LIMITS as QuotaStore | undefined;
-  const key = `${SITE_STATS_KEY}:${dayStart}`;
-  let cached: Pick<ShareQuota, "site_today" | "stored"> | null;
+interface CachedSiteStats {
+  site_today: number;
+  stored: number;
+  expiresAt: number;
+}
+
+const readSiteStats = async (kv: QuotaStore | undefined, key: string, now: number): Promise<CachedSiteStats | null> => {
+  if (!kv) {
+    return null;
+  }
   try {
-    cached = kv ? JSON.parse((await kv.get(key)) ?? "null") : null;
+    const raw = JSON.parse((await kv.get(key)) ?? "null") as Partial<CachedSiteStats> | null;
+    if (
+      raw &&
+      typeof raw.site_today === "number" &&
+      typeof raw.stored === "number" &&
+      typeof raw.expiresAt === "number" &&
+      raw.expiresAt > now
+    ) {
+      return raw as CachedSiteStats;
+    }
   } catch {
-    cached = null;
+    // Cache miss or corrupt JSON falls back to D1.
   }
-  const stats = cached ?? (await load()) ?? { site_today: 0, stored: 0 };
-  const next = { site_today: stats.site_today + 1, stored: stats.stored + SHARE_MAX_BYTES };
-  if (kv) {
-    await kv.put(key, JSON.stringify(next), { expirationTtl: SITE_STATS_TTL_SECONDS }).catch(() => undefined);
+  return null;
+};
+
+const writeSiteStats = (kv: QuotaStore | undefined, key: string, stats: CachedSiteStats, now: number) => {
+  if (!kv) {
+    return;
   }
-  return stats;
+  const ttl = Math.max(60, Math.ceil((stats.expiresAt - now) / 1000));
+  return kv.put(key, JSON.stringify(stats), { expirationTtl: ttl }).catch(() => undefined);
 };
 
 // The account's links that are up now, newest first.
@@ -94,13 +107,32 @@ export const POST: APIRoute = async (context) => {
     if (!user) {
       return unavailable();
     }
-    const site = await siteStats(dayStart, async () =>
-      auth.db.prepare(SITE_STATS_SQL).bind(dayStart).first<Pick<ShareQuota, "site_today" | "stored">>()
-    );
-    const refusal = quotaRefusal({ ...user, ...site });
+    const userRefusal = quotaRefusal({ ...user, site_today: 0, stored: 0 });
+    if (userRefusal) {
+      return fail(userRefusal.status, userRefusal.error);
+    }
+
+    const kv = env.LIMITS as QuotaStore | undefined;
+    const statsKey = `${SITE_STATS_KEY}:${dayStart}`;
+    const cached = await readSiteStats(kv, statsKey, now);
+    const site: CachedSiteStats =
+      cached ??
+      ({
+        ...((await auth.db
+          .prepare(SITE_STATS_SQL)
+          .bind(dayStart)
+          .first<Pick<ShareQuota, "site_today" | "stored">>()) ?? { site_today: 0, stored: 0 }),
+        expiresAt: now + SITE_STATS_TTL_SECONDS * 1000,
+      });
+
+    const refusal = quotaRefusal({ ...user, site_today: site.site_today, stored: site.stored });
     if (refusal) {
+      if (!cached) {
+        await writeSiteStats(kv, statsKey, site, now);
+      }
       return fail(refusal.status, refusal.error);
     }
+
     const id = newShareId();
     const expiresAt = now + SHARE_TTL_MS;
     const inserted = await auth.db
@@ -119,8 +151,21 @@ export const POST: APIRoute = async (context) => {
       )
       .run();
     if (inserted.meta.changes === 0) {
+      if (!cached) {
+        await writeSiteStats(kv, statsKey, site, now);
+      }
       return fail(429, "You've reached your limit for links. Try again later.");
     }
+    await writeSiteStats(
+      kv,
+      statsKey,
+      {
+        site_today: site.site_today + 1,
+        stored: site.stored + SHARE_MAX_BYTES,
+        expiresAt: site.expiresAt,
+      },
+      now
+    );
     return json({ id, expiresAt }, 201);
   } catch {
     return unavailable();

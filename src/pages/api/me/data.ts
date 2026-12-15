@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro";
 
 import { requireUser, unavailable } from "../../../server/accounts";
+import { limitVisitor } from "../../../server/edge";
+import { fail } from "../../../server/http";
 import { EXPORT_COLUMNS, type ExportRow, toExport } from "../../../server/historyCore";
 import { type StyleRow, toStyle } from "../../../server/stylesCore";
 
@@ -11,6 +13,9 @@ export const GET: APIRoute = async (context) => {
   const auth = await requireUser(context);
   if (auth instanceof Response) {
     return auth;
+  }
+  if ((await limitVisitor("ACCOUNT_LIMIT", context, `data:${auth.userId}`)) > 0) {
+    return fail(429, "Too many requests at once. Try again in a minute.");
   }
   try {
     const [user, settings, passkeys, exports, styles, shares, shortcutKey] = await auth.db.batch([

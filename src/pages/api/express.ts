@@ -1,15 +1,19 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
+import { HOUR_MS } from "../../lib/time";
 import { database, nowMs } from "../../server/accounts";
 import { limitVisitor, visitorOf } from "../../server/edge";
 import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota";
 import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore";
+import { renderImage, RenderError } from "../../server/expressRender";
 import { recordExport, saveThumbnail } from "../../server/history";
 import { cleanExportEntry, isThumbnail } from "../../server/historyCore";
+import { readLimitedBody } from "../../server/img";
+import { shortcutKeyUser, touchShortcutKey } from "../../server/shortcutKeys";
 import { thumbnailStore } from "../../server/thumbnails";
-import { renderImage, RenderError } from "../../server/expressRender";
-import { shortcutKeyUser } from "../../server/shortcutKeys";
+
+const MAX_EXPRESS_BYTES = 2_000_000;
 
 // Express Mode in the Siri Shortcut: a link (or a Reddit thread read in
 // Safari) in, the finished PNG out, for the Share sheet. Answers are plain
@@ -41,9 +45,13 @@ const saveToHistory = async (
   }
 };
 
-const readBody = async (request: Request) => {
+const readBody = async (request: Request): Promise<{ input: string; style: string } | null> => {
+  const bytes = await readLimitedBody(request, MAX_EXPRESS_BYTES).catch(() => null);
+  if (!bytes) {
+    return null;
+  }
   try {
-    const body = (await request.json()) as Record<string, unknown>;
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
     return {
       input: typeof body.input === "string" ? body.input : "",
       style: typeof body.style === "string" ? body.style : "",
@@ -58,25 +66,33 @@ export const POST: APIRoute = async (context) => {
   if (!key) {
     return say(401, NO_KEY);
   }
+  const visitor = visitorOf(context);
+  if ((await limitVisitor("AUTH_LIMIT", context, `express:${visitor}`)) > 0) {
+    return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
+  }
   const db = database();
   const store = env.LIMITS as QuotaStore | undefined;
   if (!db || !store || !env.BROWSER) {
     return say(503, "Express Mode is unavailable right now. Turn it off in the shortcut to use the editor.");
   }
-  let userId: string | null;
+  let keyOwner: { user_id: string; last_used_at: number | null } | null;
   try {
-    userId = await shortcutKeyUser(db, key, nowMs());
+    keyOwner = await shortcutKeyUser(db, key);
   } catch {
     return say(503, "Accounts are unavailable right now. Try again later.");
   }
-  if (!userId) {
+  if (!keyOwner) {
     return say(401, "That shortcut key doesn't work any more. Make a new one in Settings on threadshot.app.");
   }
+  const userId = keyOwner.user_id;
   if ((await limitVisitor("EXPRESS_LIMIT", context, userId)) > 0) {
     return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
   }
 
   const body = await readBody(context.request);
+  if (!body) {
+    return say(413, "That Reddit thread is too long to send.");
+  }
   const target = expressTarget(body.input, context.url.host);
   if ("error" in target) {
     return say(400, target.error);
@@ -86,9 +102,8 @@ export const POST: APIRoute = async (context) => {
     return say(400, style.error);
   }
 
-  const visitor = visitorOf(context);
   try {
-    const quota = await checkQuota(store, userId, { visitor, limits: EXPRESS_QUOTA });
+    const quota = await checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA });
     if (!quota.available) {
       return say(
         429,
@@ -102,11 +117,14 @@ export const POST: APIRoute = async (context) => {
     return say(503, "Express Mode is unavailable right now. Turn it off in the shortcut to use the editor.");
   }
 
+  const waitUntil = (promise: Promise<unknown>) => context.locals.cfContext.waitUntil(promise);
+  const now = nowMs();
+  if (keyOwner.last_used_at === null || now - keyOwner.last_used_at >= HOUR_MS) {
+    waitUntil(touchShortcutKey(db, key, now).catch(() => undefined));
+  }
+
   try {
     const image = await renderImage(env.BROWSER, renderUrl(context.url.origin, target.path, style.code));
-    const waitUntil = (promise: Promise<unknown>) => context.locals.cfContext.waitUntil(promise);
-    // Only an image made counts, so a busy or slow browser costs nothing.
-    waitUntil(checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA }).catch(() => undefined));
     if ((await limitVisitor("HISTORY_LIMIT", context, userId)) === 0) {
       waitUntil(saveToHistory(db, userId, image, waitUntil).catch(() => undefined));
     }

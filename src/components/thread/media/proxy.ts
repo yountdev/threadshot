@@ -5,7 +5,7 @@
 // dropped: a protocol-relative URL or a data: document would load in the
 // browser and never pass the proxy's host allowlist.
 const isLocalAsset = (src: string) =>
-  src.startsWith("/") && !src.startsWith("//") && !src.includes("\\");
+  src.startsWith("/sample/") && !src.includes("..") && !src.includes("\\");
 
 // videoFrame.capture writes these. SVG and HTML data URLs are not frames.
 const isCapturedFrame = (src: string) => src.startsWith("data:image/jpeg;base64,");

@@ -19,8 +19,8 @@ set -eu
 main() {
   dir="$(mktemp -d)"
   trap 'rm -rf "$dir"' EXIT
-  curl -fsSL ${repo.archiveUrl} |
-    tar -xz -C "$dir" --strip-components=2 '*/extension'
+  curl -fsSL "${repo.archiveUrl}" -o "$dir/archive.tar.gz"
+  tar -xzf "$dir/archive.tar.gz" -C "$dir" --strip-components=2 '*/extension'
   "$dir/install.sh"
 }
 

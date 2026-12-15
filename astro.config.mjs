@@ -26,7 +26,7 @@ const fullCommit = () => {
 };
 
 const commit = fullCommit();
-const repo = repository();
+const repo = repository(undefined, commit);
 const build = buildInfo(commit);
 
 export default defineConfig({

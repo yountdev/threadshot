@@ -1,7 +1,7 @@
 import type { APIContext } from "astro";
 
 import { isKnownMastodonHost, parseMastodonParam, type MastodonRef } from "../../lib/mastodon";
-import { fetchMastodonThread, rememberMediaHosts, type Verdicts } from "../../server/mastodon";
+import { fetchMastodonThread, rememberMediaUrls, type Verdicts } from "../../server/mastodon";
 import { NOT_FOUND_CACHE, sourceRoute, THREAD_CACHED } from "../../server/sourceRoute";
 
 // "Not a Mastodon server" is kept as long as the verdict behind it.
@@ -16,7 +16,7 @@ const load = async (ref: MastodonRef, context: APIContext) => {
   const verdicts = verdictsFor(context);
   const thread = await fetchMastodonThread(ref, verdicts);
   // Before answering, so the pictures it asks for next are allowed.
-  await rememberMediaHosts(thread, verdicts);
+  await rememberMediaUrls(thread, verdicts);
   return thread;
 };
 
@@ -26,6 +26,8 @@ export const GET = sourceRoute({
   invalid: "That isn't a link to a post.",
   limit: (ref) => (isKnownMastodonHost(ref.host) ? "MASTODON_API_LIMIT" : "MASTODON_LOOKUP_LIMIT"),
   load,
+  cacheKey: (ref, url) =>
+    `${url.origin}/api/mastodon?host=${encodeURIComponent(ref.host)}&id=${encodeURIComponent(ref.id)}`,
   cache: THREAD_CACHED,
   errorCache: { 404: NOT_FOUND_CACHE, 422: NOT_MASTODON_CACHE },
   noAnswer: "That server did not answer. Try again in a moment.",

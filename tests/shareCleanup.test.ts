@@ -266,3 +266,16 @@ test("more than 1000 expired images are deleted in chunks", async () => {
   await cleanupShares(t.bucket, t.db, t.cursor, NOW);
   assert.equal([...t.objects.keys()].length, 0);
 });
+
+test("a live link with an open child-safety report keeps its image past expiry and during orphan sweeps", async () => {
+  const harness = setup([{ id: A, status: "live", expires_at: NOW - 1 }], { [`shares/${A}`]: OLD });
+  await report(
+    harness,
+    `INSERT INTO share_reports (id, share_id, created_at, reason, reporter) VALUES ('r2', '${A}', ${NOW - 5}, 'child-safety', 'k2')`
+  );
+  const result = await cleanupShares(harness.bucket, harness.db, harness.cursor, NOW);
+  assert.equal(result.expired, 0);
+  assert.equal(result.orphans, 0);
+  assert.equal(harness.status(A), "live");
+  assert.ok(harness.objects.has(`shares/${A}`));
+});

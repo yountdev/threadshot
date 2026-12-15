@@ -54,6 +54,7 @@ export const POST: APIRoute = async (context) => {
     try {
       await db.batch([
         db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
+        db.prepare("DELETE FROM shortcut_keys WHERE user_id = ?").bind(row.user_id),
         ...statements,
       ]);
     } catch (error) {

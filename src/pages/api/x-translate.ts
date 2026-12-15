@@ -12,6 +12,8 @@ export const GET = sourceRoute({
   limit: "X_TRANSLATE_LIMIT",
   tooMany: "Too many translations loaded at once. Wait a minute and try again.",
   load: async ({ id, lang }) => (await fetchXTranslation(id, lang)) ?? { html: null },
+  cacheKey: ({ id, lang }, url) =>
+    `${url.origin}/api/x-translate?id=${encodeURIComponent(id)}&lang=${encodeURIComponent(lang)}`,
   cache: POST_CACHED,
   errorCache: { 404: NOT_FOUND_CACHE },
 });

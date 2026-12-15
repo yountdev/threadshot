@@ -2,7 +2,7 @@
 // down. Every action takes rows first and images second, like the deletes.
 
 import { deleteShareImages, shareStore } from "./shares";
-import { LIVE_STATUSES, preservedKey, shareKey, UP_STATUSES } from "./sharesCore";
+import { LIVE_STATUSES, preservedKey, shareKey, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
 
 const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -12,6 +12,18 @@ export const isAdminAction = (input: unknown): input is AdminAction =>
 
 const resolveReports = (db: D1Database, id: string, now: number) =>
   db.prepare("UPDATE share_reports SET resolved_at = ? WHERE share_id = ? AND resolved_at IS NULL").bind(now, id);
+
+const resolveManyReports = async (db: D1Database, ids: string[], now: number) => {
+  if (ids.length === 0) {
+    return;
+  }
+  await db
+    .prepare(
+      "UPDATE share_reports SET resolved_at = ? WHERE resolved_at IS NULL AND share_id IN (SELECT value FROM json_each(?))"
+    )
+    .bind(now, JSON.stringify(ids))
+    .run();
+};
 
 const blockStatement = (db: D1Database, kind: "user" | "md5", value: string, reason: string, now: number) =>
   db
@@ -79,12 +91,12 @@ export const runAdminAction = async (
     ];
     if (share.md5) {
       statements.push(blockStatement(db, "md5", share.md5, reason, now));
-      // Other links to the very same image go too.
+      // Other links to the very same image go too, unless they need individual child-safety preservation.
       statements.push(
         db
           .prepare(
-            `UPDATE shares SET status = 'removed', removed_at = ?, removed_reason = 'same image'
-             WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} RETURNING id`
+            `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'same image'
+             WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id`
           )
           .bind(now, share.md5, id)
       );
@@ -94,17 +106,26 @@ export const runAdminAction = async (
       statements.push(
         db
           .prepare(
-            `UPDATE shares SET status = 'removed', removed_at = ?, removed_reason = 'account blocked'
-             WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} RETURNING id`
+            `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
+             WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id`
           )
           .bind(now, share.user_id, id)
       );
     }
-    const results = await db.batch(statements);
+    let results: D1Result[];
+    try {
+      results = await db.batch(statements);
+    } catch (error) {
+      if (preserved && store) {
+        await store.delete(preservedKey(id)).catch(() => undefined);
+      }
+      throw error;
+    }
     const others = results
       .slice(2)
       .flatMap((result) => result.results as { id?: string }[])
       .flatMap((row) => (typeof row.id === "string" ? [row.id] : []));
+    await resolveManyReports(db, others, now);
     await deleteShareImages([id, ...others]);
     if (!csam) {
       return { ok: true, message: "Removed. The same image can't be shared again." };
@@ -122,13 +143,15 @@ export const runAdminAction = async (
       blockStatement(db, "user", share.user_id, "rules", now),
       db
         .prepare(
-          `UPDATE shares SET status = 'removed', removed_at = ?, removed_reason = 'account blocked'
-           WHERE user_id = ? AND status IN ${UP_STATUSES} RETURNING id`
+          `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
+           WHERE user_id = ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id`
         )
         .bind(now, share.user_id),
     ]);
-    await deleteShareImages((removed.results as { id: string }[]).map((row) => row.id));
-    return { ok: true, message: `Account blocked; ${removed.results.length} link(s) taken down.` };
+    const removedIds = (removed.results as { id: string }[]).map((row) => row.id);
+    await resolveManyReports(db, removedIds, now);
+    await deleteShareImages(removedIds);
+    return { ok: true, message: `Account blocked; ${removedIds.length} link(s) taken down.` };
   }
 
   await db.prepare("DELETE FROM share_blocks WHERE kind = 'user' AND value = ?").bind(share.user_id).run();

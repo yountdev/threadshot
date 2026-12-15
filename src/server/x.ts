@@ -86,6 +86,7 @@ interface RawPost {
   // A Community Note shown on the post, from FxTwitter.
   note?: CommunityNote;
   lang?: string;
+  isEscaped?: boolean;
 }
 
 // A note's links come as UTF-16 ranges: X's own entities, or FxTwitter's
@@ -161,17 +162,18 @@ const postHtml = (post: RawPost, cardUrl?: string, isFull = false) => {
     .filter(({ indices: [from, to] }) => from >= start && to <= end)
     .sort((a, b) => a.indices[0] - b.indices[0]);
 
+  const decode = (text: string) => (post.isEscaped === false ? text : unescapeHtml(text));
   let html = "";
   let at = start;
   for (const link of links) {
     if (link.indices[0] < at) {
       continue;
     }
-    html += escapeHtml(unescapeHtml(chars.slice(at, link.indices[0]).join("")));
+    html += escapeHtml(decode(chars.slice(at, link.indices[0]).join("")));
     html += `<a>${escapeHtml(link.text)}</a>`;
     at = link.indices[1];
   }
-  html += escapeHtml(unescapeHtml(chars.slice(at, end).join("")));
+  html += escapeHtml(decode(chars.slice(at, end).join("")));
   html = html.trim();
   if (post.note_tweet && !isFull && html) {
     html += "…";
@@ -316,7 +318,7 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
     author: authorOf(raw.user),
     createdUtc: Math.floor(Date.parse(raw.created_at) / 1000),
     html: postHtml(raw, card ? raw.card?.url : undefined),
-    fullHtml: raw.full && postHtml({ ...raw, ...raw.full }, card ? raw.card?.url : undefined, true),
+    fullHtml: raw.full && postHtml({ ...raw, ...raw.full, isEscaped: false }, card ? raw.card?.url : undefined, true),
     likes: raw.favorite_count ?? 0,
     replies: raw.conversation_count ?? raw.reply_count ?? 0,
     reposts: raw.retweet_count,
@@ -337,7 +339,7 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
   url.searchParams.set("lang", "en");
   url.searchParams.set("token", tokenFor(id));
 
-  const res = await fetch(url, { headers: JSON_HEADERS });
+  const res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(8000) });
   if (res.status === 404) {
     throw new UpstreamError(404, "X could not find that post.");
   }
@@ -544,6 +546,7 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     id_str: status.id,
     created_at: new Date((status.created_timestamp ?? 0) * 1000).toISOString(),
     text,
+    isEscaped: false,
     display_text_range: status.raw_text?.display_text_range,
     entities: entitiesOf(text, Array.isArray(status.raw_text?.facets) ? status.raw_text.facets : []),
     user: {
@@ -623,7 +626,7 @@ export const translationHtml = (
   displays: ReadonlyMap<string, string> = new Map(),
   cardUrl?: string
 ) => {
-  let plain = unescapeHtml(text).trim();
+  let plain = text.trim();
   if (cardUrl && plain.endsWith(cardUrl)) {
     plain = plain.slice(0, -cardUrl.length).trimEnd();
   }

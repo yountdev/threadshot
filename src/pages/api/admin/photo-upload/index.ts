@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
 import { fail, json } from "../../../../server/http";
+import { readLimitedBody } from "../../../../server/img";
 import { loadPhotoSettings, photoConfig } from "../../../../server/photoUpload";
 import {
   IMAGE_MIME,
@@ -38,9 +39,13 @@ export const POST: APIRoute = async (context) => {
   if (!config.url || !config.key) {
     return fail(503, "Photo upload isn't set up. Add an upload URL and key in settings.");
   }
-  const bytes = new Uint8Array(await context.request.arrayBuffer());
-  if (!bytes.length || bytes.length > PHOTO_MAX_BYTES) {
-    return fail(bytes.length ? 413 : 400, bytes.length ? "That image is over the 25 MB limit." : "No image was sent.");
+  const buffer = await readLimitedBody(context.request, PHOTO_MAX_BYTES).catch(() => null);
+  if (buffer === null) {
+    return fail(413, "That image is over the 25 MB limit.");
+  }
+  const bytes = new Uint8Array(buffer);
+  if (!bytes.length) {
+    return fail(400, "No image was sent.");
   }
   const type = sniffImageType(bytes);
   if (!type) {
@@ -59,7 +64,9 @@ export const POST: APIRoute = async (context) => {
       redirect: "manual",
       signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
     });
-    const result = parseUploadResponse(res.status, (await res.text()).slice(0, 2000));
+    const resBuffer = await readLimitedBody(res, 64 * 1024).catch(() => null);
+    const text = resBuffer ? new TextDecoder().decode(resBuffer).slice(0, 2000) : "";
+    const result = parseUploadResponse(res.status, text);
     return result.ok ? json({ url: result.url }) : fail(502, result.message);
   } catch {
     return fail(502, "Couldn't reach the photo service.");

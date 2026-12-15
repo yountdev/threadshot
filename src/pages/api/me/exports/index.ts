@@ -94,18 +94,31 @@ export const DELETE: APIRoute = async (context) => {
   if (auth instanceof Response) {
     return auth;
   }
+  if ((await limitVisitor("HISTORY_LIMIT", context, `history-clear:${auth.userId}`)) > 0) {
+    return fail(429, "Too many changes at once. Try again in a minute.");
+  }
   try {
     // Rows first, so a thumbnail upload in flight sees its row gone. Links
     // made from history entries go too.
-    const [shares] = await auth.db.batch([
+    const [shares, deletedExports] = await auth.db.batch([
       auth.db.prepare(deleteSharesSql("user_id = ? AND export_id IS NOT NULL")).bind(auth.userId),
-      auth.db.prepare("DELETE FROM exports WHERE user_id = ?").bind(auth.userId),
+      auth.db.prepare("DELETE FROM exports WHERE user_id = ? RETURNING has_thumbnail").bind(auth.userId),
       auth.db.prepare("DELETE FROM tags WHERE user_id = ?").bind(auth.userId),
     ]);
     const shareIds = (shares.results as { id: string }[]).map((share) => share.id);
-    context.locals.cfContext.waitUntil(
-      Promise.all([deleteAllThumbnails(auth.userId), deleteShareImages(shareIds)]).catch(() => undefined)
+    const hasThumbnails = (deletedExports.results as { has_thumbnail: number }[]).some(
+      (row) => row.has_thumbnail === 1
     );
+    const cleanups: Promise<unknown>[] = [];
+    if (hasThumbnails) {
+      cleanups.push(deleteAllThumbnails(auth.userId));
+    }
+    if (shareIds.length > 0) {
+      cleanups.push(deleteShareImages(shareIds));
+    }
+    if (cleanups.length > 0) {
+      context.locals.cfContext.waitUntil(Promise.all(cleanups).catch(() => undefined));
+    }
     return json({ cleared: true });
   } catch {
     return unavailable();

@@ -22,7 +22,10 @@ const isXPost = (value: unknown, depth = 0): value is XPost => {
     Array.isArray(post.media) &&
     post.media.every(
       (item) =>
-        isHttpsUrl(item?.url) &&
+        typeof item === "object" &&
+        item !== null &&
+        typeof item.url === "string" &&
+        isHttpsUrl(item.url) &&
         isHttpsUrl(item.video) &&
         (item.alt === undefined || typeof item.alt === "string")
     ) &&

@@ -27,7 +27,7 @@ export interface ExportEntry {
 const X_STATUS = /^\/(\w{1,15}|i)\/status\/(\d{1,25})\/?$/;
 const BSKY_POST = /^\/profile\/(did:(?:plc|web):[\w.:%-]{1,200}|[\w-]+(?:\.[\w-]+){1,10})\/post\/([\w.~-]{1,64})\/?$/;
 const REDDIT_POST = /^\/r\/([\w-]{1,50})\/comments\/(\w{1,20})(?:\/[^/]*)?(?:\/(\w{1,20}))?\/?$/;
-const MASTODON_POST = /^\/@([\w.-]{1,64}(?:@[\w.-]{1,253})?)\/[0-9A-Za-z]{1,40}$/;
+const MASTODON_POST = /^\/@([\w.-]{1,64}(?:@[\w.-]{1,253})?)(?:\/statuses)?\/[0-9A-Za-z]{1,40}\/?$/;
 
 // The post's link rebuilt from its parts, or null for anything that isn't a
 // post on x.com, reddit.com, news.ycombinator.com or bsky.app.
@@ -67,12 +67,13 @@ export const canonicalSourceUrl = (input: unknown): { platform: Platform; url: s
       ? { platform: "bsky", url: `https://bsky.app/profile/${match[1].toLowerCase()}/post/${match[2]}` }
       : null;
   }
-  // Mastodon posts can be on any server, as /@user/id on the one they were
-  // loaded from.
+  // Mastodon posts can be on any server, as /@user/id or /@user/statuses/id on
+  // the one they were loaded from.
   const mastodon = mastodonStatusFrom(url);
   const user = MASTODON_POST.exec(url.pathname)?.[1];
   if (mastodon && user) {
-    return { platform: "mastodon", url: `https://${mastodon.host}/@${user}/${mastodon.id}` };
+    const segment = /^\d+$/.test(mastodon.id) ? "" : "statuses/";
+    return { platform: "mastodon", url: `https://${mastodon.host}/@${user}/${segment}${mastodon.id}` };
   }
   return null;
 };
