@@ -2,8 +2,10 @@ import { proxiedImageSrc } from "./proxy.ts";
 
 // Reddit's thumbnail is a video's first frame, so a video that opens on black
 // gets a black thumbnail. The browser can take a better frame from the video
-// itself, or let a frame be picked by hand. Every video loads through the
-// same-origin media proxy, which keeps a copy (src/server/mediaCache.ts).
+// itself, or let a frame be picked by hand. X's videos and Reddit's GIF MP4s
+// load through the same-origin media proxy, which keeps a copy
+// (src/server/mediaCache.ts). v.redd.it allows cross-origin reads, so it
+// loads directly.
 
 // Average brightness out of 255, below which a frame counts as black.
 const BLACK_LUMA = 12;
@@ -18,7 +20,8 @@ const PROXIED_VIDEO_URL = /^https:\/\/(i|preview|external-preview)\.redd\.it\//;
 export const isVideoUrl = (url: string | undefined): url is string =>
   url !== undefined && (VIDEO_URL.test(url) || PROXIED_VIDEO_URL.test(url));
 
-export const videoFetchUrl = (url: string) => proxiedImageSrc(url) ?? url;
+export const videoFetchUrl = (url: string) =>
+  (!url.startsWith("https://v.redd.it/") && proxiedImageSrc(url)) || url;
 
 // The last video fetched whole, so exporting again doesn't download it again.
 let lastVideo: { url: string; blob: Promise<Blob> } | undefined;
