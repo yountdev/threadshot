@@ -9,12 +9,13 @@
   import { untrack } from "svelte";
 
   import { account } from "../../lib/account.svelte";
-  import { animatedKind, canSaveVideoAsGif } from "../../lib/animated";
+  import { animatedKind, canSaveVideoAsGif, type AnimatedKind, type ExportKind } from "../../lib/animated";
   import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
   import { countBodyBlocks } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
+  import Segmented from "../ui/Segmented.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
   import AltText from "./AltText.svelte";
@@ -48,17 +49,6 @@
   const animatedItem = $derived(
     shownMedia.length === 1 && shownMedia[0].isVideo ? shownMedia[0] : undefined
   );
-  const animatedLabel = $derived(
-    animatedItem
-      ? animatedKind(animatedItem).toUpperCase()
-      : moving.every((item) => item.isGif)
-        ? "GIF"
-        : moving.some((item) => item.isGif)
-          ? "GIF or MP4"
-          : "MP4"
-  );
-  // GIF gets its own icon; MP4 and a mix of both keep the film strip.
-  const AnimatedIcon = $derived(animatedLabel === "GIF" ? GifFrames : FilmStrip);
   let isPickingAnimated = $state(false);
   const hasMoving = $derived(moving.length > 0);
   // Checked again whenever someone signs in or out.
@@ -72,16 +62,6 @@
       );
     }
   });
-
-  const exportAnimated = () => {
-    if (editor.animatedStatus === "signin") {
-      account.openSheet("GIF and MP4 exports need an account. It's free.");
-    } else if (animatedItem) {
-      editor.downloadAnimated(animatedKind(animatedItem));
-    } else {
-      isPickingAnimated = !isPickingAnimated;
-    }
-  };
 
   // A short video can also go out as a GIF, once it's the one showing. When
   // the post's data has no length, it's read from the video file.
@@ -105,25 +85,69 @@
       editor.animatedStatus === "available"
   );
 
-  let isRenderingVideoGif = $state(false);
-  const saveVideoAsGif = async () => {
-    isRenderingVideoGif = true;
-    try {
-      await editor.downloadAnimated("gif", true);
-    } finally {
-      isRenderingVideoGif = false;
+  // One export button; the format picks what it makes.
+  const animatedFormats = $derived.by((): AnimatedKind[] => {
+    if (animatedItem) {
+      const kind = animatedKind(animatedItem);
+      return kind === "mp4" && canSaveAsGif ? ["mp4", "gif"] : [kind];
+    }
+    const kinds = new Set(moving.map(animatedKind));
+    return (["mp4", "gif"] as const).filter((kind) => kinds.has(kind));
+  });
+  const formatOptions = $derived([
+    { value: "png" as ExportKind, text: "Image" },
+    ...animatedFormats.map((kind) => ({ value: kind as ExportKind, text: kind.toUpperCase() })),
+  ]);
+  let chosenFormat = $state<ExportKind>("png");
+  const format = $derived(
+    chosenFormat !== "png" && animatedFormats.includes(chosenFormat) ? chosenFormat : "png"
+  );
+  const isAnimated = $derived(format !== "png");
+  const FormatIcon = $derived(
+    format === "gif" ? GifFrames : format === "mp4" ? FilmStrip : isTouch ? Export : DownloadSimple
+  );
+  const verb = isTouch ? "Share" : "Download";
+  const primaryLabel = $derived(
+    format === "png"
+      ? isTouch
+        ? shareLabel
+        : editor.isSplitting
+          ? `Download ${editor.splitParts} PNGs`
+          : "Download PNG"
+      : editor.animatedStatus === "signin"
+        ? `Sign in to ${verb.toLowerCase()} ${format.toUpperCase()}`
+        : `${verb} ${format.toUpperCase()}`
+  );
+  $effect(() => {
+    if (!isAnimated) {
+      isPickingAnimated = false;
+    }
+  });
+
+  const exportPrimary = () => {
+    if (format === "png") {
+      editor.download();
+    } else if (editor.animatedStatus === "signin") {
+      account.openSheet("GIF and MP4 exports need an account. It's free.");
+    } else if (animatedItem) {
+      editor.downloadAnimated(format, format === "gif" && !animatedItem.isGif);
+    } else {
+      isPickingAnimated = !isPickingAnimated;
     }
   };
 
+  const pickable = $derived(moving.filter((item) => animatedKind(item) === format));
   const pickAnimated = (item: EditorMedia) => {
     editor.showOnlyMedia(item.key, media.map((other) => other.key));
     isPickingAnimated = false;
     editor.downloadAnimated(animatedKind(item));
   };
+  const canUpload = $derived(Boolean(account.user?.photoUploadEnabled && editor.post));
+
   const progressText = $derived(
     editor.animatedProgress === null
       ? "Rendering…"
-      : `Rendering ${Math.round(editor.animatedProgress * 100)}%…`
+      : `Rendering ${Math.round(editor.animatedProgress * 100)}%`
   );
 
   // One live region for all export buttons, stepped so screen readers aren't flooded.
@@ -138,25 +162,28 @@
 
 <!-- On small screens this sits between the preview and the options. -->
 <span class="sr-only" role="status">{renderStatus}</span>
+{#if formatOptions.length > 1}
+  <Segmented class="mb-2" label="Format" options={formatOptions} bind:value={chosenFormat} />
+{/if}
 <div class="flex gap-2">
   <button
-    class="btn btn-primary min-w-0 flex-1"
-    disabled={!canDownload || editor.isDownloading}
-    onclick={() => editor.download()}
+    class="btn btn-primary min-w-0 flex-1 whitespace-nowrap tabular-nums"
+    aria-expanded={isAnimated && !animatedItem ? isPickingAnimated : undefined}
+    disabled={!canDownload ||
+      editor.isDownloading ||
+      (isAnimated && editor.animatedStatus === "unavailable")}
+    onclick={exportPrimary}
     type="button"
   >
-    {#if editor.isDownloading && editor.animatedProgress === null}
+    {#if editor.isDownloading}
       <Spinner />
-      Rendering…
-    {:else if isTouch}
-      <Export size={20} weight="bold" aria-hidden="true" />
-      {shareLabel}
+      {progressText}
     {:else}
-      <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-      {editor.isSplitting ? `Download ${editor.splitParts} PNGs` : "Download PNG"}
+      <FormatIcon size={20} weight="bold" aria-hidden="true" />
+      {primaryLabel}
     {/if}
   </button>
-  {#if canShareImage}
+  {#if canShareImage && !isAnimated}
     <button
       class="btn btn-secondary shrink-0 px-0 size-11"
       aria-label={shareLabel}
@@ -170,7 +197,13 @@
   {/if}
 </div>
 
-{#if editor.splitParts > 1}
+{#if isAnimated && editor.animatedStatus === "unavailable"}
+  <p class="pt-1 text-sm text-ink-2">
+    {format.toUpperCase()} export isn't available right now. Try again in a minute.
+  </p>
+{/if}
+
+{#if editor.splitParts > 1 && !isAnimated}
   <!-- Long text reads better as a carousel than as one tall strip. -->
   <div class="mt-1">
     <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitLongPosts} />
@@ -182,105 +215,72 @@
   </div>
 {/if}
 
-{#if moving.length}
-  <!-- A short video can go out as an MP4 or a GIF, side by side. -->
+{#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
+  <div class="box mt-2 p-4">
+    <p class="text-sm text-ink-2">
+      An animated export shows one GIF or video and no other pictures. Pick it:
+    </p>
+    <div class="grid grid-cols-4 gap-2 pt-2">
+      {#each pickable as item, index (item.key)}
+        <button
+          class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
+          aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
+          onclick={() => pickAnimated(item)}
+          type="button"
+        >
+          <img class="size-full object-cover" alt="" src={item.src} />
+          <span
+            class="absolute bottom-1 left-1 rounded-ui bg-black/60 px-1 text-xs font-semibold text-white"
+          >
+            {item.isGif ? "GIF" : "Video"}
+          </span>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}
+
+{#if (editor.post && editor.alt) || canUpload}
+  <!-- Ways to send it somewhere besides the file itself, kept small. -->
   <div class="mt-2 flex gap-2">
-    <button
-      class="btn btn-secondary min-w-0 flex-1"
-      aria-expanded={animatedItem ? undefined : isPickingAnimated}
-      disabled={!canDownload || editor.isDownloading || editor.animatedStatus === "unavailable"}
-      onclick={exportAnimated}
-      type="button"
-    >
-      {#if editor.animatedStatus === "unavailable"}
-        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
-        {animatedLabel} export isn't available right now
-      {:else if editor.animatedStatus === "signin"}
-        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
-        Sign in to {isTouch ? "share" : "download"} {animatedLabel}
-      {:else if editor.animatedProgress !== null && !isRenderingVideoGif}
-        <Spinner />
-        {progressText}
-      {:else}
-        <AnimatedIcon size={20} weight="bold" aria-hidden="true" />
-        {isTouch ? "Share" : "Download"} {animatedLabel}
-      {/if}
-    </button>
-    {#if canSaveAsGif}
+    {#if editor.post && editor.alt}
       <button
-        class="btn btn-secondary min-w-0 flex-1"
-        disabled={!canDownload || editor.isDownloading}
-        onclick={saveVideoAsGif}
+        class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
+        disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+        onclick={editor.getLink}
         type="button"
       >
-        {#if isRenderingVideoGif && editor.animatedProgress !== null}
+        {#if editor.isSharing}
           <Spinner />
-          {progressText}
+          Making link…
         {:else}
-          <GifFrames size={20} weight="bold" aria-hidden="true" />
-          {isTouch ? "Share" : "Download"} GIF
+          <LinkSimple size={18} weight="bold" aria-hidden="true" />
+          Get a link
+        {/if}
+      </button>
+    {/if}
+    {#if canUpload}
+      <button
+        class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
+        aria-label="Upload to photo service"
+        disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+        onclick={editor.uploadToPhotoService}
+        title="Upload to photo service"
+        type="button"
+      >
+        {#if editor.isUploading}
+          <Spinner />
+          Uploading…
+        {:else}
+          <CloudArrowUp size={18} weight="bold" aria-hidden="true" />
+          Photo service
         {/if}
       </button>
     {/if}
   </div>
-  {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
-    <div class="box mt-2 p-4">
-      <p class="text-sm text-ink-2">
-        An animated export shows one GIF or video and no other pictures. Pick it:
-      </p>
-      <div class="grid grid-cols-4 gap-2 pt-2">
-        {#each moving as item, index (item.key)}
-          <button
-            class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
-            aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
-            onclick={() => pickAnimated(item)}
-            type="button"
-          >
-            <img class="size-full object-cover" alt="" src={item.src} />
-            <span
-              class="absolute bottom-1 left-1 rounded-ui bg-black/60 px-1 text-xs font-semibold text-white"
-            >
-              {item.isGif ? "GIF" : "Video"}
-            </span>
-          </button>
-        {/each}
-      </div>
-    </div>
-  {/if}
 {/if}
 
-{#if editor.post && editor.alt}
-  <button
-    class="btn btn-secondary mt-2 w-full"
-    disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
-    onclick={editor.getLink}
-    type="button"
-  >
-    {#if editor.isSharing}
-      <Spinner />
-      Making your link…
-    {:else}
-      <LinkSimple size={20} weight="bold" aria-hidden="true" />
-      {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
-    {/if}
-  </button>
-{/if}
-
-{#if account.user?.photoUploadEnabled && editor.post}
-  <button
-    class="btn btn-secondary mt-2 w-full"
-    disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
-    onclick={editor.uploadToPhotoService}
-    type="button"
-  >
-    {#if editor.isUploading}
-      <Spinner />
-      Uploading…
-    {:else}
-      <CloudArrowUp size={20} weight="bold" aria-hidden="true" />
-      Upload to photo service
-    {/if}
-  </button>
+{#if canUpload}
   {#if editor.photoLink}
     <div class="mt-2 flex gap-2">
       <label class="sr-only" for="photo-link">Photo service link</label>
