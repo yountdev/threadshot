@@ -36,12 +36,12 @@
   import { thumbnailFromBlob } from "../lib/thumbnail";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
-  import { textLength } from "../lib/cardWidth";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
   import { parseMastodonParam } from "../lib/mastodon";
   import { fetchMastodonThread } from "../lib/mastodonData";
+  import { CARD_WIDTH } from "../lib/frame";
   import { sampleMastodonThread } from "../lib/sampleMastodonThread";
   import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
   import {
@@ -49,7 +49,6 @@
     languageName,
     needsTranslation,
     translateTarget,
-    xPostHtml,
   } from "../lib/xTranslate";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
@@ -109,12 +108,11 @@
     hasTarget && !isSample && !isFromBookmark && credentials.value === null
   );
 
-  // The card has a fixed width (phone width, or wider for long text) so exports
-  // are identical everywhere; on narrow screens it is only scaled down for viewing.
+  // The card has a fixed width (phone width) so exports are identical everywhere; on narrow screens it is only scaled down for viewing.
   let frameWidth = $state(390);
   // A frame around the card makes the image wider than the card alone.
   let framedWidth = $state(390);
-  const imageWidth = $derived(editor.frameEnabled ? framedWidth : editor.cardPixels);
+  const imageWidth = $derived(editor.frameEnabled ? framedWidth : CARD_WIDTH);
   const zoom = $derived(Math.min(1, frameWidth / imageWidth));
   // Scaled with a transform, not CSS zoom: zoom changes how text wraps, which
   // changes the card's height, the frame's width and so the zoom again.
@@ -139,33 +137,6 @@
   const blurSrc = $derived.by(() => {
     const item = media.find((entry) => editor.isMediaShown(entry.key)) ?? media[0];
     return item && (editor.mediaFrames[item.key]?.src || item.src);
-  });
-  // How much text the post shows, which picks the card's width on Auto.
-  $effect(() => {
-    const body = (html?: string) =>
-      editor.postBody === "off"
-        ? 0
-        : textLength((editor.postBody === "snippet" && editor.bodySnippet) || html || "");
-    const full = (post?: XPost) => (post ? textLength(xPostHtml(post, editor)) : 0);
-    let parents = 0;
-    for (let above = editor.showParentPost ? xPost?.parent : undefined; above; above = above.parent) {
-      parents += full(above);
-    }
-    const own = xPost
-      ? body(xPostHtml(xPost, editor))
-      : hnThread
-        ? body(hnThread.story.html)
-        : data
-          ? body(data[0].selftext_html ?? "")
-          : 0;
-    editor.bodyLength = own;
-    editor.textLength = own + (xPost ? full(xPost.quoted) + parents : 0);
-  });
-  // A new post or frame fits from Wide again instead of the last post's width.
-  const postKey = $derived(xPost?.id ?? hnThread?.story.id ?? data?.[0].id);
-  $effect(() => {
-    void [postKey, editor.frameEnabled, editor.framePreset, editor.cardWidth];
-    untrack(() => editor.resetFit());
   });
   let receivedIcons = $state<UserIcons>({});
 

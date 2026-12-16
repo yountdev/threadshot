@@ -90,13 +90,6 @@
     saveTimer = setTimeout(() => (saveResult = null), 2500);
   };
 
-  const cardWidths = [
-    { value: "auto", text: "Auto" },
-    { value: "narrow", text: "Narrow" },
-    { value: "medium", text: "Medium" },
-    { value: "wide", text: "Wide" },
-  ] as const;
-
   const themes = [
     { value: "light", text: "Light" },
     { value: "dark", text: "Dark" },
@@ -202,14 +195,7 @@
   const privacySummary = $derived(
     editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits) ? "Redacted" : "Off"
   );
-  const appearanceSummary = $derived(
-    [
-      editor.theme === "dark" ? "Dark" : "Light",
-      editor.cardWidth !== "auto" && editor.cardWidth,
-    ]
-      .filter(Boolean)
-      .join(", ")
-  );
+  const appearanceSummary = $derived(editor.theme === "dark" ? "Dark" : "Light");
 
   // A tap on the button can clear the highlight on touch screens, so the last
   // one is kept until it is used.
@@ -531,7 +517,6 @@
 
     <SettingsSection title="Appearance" summary={appearanceSummary}>
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
-      <Segmented label="Width" options={cardWidths} bind:value={editor.cardWidth} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
       <Switch label={`${PLATFORM_NAMES[platform]} logo`} bind:checked={editor.showLogo} />
       {#if usesXCard}

@@ -40,8 +40,7 @@ export const SAVED_OPTIONS = [
   "frameShadow",
   "frameBlur",
   "frameDim",
-  "cardWidth",
-  "splitLongPosts",
+  "splitText",
 ] as const;
 export type SavedOption = (typeof SAVED_OPTIONS)[number];
 

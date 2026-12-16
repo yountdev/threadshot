@@ -12,7 +12,7 @@
   import { animatedKind, canSaveVideoAsGif, type AnimatedKind, type ExportKind } from "../../lib/animated";
   import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
-  import { countBodyBlocks } from "../../lib/splitCapture";
+  import { planSplit } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
   import Segmented from "../ui/Segmented.svelte";
@@ -25,17 +25,42 @@
 
   const isTouch = isTouchDevice();
 
-  // Paragraphs are counted again whenever the page changes, since the preview
-  // itself is swapped out when the frame goes on or off.
+  // The parts are measured again whenever the preview changes or resizes,
+  // since the preview itself is swapped out when the frame goes on or off.
   $effect(() => {
-    const count = () => {
+    const limit = editor.splitLimit;
+    const canSplit = editor.canSplit;
+    const capturing = editor.isCapturingParts;
+    let frame = 0;
+    let observed: HTMLElement | null = null;
+    const resized = new ResizeObserver(() => schedule());
+    const measure = () => {
+      frame = 0;
+      if (capturing) {
+        return;
+      }
       const preview = document.getElementById(PREVIEW_ID);
-      editor.bodyBlocks = preview ? countBodyBlocks(preview) : 0;
+      if (preview !== observed) {
+        resized.disconnect();
+        if (preview) {
+          resized.observe(preview);
+        }
+        observed = preview;
+      }
+      const plan = preview && canSplit ? planSplit(preview, limit) : null;
+      editor.splitParts = plan ? plan.groups.length : 1;
     };
-    count();
-    const observer = new MutationObserver(count);
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const schedule = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
+    measure();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      resized.disconnect();
+    };
   });
   const shareLabel = $derived(editor.isSplitting ? `Share ${editor.splitParts} images` : "Share image");
   // Touch screens already share from the main button.
@@ -212,14 +237,14 @@
 {/if}
 
 {#if editor.splitParts > 1 && !isAnimated}
-  <!-- Long text reads better as a carousel than as one tall strip. -->
+  <!-- One tall image would shrink the text; a carousel keeps it full size. -->
   <div class="mt-1">
-    <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitLongPosts} />
-    {#if editor.splitLongPosts}
-      <p class="pb-1 text-sm text-ink-2">
-        Breaks between paragraphs, for a carousel on X or Instagram.
-      </p>
-    {/if}
+    <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitText} />
+    <p class="pb-1 text-sm text-ink-2">
+      {editor.splitText
+        ? "Breaks between paragraphs so the text stays full size."
+        : "Too long for one image: the text comes out small."}
+    </p>
   </div>
 {/if}
 

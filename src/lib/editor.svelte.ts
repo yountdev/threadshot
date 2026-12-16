@@ -17,14 +17,7 @@ import {
   type TimeDisplay,
   type TimeFormat,
 } from "./format";
-import {
-  CARD_WIDTHS,
-  FIT_WIDTHS,
-  cardSize as sizeFor,
-  nextFitStep,
-  type CardWidth,
-} from "./cardWidth";
-import { exportScale, presetById, type FrameBackground } from "./frame";
+import { CARD_WIDTH, exportScale, presetById, type FrameBackground } from "./frame";
 import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import {
   DEFAULTS_KEY,
@@ -41,8 +34,8 @@ import type {
   ExportReason,
   LoadSource,
 } from "./statsEvent";
-import { countBodyBlocks, planSplit, showPart } from "./splitCapture";
-import { partFileName, splitPartCount } from "./splitPost";
+import { planSplit, showPart } from "./splitCapture";
+import { partFileName, partHeightLimit } from "./splitPost";
 import { isValidStyleOption, STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
@@ -184,65 +177,24 @@ class EditorState {
   frameShadow = $state<boolean>(initial("frameShadow"));
   frameBlur = $state<number>(initial("frameBlur"));
   frameDim = $state<number>(initial("frameDim"));
-  cardWidth = $state<CardWidth>(initial("cardWidth"));
-  // How much text the card shows, set by the page, for the Auto width.
-  textLength = $state(0);
-  // The main post's own text, without quoted or parent posts, for splitting.
-  bodyLength = $state(0);
-  cardSize = $derived(
-    sizeFor(
-      this.cardWidth,
-      this.textLength,
+  // A long post goes out as several images, split between paragraphs, so its
+  // text keeps its size instead of shrinking into one tall image.
+  splitText = $state<boolean>(initial("splitText"));
+  // The images the post needs, measured from the preview by the page.
+  splitParts = $state(1);
+  isSplitting = $derived(this.splitText && this.splitParts > 1);
+  // While parts are captured the preview shows one at a time, so it isn't measured.
+  isCapturingParts = $state(false);
+  // The tallest a part of the card can be before its frame, or a phone
+  // screen, has to shrink it.
+  splitLimit = $derived(
+    partHeightLimit(
+      CARD_WIDTH,
+      this.framePadding,
       this.frameEnabled ? presetById(this.framePreset).ratio : undefined
     )
   );
-  // How far past Wide Auto has gone to fill a framed shape; see nextFitStep.
-  fitStep = $state(0);
-  // The step the card just moved from, which its next measurement can't go back to.
-  private fitFrom = -1;
-  // Every part of a split export keeps the width the whole post settled at.
-  private capturingParts = false;
-  fitsFrame = $derived(
-    this.cardWidth === "auto" &&
-      this.frameEnabled &&
-      Boolean(presetById(this.framePreset).ratio) &&
-      this.cardSize === "wide"
-  );
-  cardPixels = $derived(this.fitsFrame ? FIT_WIDTHS[this.fitStep] : CARD_WIDTHS[this.cardSize]);
-
-  // Called with each new measurement of the card. Steps go by the width the
-  // card was measured at, so a stale size can't move it twice.
-  fitCard(cardWidth: number, cardHeight: number) {
-    const { ratio } = presetById(this.framePreset);
-    // A size measured before a reset or another step is stale and ignored.
-    const step = this.fitStep;
-    if (this.fitsFrame && !this.capturingParts && ratio && cardWidth === FIT_WIDTHS[step] && cardHeight > 0) {
-      const next = nextFitStep(step, cardHeight, this.framePadding, ratio);
-      // Text can rewrap so that a step looks wrong once taken; it stays rather than
-      // flipping back and forth.
-      if (next === this.fitFrom) {
-        this.fitFrom = -1;
-        return;
-      }
-      this.fitFrom = next === step ? -1 : step;
-      this.fitStep = next;
-    }
-  }
-  // A new post or frame starts fitting again from Wide.
-  resetFit() {
-    this.fitStep = 0;
-    this.fitFrom = -1;
-  }
-  // A long post can go out as two or three images, split between paragraphs.
-  splitLongPosts = $state<boolean>(initial("splitLongPosts"));
-  // Paragraphs in the post's text, counted from the preview by the page.
-  bodyBlocks = $state(0);
-  splitParts = $derived(this.partsFor(this.bodyBlocks));
-  isSplitting = $derived(this.splitLongPosts && this.splitParts > 1);
-
-  private partsFor(blocks: number) {
-    return this.postBody === "full" ? Math.min(splitPartCount(this.bodyLength), blocks) : 1;
-  }
+  canSplit = $derived(this.postBody === "full");
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
@@ -541,14 +493,13 @@ class EditorState {
 
   private captureParts = async (): Promise<Blob[]> => {
     const node = this.findPreview();
-    // Counted again from the preview as it is now, in case it changed since.
-    this.bodyBlocks = countBodyBlocks(node);
-    const plan = this.isSplitting ? planSplit(node, this.splitParts) : null;
+    // Planned again from the preview as it is now, in case it changed since.
+    const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
     if (!plan) {
       return [await this.capturePng()];
     }
     const blobs: Blob[] = [];
-    this.capturingParts = true;
+    this.isCapturingParts = true;
     try {
       for (const index of plan.groups.keys()) {
         const restore = showPart(node, plan, index);
@@ -561,7 +512,7 @@ class EditorState {
       }
     } finally {
       await this.settle();
-      this.capturingParts = false;
+      this.isCapturingParts = false;
     }
     return blobs;
   };

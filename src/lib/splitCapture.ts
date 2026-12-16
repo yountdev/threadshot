@@ -1,4 +1,4 @@
-import { bodyBlocks, groupParagraphs } from "./splitPost";
+import { bodyBlocks, groupParagraphs, MAX_PARTS, partsNeeded } from "./splitPost";
 
 // Shows one part of a long post in the preview at a time, so each can be
 // captured as its own image. Every image keeps the header and the
@@ -16,21 +16,50 @@ export interface SplitPlan {
 
 const findBody = (root: ParentNode) => root.querySelector<HTMLElement>("[data-post-body]");
 
-export const countBodyBlocks = (root: ParentNode) => {
-  const body = findBody(root);
-  return body ? bodyBlocks(body).length : 0;
-};
+// Room each image needs past its header for the "1/3" marker and the card's
+// bottom padding.
+const PART_EXTRA = 44;
+// The smallest share of a part left for text, however tall the header.
+const MIN_BUDGET = 160;
 
-export const planSplit = (root: HTMLElement, parts: number): SplitPlan | null => {
+// Measures the preview and plans the fewest parts that each fit `limit`, the
+// tallest a card can be without shrinking. Null when one image fits.
+export const planSplit = (root: HTMLElement, limit: number): SplitPlan | null => {
   const body = findBody(root);
+  const card = body?.closest<HTMLElement>(".ap");
   const blocks = body ? bodyBlocks(body) : [];
-  if (!body || blocks.length < 2) {
+  if (!body || !card || blocks.length < 2 || !card.offsetHeight) {
     return null;
   }
+  // The preview can be scaled down on a phone; sizes are in card pixels.
+  const cardBox = card.getBoundingClientRect();
+  const scale = cardBox.height / card.offsetHeight || 1;
+  const box = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    return { top: (rect.top - cardBox.top) / scale, height: rect.height / scale };
+  };
+  const tops = blocks.map((block) => box(block).top);
+  const last = box(blocks[blocks.length - 1]);
+  const end = last.top + last.height;
   // Each paragraph counts its gap to the next one.
-  const heights = blocks.map((block, index) =>
-    index + 1 < blocks.length ? blocks[index + 1].offsetTop - block.offsetTop : block.offsetHeight
+  const heights = blocks.map((_, index) => (index + 1 < blocks.length ? tops[index + 1] : end) - tops[index]);
+  const sum = (elements: Iterable<Element>) =>
+    Array.from(elements).reduce((total, element) => total + box(element).height, 0);
+  // Posts and media above the text show on the first image only.
+  const first = sum(
+    Array.from(card.querySelectorAll("[data-split-first]")).filter(
+      (element) => !element.parentElement?.closest("[data-split-first]") && box(element).top < tops[0]
+    )
   );
+  // Below the text, every image keeps the watermark; the rest is on the last.
+  const kept = sum(
+    Array.from(card.querySelectorAll("[data-split-keep]")).filter((element) => box(element).top >= end)
+  );
+  const header = Math.max(0, tops[0] - first);
+  heights[0] += first;
+  heights[heights.length - 1] += Math.max(0, card.offsetHeight - end - kept);
+  const budget = Math.max(MIN_BUDGET, limit - header - kept - PART_EXTRA);
+  const parts = Math.min(MAX_PARTS, partsNeeded(heights, budget));
   const groups = groupParagraphs(heights, parts);
   return groups.length > 1 ? { body, blocks, groups } : null;
 };
