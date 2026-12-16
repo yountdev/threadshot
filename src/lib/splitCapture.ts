@@ -126,15 +126,21 @@ export const showPart = (root: HTMLElement, plan: SplitPlan, index: number) => {
       }
     }
   }
-  const marker = document.createElement("p");
-  marker.className = "split-marker";
-  marker.textContent = `${index + 1}/${plan.groups.length}`;
-  plan.body.after(marker);
+  const removeMarker = addPartMarker(index, plan.groups.length, plan.body);
   return () => {
-    marker.remove();
+    removeMarker();
     start?.removeAttribute(START);
     for (const element of hidden) {
       element.removeAttribute(HIDDEN);
     }
   };
+};
+
+// The "2/3" under the text on each image. Returns a function that removes it.
+const addPartMarker = (index: number, total: number, after: Element) => {
+  const marker = document.createElement("p");
+  marker.className = "split-marker";
+  marker.textContent = `${index + 1}/${total}`;
+  after.after(marker);
+  return () => marker.remove();
 };

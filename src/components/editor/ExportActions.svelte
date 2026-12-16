@@ -67,7 +67,7 @@
       resized.disconnect();
     };
   });
-  const shareLabel = $derived(editor.isSplitting ? `Share ${editor.splitParts} images` : "Share image");
+  const shareLabel = $derived(editor.exportParts > 1 ? `Share ${editor.exportParts} images` : "Share image");
   // Touch screens already share from the main button.
   const canShareImage =
     !isTouch && canShareFile(new File([], "threadshot.png", { type: "image/png" }));
@@ -140,8 +140,8 @@
     format === "png"
       ? isTouch
         ? shareLabel
-        : editor.isSplitting
-          ? `Download ${editor.splitParts} PNGs`
+        : editor.exportParts > 1
+          ? `Download ${editor.exportParts} PNGs`
           : "Download PNG"
       : editor.animatedStatus === "signin"
         ? `Sign in to ${verb.toLowerCase()} ${format.toUpperCase()}`
@@ -241,7 +241,21 @@
   </p>
 {/if}
 
-{#if editor.splitParts > 1 && !isAnimated}
+{#if editor.postMedia.length > 1 && !isAnimated}
+  <!-- Several pictures read better as a carousel, one picture on each image. -->
+  <div class="mt-1">
+    <Switch label="One image per picture" bind:checked={editor.splitPhotos} />
+    {#if editor.splitPhotos}
+      <p class="pb-1 text-sm text-ink-2">
+        {editor.photoParts > 1
+          ? `${editor.photoParts} images, each with the post and one picture.`
+          : "Choose 2 or more pictures to get one image for each."}
+      </p>
+    {/if}
+  </div>
+{/if}
+
+{#if editor.splitParts > 1 && !isAnimated && !editor.isSplittingPhotos}
   <!-- One tall image would shrink the text; a carousel keeps it full size. -->
   <div class="mt-1">
     <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitText} />

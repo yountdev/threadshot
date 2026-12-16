@@ -65,6 +65,7 @@ const STYLE_RULES: Record<SavedOption, Rule> = {
   frameBlur: int(24, 4, 60),
   frameDim: int(20, 0, 80),
   splitText: flag(true),
+  splitPhotos: flag(false),
 };
 
 export type Style = Record<SavedOption, string | number | boolean>;

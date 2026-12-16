@@ -480,6 +480,21 @@
   padding-right: 2rem;
 }
 
+.ap .photo-marker {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .ap .split-marker {
   margin-top: 0.75rem;
   font-size: 13px;

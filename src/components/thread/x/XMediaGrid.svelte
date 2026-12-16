@@ -17,9 +17,12 @@
     isEditable = false,
   }: { media: XMedia[]; isFlush?: boolean; isEditable?: boolean } = $props();
 
+  // Split by picture, the main post shows one picture at a time, with its
+  // number in the corner like a carousel.
+  const isPhotoPart = $derived(isEditable && !isFlush && editor.isSplittingPhotos);
   const shown = $derived(
     (isEditable ? media.filter((item) => editor.isMediaShown(item.url)) : media)
-      .slice(0, 4)
+      .slice(0, isPhotoPart ? 1 : 4)
   );
   // One picture keeps its shape, cut down only when very tall, or takes the
   // shape it was cropped to; several share a 16:9 frame.
@@ -41,14 +44,14 @@
 {#if shown.length}
   <div
     class={[
-      "grid gap-0.5 overflow-hidden",
+      "relative grid gap-0.5 overflow-hidden",
       !isFlush && "rounded-2xl border border-ap-line",
       shown.length > 1 && "grid-cols-2",
       shown.length > 2 && "grid-rows-2",
     ]}
     style:aspect-ratio={ratio}
     data-keep-size
-  >
+      >
     {#each shown as item, index (item.url)}
       {@const hasFrame = isEditable && Boolean(editor.mediaFrames[item.url])}
       {@const src = xImageSrc(item.url)}
@@ -84,5 +87,8 @@
         {/if}
       </div>
     {/each}
+    {#if isPhotoPart}
+      <span class="photo-marker">{editor.photoPart + 1}/{editor.photoParts}</span>
+    {/if}
   </div>
 {/if}

@@ -295,18 +295,32 @@
     {#if media.length}
       <SettingsSection title={media.length > 1 ? "Pictures" : "Picture"} summary={pictureSummary}>
         {#if media.length > 1}
-          <p class="text-sm text-ink-2" aria-live="polite">
+          <p id="picture-count" class="text-sm text-ink-2" aria-live="polite">
             {shownCount} of {media.length} shown. {isTouch ? "Tap" : "Click"} one to leave it out.
+            {#if !editor.canShowMore && editor.isOverCap}
+              Only {editor.mediaCap} fit in one image. Turn on One image per picture to use them all.
+            {/if}
           </p>
+          {#if editor.splitPhotos && editor.shownPostMedia.length < editor.postMedia.length}
+            <button class="btn-text self-start text-sm" onclick={editor.showAllMedia} type="button">
+              Show all {editor.postMedia.length}
+            </button>
+          {/if}
           <div class="grid grid-cols-4 gap-2 py-2">
             {#each media as item, index (item.key)}
               {@const isShown = editor.isMediaShown(item.key)}
+              {@const isFull = !isShown && !editor.canShowMore && editor.postMedia.includes(item.key)}
               <button
                 class={[
-                  "relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
-                  isShown ? "border-accent hover:border-accent-hover" : "border-line hover:border-ink-2",
+                  "relative aspect-square overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
+                  isFull ? "cursor-not-allowed" : "cursor-pointer",
+                  isShown ? "border-accent hover:border-accent-hover" : "border-line",
+                  !isShown && !isFull && "hover:border-ink-2",
+                  isFull && "opacity-50",
                 ]}
                 aria-label="Picture {index + 1}"
+                aria-describedby={isFull ? "picture-count" : undefined}
+                aria-disabled={isFull || undefined}
                 aria-pressed={isShown}
                 onclick={() => editor.toggleMedia(item.key)}
                 type="button"

@@ -34,6 +34,7 @@ import type {
   ExportReason,
   LoadSource,
 } from "./statsEvent";
+import { imagesLoaded } from "./imagesLoaded";
 import { planSplit, showPart } from "./splitCapture";
 import { partFileName, partHeightLimit } from "./splitPost";
 import { isValidStyleOption, STYLE_DEFAULTS } from "./styleCode";
@@ -195,6 +196,37 @@ class EditorState {
     )
   );
   canSplit = $derived(this.postBody === "full");
+  // A post with several pictures can go out as one image per picture.
+  splitPhotos = $state<boolean>(initial("splitPhotos"));
+  // The post's own pictures in order, not a quoted post's, set by the page.
+  postMedia = $state<string[]>([]);
+  // How many pictures fit in one image: X-style cards show at most 4.
+  mediaCap = $state<number | null>(null);
+  shownPostMedia = $derived(this.postMedia.filter((key) => !this.hiddenMedia.includes(key)));
+  // While parts are captured one picture shows at a time, so the count is held.
+  private capturingPhotos = $state(0);
+  photoParts = $derived(this.capturingPhotos || this.shownPostMedia.length);
+  // The picture being captured; the preview shows the first.
+  photoPart = $state(0);
+  isSplittingPhotos = $derived(this.splitPhotos && this.photoParts > 1);
+  // How many images the PNG export makes.
+  exportParts = $derived(
+    this.isSplittingPhotos ? this.photoParts : this.isSplitting ? this.splitParts : 1
+  );
+  // More pictures than fit, so some are left out of a single image.
+  isOverCap = $derived(this.mediaCap !== null && this.postMedia.length > this.mediaCap);
+  isMediaCapped = $derived(this.mediaCap !== null && !this.splitPhotos);
+
+  // Leaves out the pictures past the cap, so the picker matches the image.
+  capMedia = () => {
+    if (this.isMediaCapped && this.mediaCap !== null && this.shownPostMedia.length > this.mediaCap) {
+      this.hiddenMedia = [...this.hiddenMedia, ...this.shownPostMedia.slice(this.mediaCap)];
+    }
+  };
+
+  showAllMedia = () => {
+    this.hiddenMedia = this.hiddenMedia.filter((key) => !this.postMedia.includes(key));
+  };
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
@@ -285,7 +317,14 @@ class EditorState {
     this.hiddenMedia = keys.filter((other) => other !== key);
   };
 
+  canShowMore = $derived(
+    !this.isMediaCapped || this.mediaCap === null || this.shownPostMedia.length < this.mediaCap
+  );
+
   toggleMedia = (key: string) => {
+    if (this.isDownloading || (!this.isMediaShown(key) && this.postMedia.includes(key) && !this.canShowMore)) {
+      return;
+    }
     this.hiddenMedia = this.isMediaShown(key)
       ? [...this.hiddenMedia, key]
       : this.hiddenMedia.filter((hidden) => hidden !== key);
@@ -491,7 +530,36 @@ class EditorState {
     await tick();
   };
 
+  // Each picture gets an image of its own, with the rest of the post around it.
+  private capturePhotoParts = async (): Promise<Blob[]> => {
+    const node = this.findPreview();
+    const keys = this.shownPostMedia;
+    const hidden = this.hiddenMedia;
+    const blobs: Blob[] = [];
+    this.isCapturingParts = true;
+    this.capturingPhotos = keys.length;
+    try {
+      for (const [index, key] of keys.entries()) {
+        this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
+        this.photoPart = index;
+        await this.settle();
+        await imagesLoaded(node);
+        blobs.push(await this.capturePng());
+      }
+    } finally {
+      this.hiddenMedia = hidden;
+      this.photoPart = 0;
+      await this.settle();
+      this.isCapturingParts = false;
+      this.capturingPhotos = 0;
+    }
+    return blobs;
+  };
+
   private captureParts = async (): Promise<Blob[]> => {
+    if (this.isSplittingPhotos) {
+      return this.capturePhotoParts();
+    }
     const node = this.findPreview();
     // Planned again from the preview as it is now, in case it changed since.
     const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;

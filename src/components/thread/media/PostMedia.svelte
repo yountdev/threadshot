@@ -47,8 +47,11 @@
     }
   };
 
+  // Split by picture, the album shows one picture at a time.
   const visibleAlbum = $derived(
-    albumItems(submission).filter((item) => editor.isMediaShown(item.url))
+    albumItems(submission)
+      .filter((item) => editor.isMediaShown(item.url))
+      .slice(0, editor.isSplittingPhotos ? 1 : undefined)
   );
 
   const previewUrl = $derived(submission.preview?.images[0]?.source.url);
@@ -167,14 +170,18 @@
   {/if}
 {:else if submission.linkType === "album" && visibleAlbum.length}
   <div
-    class="grid gap-1 overflow-hidden rounded-[10px]"
+    class="relative grid gap-1 overflow-hidden rounded-[10px]"
     data-split-first
-    style:grid-template-columns="repeat({editor.imageColumns}, 1fr)"
+    style:grid-template-columns="repeat({visibleAlbum.length === 1 ? 1 : editor.imageColumns}, 1fr)"
   >
     {#each visibleAlbum as item (item.id)}
       {@const image = proxiedImageSrc(item.url)}
       {#if image}
-        <div class="relative aspect-square">
+        <!-- A picture on its own keeps its shape, or the shape it was cropped to. -->
+        <div
+          class={["relative", visibleAlbum.length > 1 && "aspect-square"]}
+          style:aspect-ratio={visibleAlbum.length === 1 ? editor.mediaCrops[item.url]?.aspect : undefined}
+        >
           <CroppedImage
             class="size-full bg-ap-line"
             alt="Album item"
@@ -188,6 +195,9 @@
         </div>
       {/if}
     {/each}
+    {#if editor.isSplittingPhotos}
+      <span class="photo-marker">{editor.photoPart + 1}/{editor.photoParts}</span>
+    {/if}
   </div>
 {:else if submission.linkType === "video" && videoSrc}
   <div class="relative overflow-hidden rounded-[10px]" data-split-first>

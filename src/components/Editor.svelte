@@ -54,6 +54,9 @@
   import Connect from "./Connect.svelte";
   import Controls from "./editor/Controls.svelte";
   import { redditMedia, xMedia } from "./editor/media";
+  import { albumItems } from "./thread/media/album";
+  import { proxiedImageSrc, xImageSrc } from "./thread/media/proxy";
+  import { imagesLoaded } from "../lib/imagesLoaded";
   import Frame from "./thread/Frame.svelte";
   import PasteHint from "./PasteHint.svelte";
   import ShareImage from "./thread/ShareImage.svelte";
@@ -137,6 +140,21 @@
   const blurSrc = $derived.by(() => {
     const item = media.find((entry) => editor.isMediaShown(entry.key)) ?? media[0];
     return item && (editor.mediaFrames[item.key]?.src || item.src);
+  });
+  // The post's own pictures, which can each go out as an image of their own.
+  $effect(() => {
+    // Only pictures the card can draw, like the picker.
+    const keys = xPost
+      ? xPost.media.filter((item) => xImageSrc(item.url)).map((item) => item.url)
+      : data?.[0].linkType === "album"
+        ? albumItems(data[0]).filter((item) => proxiedImageSrc(item.url)).map((item) => item.url)
+        : [];
+    editor.postMedia = keys;
+    editor.mediaCap = xPost ? 4 : null;
+  });
+  $effect(() => {
+    void [editor.postMedia, editor.isMediaCapped];
+    untrack(() => editor.capMedia());
   });
   let receivedIcons = $state<UserIcons>({});
 
@@ -491,37 +509,6 @@
 
   const finishRender = (result: RenderResult) => {
     (window as unknown as { __threadshotRender?: unknown }).__threadshotRender = result;
-  };
-
-  const IMAGE_WAIT_MS = 10_000;
-  const SETTLE_MS = 400;
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const pictures = (node: HTMLElement) => [...node.querySelectorAll("img")];
-  const loaded = (images: HTMLImageElement[]) =>
-    Promise.all(
-      images
-        .filter((img) => !img.complete)
-        .map(
-          (img) =>
-            new Promise((resolve) => {
-              img.addEventListener("load", resolve, { once: true });
-              img.addEventListener("error", resolve, { once: true });
-            })
-        )
-    );
-  // Some pictures arrive late, such as a video's first frame swapped in for a
-  // black thumbnail, so this waits until none have changed for a moment.
-  const imagesLoaded = async (node: HTMLElement) => {
-    const deadline = performance.now() + IMAGE_WAIT_MS;
-    const sources = () => pictures(node).map((img) => img.currentSrc || img.src).join("\n");
-    while (performance.now() < deadline) {
-      await Promise.race([loaded(pictures(node)), wait(deadline - performance.now())]);
-      const before = sources();
-      await wait(SETTLE_MS);
-      if (sources() === before && pictures(node).every((img) => img.complete)) {
-        return;
-      }
-    }
   };
 
   const dataUrl = (blob: Blob) =>
