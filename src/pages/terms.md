@@ -46,10 +46,9 @@ Children.
 
 ## Copyright
 
-We respond to copyright notices under the Digital Millennium Copyright Act.
-See [Copyright](/copyright) for how to send a notice or a counter-notice. We
-close the accounts of people who repeatedly share links that infringe
-copyright.
+Copyright owners can report a link that uses their work, and we remove links
+that infringe. See [Copyright](/copyright). We close the accounts of people
+who repeatedly share links that infringe copyright.
 
 ## No warranty
 
