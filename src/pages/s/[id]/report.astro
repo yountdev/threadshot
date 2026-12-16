@@ -52,7 +52,7 @@ const siteKey = turnstileSiteKey();
               rows="4"
               maxlength={REPORT_DETAILS_MAX}
               class="field min-h-28 p-3"
-              placeholder="For copyright, say what you own. Please don't include your own personal details."
+              placeholder="For copyright, say what you own. Please don't include your own personal details here."
             />
           </label>
           {siteKey && <div class="cf-turnstile" data-sitekey={siteKey} data-response-field-name="token" />}
@@ -61,6 +61,10 @@ const siteKey = turnstileSiteKey();
             <button class="btn btn-primary" type="submit">Send report</button>
             <a class="btn btn-secondary" href={`/s/${id}`}>Cancel</a>
           </div>
+          <p class="text-sm text-ink-2">
+            Own the copyright in this image? You can also send a formal notice to our agent. See{" "}
+            <a class="link" href="/copyright">Copyright</a>.
+          </p>
           <p class="text-sm text-ink-2">
             If you think a child is in danger, also contact the police or report it to the{" "}
             <a class="link" href="https://report.cybertip.org/" rel="noopener">NCMEC CyberTipline</a>{" "}
