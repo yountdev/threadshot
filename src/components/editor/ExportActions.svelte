@@ -81,8 +81,7 @@
       canSaveVideoAsGif({
         ...animatedItem,
         duration: animatedItem.duration ?? probedDurations[animatedItem.key] ?? undefined,
-      }) &&
-      editor.animatedStatus === "available"
+      })
   );
 
   // One export button; the format picks what it makes.
@@ -136,6 +135,9 @@
     }
   };
 
+  const pickerOpens = $derived(
+    isAnimated && !animatedItem && editor.animatedStatus === "available"
+  );
   const pickable = $derived(moving.filter((item) => animatedKind(item) === format));
   const pickAnimated = (item: EditorMedia) => {
     editor.showOnlyMedia(item.key, media.map((other) => other.key));
@@ -147,7 +149,7 @@
   const progressText = $derived(
     editor.animatedProgress === null
       ? "Rendering…"
-      : `Rendering ${Math.round(editor.animatedProgress * 100)}%`
+      : `Rendering ${Math.round(editor.animatedProgress * 100)}%…`
   );
 
   // One live region for all export buttons, stepped so screen readers aren't flooded.
@@ -163,12 +165,18 @@
 <!-- On small screens this sits between the preview and the options. -->
 <span class="sr-only" role="status">{renderStatus}</span>
 {#if formatOptions.length > 1}
-  <Segmented class="mb-2" label="Format" options={formatOptions} bind:value={chosenFormat} />
+  <Segmented
+    class="mb-2"
+    label="Format"
+    options={formatOptions} bind:value={() => format, (value) => (chosenFormat = value)}
+    disabled={editor.isDownloading}
+  />
 {/if}
 <div class="flex gap-2">
   <button
-    class="btn btn-primary min-w-0 flex-1 whitespace-nowrap tabular-nums"
-    aria-expanded={isAnimated && !animatedItem ? isPickingAnimated : undefined}
+    class="btn btn-primary min-w-0 flex-1 overflow-hidden whitespace-nowrap tabular-nums"
+    aria-controls={pickerOpens ? "animated-picker" : undefined}
+    aria-expanded={pickerOpens ? isPickingAnimated : undefined}
     disabled={!canDownload ||
       editor.isDownloading ||
       (isAnimated && editor.animatedStatus === "unavailable")}
@@ -179,8 +187,8 @@
       <Spinner />
       {progressText}
     {:else}
-      <FormatIcon size={20} weight="bold" aria-hidden="true" />
-      {primaryLabel}
+      <FormatIcon class="shrink-0" size={20} weight="bold" aria-hidden="true" />
+      <span class="truncate">{primaryLabel}</span>
     {/if}
   </button>
   {#if canShareImage && !isAnimated}
@@ -199,7 +207,7 @@
 
 {#if isAnimated && editor.animatedStatus === "unavailable"}
   <p class="pt-1 text-sm text-ink-2">
-    {format.toUpperCase()} export isn't available right now. Try again in a minute.
+    {format.toUpperCase()} export isn't available right now. Try again later.
   </p>
 {/if}
 
@@ -216,7 +224,7 @@
 {/if}
 
 {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}
-  <div class="box mt-2 p-4">
+  <div id="animated-picker" class="box mt-2 p-4">
     <p class="text-sm text-ink-2">
       An animated export shows one GIF or video and no other pictures. Pick it:
     </p>
@@ -255,17 +263,15 @@
           Making link…
         {:else}
           <LinkSimple size={18} weight="bold" aria-hidden="true" />
-          Get a link
+          {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
         {/if}
       </button>
     {/if}
     {#if canUpload}
       <button
         class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
-        aria-label="Upload to photo service"
         disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
         onclick={editor.uploadToPhotoService}
-        title="Upload to photo service"
         type="button"
       >
         {#if editor.isUploading}
@@ -273,7 +279,7 @@
           Uploading…
         {:else}
           <CloudArrowUp size={18} weight="bold" aria-hidden="true" />
-          Photo service
+          <span><span class="sr-only">Upload to </span>Photo service</span>
         {/if}
       </button>
     {/if}

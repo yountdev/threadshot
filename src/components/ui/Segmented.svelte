@@ -6,6 +6,7 @@
     options: readonly { value: T; text: string }[];
     value: T;
     class?: string;
+    disabled?: boolean;
   }
 
   let {
@@ -13,6 +14,7 @@
     options,
     value = $bindable(),
     class: className = "",
+    disabled = false,
   }: Props = $props();
 
   const uid = $props.id();
@@ -34,8 +36,10 @@
           value === option.value
             ? "bg-ink text-white"
             : "bg-white text-ink hover:bg-canvas active:bg-line",
+          "disabled:cursor-not-allowed disabled:opacity-50",
         ]}
         aria-checked={value === option.value}
+        {disabled}
         onclick={() => (value = option.value)}
         role="radio"
         tabindex={radioTabIndex(index, checkedIndex)}
