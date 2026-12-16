@@ -16,9 +16,9 @@ export interface SplitPlan {
 
 const findBody = (root: ParentNode) => root.querySelector<HTMLElement>("[data-post-body]");
 
-// Room each image needs past its header for the "1/3" marker and the card's
-// bottom padding.
-const PART_EXTRA = 44;
+// Room each image needs past its header for the "1/3" marker, the card's
+// bottom padding and the post's padding once the posts above it are hidden.
+const PART_EXTRA = 56;
 // The smallest share of a part left for text, however tall the header.
 const MIN_BUDGET = 160;
 
@@ -51,15 +51,34 @@ export const planSplit = (root: HTMLElement, limit: number): SplitPlan | null =>
       (element) => !element.parentElement?.closest("[data-split-first]") && box(element).top < tops[0]
     )
   );
-  // Below the text, every image keeps the watermark; the rest is on the last.
+  // Below the text, every image keeps the watermark and the rows around it,
+  // up to the outermost that starts below the text; the rest is on the last.
+  const keptRows = new Set<Element>();
+  for (const element of card.querySelectorAll("[data-split-keep]")) {
+    if (box(element).top < end) {
+      continue;
+    }
+    let row = element;
+    while (row.parentElement && row.parentElement !== card && box(row.parentElement).top >= end) {
+      row = row.parentElement;
+    }
+    keptRows.add(row);
+  }
   const kept = sum(
-    Array.from(card.querySelectorAll("[data-split-keep]")).filter((element) => box(element).top >= end)
+    Array.from(keptRows).filter((row) => !Array.from(keptRows).some((other) => other !== row && other.contains(row)))
   );
+  // Media or replies can make a card tall, but a split only helps when the
+  // text alone is taller than one image.
+  if (end - tops[0] <= limit) {
+    return null;
+  }
   const header = Math.max(0, tops[0] - first);
-  heights[0] += first;
-  heights[heights.length - 1] += Math.max(0, card.offsetHeight - end - kept);
   const budget = Math.max(MIN_BUDGET, limit - header - kept - PART_EXTRA);
+  // What follows the text is on the last image whatever the split, so it
+  // weighs on how the paragraphs are spread but not on how many images.
+  heights[0] += first;
   const parts = Math.min(MAX_PARTS, partsNeeded(heights, budget));
+  heights[heights.length - 1] += Math.max(0, card.offsetHeight - end - kept);
   const groups = groupParagraphs(heights, parts);
   return groups.length > 1 ? { body, blocks, groups } : null;
 };

@@ -27,25 +27,30 @@
 
   // The parts are measured again whenever the preview changes or resizes,
   // since the preview itself is swapped out when the frame goes on or off.
+  // Exports change the page every frame while the preview stays the same.
+  const isExporting = $derived(
+    editor.isCapturingParts || editor.isDownloading || editor.animatedProgress !== null
+  );
   $effect(() => {
     const limit = editor.splitLimit;
     const canSplit = editor.canSplit;
-    const capturing = editor.isCapturingParts;
+    if (isExporting) {
+      return;
+    }
     let frame = 0;
-    let observed: HTMLElement | null = null;
+    let observed: Element[] = [];
     const resized = new ResizeObserver(() => schedule());
     const measure = () => {
       frame = 0;
-      if (capturing) {
-        return;
-      }
       const preview = document.getElementById(PREVIEW_ID);
-      if (preview !== observed) {
+      // The card can grow inside a frame that keeps its size, so both are watched.
+      const watched = [preview, preview?.querySelector(".ap")].filter((node): node is Element => Boolean(node));
+      if (watched.length !== observed.length || watched.some((node, index) => node !== observed[index])) {
         resized.disconnect();
-        if (preview) {
-          resized.observe(preview);
+        for (const node of watched) {
+          resized.observe(node);
         }
-        observed = preview;
+        observed = watched;
       }
       const plan = preview && canSplit ? planSplit(preview, limit) : null;
       editor.splitParts = plan ? plan.groups.length : 1;
