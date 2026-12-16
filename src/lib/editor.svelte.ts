@@ -9,6 +9,7 @@ import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated"
 import { captureOptions } from "./capture";
 import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
+import { zipFiles } from "./zip";
 import { canShareFile, fitShareImage, isTouchDevice } from "./exportFile";
 import {
   formatCommentTimestamp,
@@ -110,6 +111,9 @@ type Delivery = Exclude<ExportDelivery, "none">;
 // Start values come from the style defaults, which style links and the
 // built-in styles also use.
 const initial = <T>(key: SavedOption) => STYLE_DEFAULTS[key] as T;
+
+// More images than this download as one ZIP.
+const ZIP_FROM = 3;
 
 // Shared editor state. The editor is a single client-only island, so one
 // module-level instance is enough.
@@ -217,10 +221,22 @@ class EditorState {
   isOverCap = $derived(this.mediaCap !== null && this.postMedia.length > this.mediaCap);
   isMediaCapped = $derived(this.mediaCap !== null && !this.splitPhotos);
 
+  // Pictures left out only because they didn't fit, brought back when the
+  // post goes out one picture per image.
+  private cappedMedia: string[] = [];
+
   // Leaves out the pictures past the cap, so the picker matches the image.
   capMedia = () => {
-    if (this.isMediaCapped && this.mediaCap !== null && this.shownPostMedia.length > this.mediaCap) {
-      this.hiddenMedia = [...this.hiddenMedia, ...this.shownPostMedia.slice(this.mediaCap)];
+    if (!this.isMediaCapped) {
+      const capped = this.cappedMedia;
+      this.cappedMedia = [];
+      if (capped.length) {
+        this.hiddenMedia = this.hiddenMedia.filter((key) => !capped.includes(key));
+      }
+    } else if (this.mediaCap !== null && this.shownPostMedia.length > this.mediaCap) {
+      const extra = this.shownPostMedia.slice(this.mediaCap);
+      this.cappedMedia = [...this.cappedMedia, ...extra];
+      this.hiddenMedia = [...this.hiddenMedia, ...extra];
     }
   };
 
@@ -502,7 +518,17 @@ class EditorState {
   };
 
   // Browsers can drop downloads started in the same instant, so they're spaced.
+  // Past a few, they ask before letting a site save more, or quietly stop,
+  // so a longer set comes as one ZIP.
   private saveFiles = async (blobs: Blob[], names: string[]) => {
+    if (blobs.length > ZIP_FROM) {
+      const entries = await Promise.all(
+        blobs.map(async (blob, index) => ({ name: names[index], data: new Uint8Array(await blob.arrayBuffer()) }))
+      );
+      const zipName = names[0].replace(/-1\.[^.]+$/, ".zip");
+      downloadBlob(new Blob([zipFiles(entries)], { type: "application/zip" }), zipName);
+      return "download" as const;
+    }
     for (const [index, blob] of blobs.entries()) {
       if (index) {
         await new Promise((resolve) => setTimeout(resolve, 400));

@@ -140,8 +140,10 @@
     format === "png"
       ? isTouch
         ? shareLabel
-        : editor.exportParts > 1
-          ? `Download ${editor.exportParts} PNGs`
+        : editor.exportParts > 3
+          ? `Download ${editor.exportParts} PNGs as ZIP`
+          : editor.exportParts > 1
+            ? `Download ${editor.exportParts} PNGs`
           : "Download PNG"
       : editor.animatedStatus === "signin"
         ? `Sign in to ${verb.toLowerCase()} ${format.toUpperCase()}`
@@ -174,6 +176,10 @@
     isPickingAnimated = false;
     editor.downloadAnimated(animatedKind(item));
   };
+  const pictureLayouts = [
+    { value: "together", text: "All in one" },
+    { value: "each", text: "One per picture" },
+  ] as const;
   const canUpload = $derived(Boolean(account.user?.photoUploadEnabled && editor.post));
 
   const progressText = $derived(
@@ -199,6 +205,16 @@
     class="mb-2"
     label="Format"
     options={formatOptions} bind:value={() => format, (value) => (chosenFormat = value)}
+    disabled={editor.isDownloading}
+  />
+{/if}
+{#if editor.postMedia.length > 1 && !isAnimated}
+  <!-- Several pictures can go out as a carousel, one picture on each image. -->
+  <Segmented
+    class="mb-2"
+    label="Images"
+    options={pictureLayouts}
+    bind:value={() => (editor.splitPhotos ? "each" : "together"), (value) => (editor.splitPhotos = value === "each")}
     disabled={editor.isDownloading}
   />
 {/if}
@@ -239,20 +255,6 @@
   <p class="pt-1 text-sm text-ink-2">
     {format.toUpperCase()} export isn't available right now. Try again later.
   </p>
-{/if}
-
-{#if editor.postMedia.length > 1 && !isAnimated}
-  <!-- Several pictures read better as a carousel, one picture on each image. -->
-  <div class="mt-1">
-    <Switch label="One image per picture" bind:checked={editor.splitPhotos} />
-    {#if editor.splitPhotos}
-      <p class="pb-1 text-sm text-ink-2">
-        {editor.photoParts > 1
-          ? `${editor.photoParts} images, each with the post and one picture.`
-          : "Choose 2 or more pictures to get one image for each."}
-      </p>
-    {/if}
-  </div>
 {/if}
 
 {#if editor.splitParts > 1 && !isAnimated && !editor.isSplittingPhotos}
