@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 
 import { unavailable } from "../../../../../server/accounts";
 import { imageHeaders, requireAdmin, shareStore } from "../../../../../server/shares";
-import { isShareId, shareKey, UNDER_CHILD_SAFETY_SQL } from "../../../../../server/sharesCore";
+import { isShareId, partCount, partParam, shareKey, UNDER_CHILD_SAFETY_SQL } from "../../../../../server/sharesCore";
 
 // Any link's image while it's still in shares/, held ones included, for
 // review. Preserved images and shares with open child-safety reports are never shown here.
@@ -18,16 +18,17 @@ export const GET: APIRoute = async (context) => {
   }
   try {
     const share = await auth.db
-      .prepare(`SELECT ${UNDER_CHILD_SAFETY_SQL} AS restricted FROM shares WHERE id = ?`)
+      .prepare(`SELECT ${UNDER_CHILD_SAFETY_SQL} AS restricted, parts FROM shares WHERE id = ?`)
       .bind(id)
-      .first<{ restricted: number }>();
+      .first<{ restricted: number; parts: number }>();
     if (!share) {
       return new Response(null, { status: 404 });
     }
     if (share.restricted) {
       return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
-    const object = await store.get(shareKey(id));
+    const part = partParam(context.url.searchParams.get("part"), partCount(share.parts));
+    const object = part === null ? null : await store.get(shareKey(id, part));
     if (!object) {
       return new Response(null, { status: 404 });
     }

@@ -107,6 +107,8 @@ class ExportError extends Error {
 }
 
 type Delivery = Exclude<ExportDelivery, "none">;
+// Picks the capture scale from the preview's size and the export's own scale.
+type Fit = (width: number, height: number, scale: number) => number;
 
 // Start values come from the style defaults, which style links and the
 // built-in styles also use.
@@ -267,7 +269,7 @@ class EditorState {
   // Alt text for the card on screen, and the start of the export's file name.
   alt = $state<AltResult | null>(null);
   // The public link just made with "Get a link", shown in its own dialog.
-  shareLink = $state<{ id: string; url: string; expiresAt: number } | null>(null);
+  shareLink = $state<{ id: string; url: string; expiresAt: number; parts: number } | null>(null);
   isSharing = $state(false);
   // The link from "Upload to photo service", kept until the next upload.
   photoLink = $state<string | null>(null);
@@ -549,7 +551,7 @@ class EditorState {
   };
 
   // A frame asks for its network's width in pixels.
-  private capturePng = (fit?: (width: number, height: number, scale: number) => number) => {
+  private capturePng = (fit?: Fit) => {
     const node = this.findPreview();
     const scale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
     return domToBlob(
@@ -567,11 +569,11 @@ class EditorState {
     await this.settle();
   };
 
-  // Get a link and the photo service take one image of the whole post.
-  private captureWhole = async (fit?: (width: number, height: number, scale: number) => number) => {
+  // The photo service takes one image of the whole post.
+  private captureWhole = async () => {
     try {
       await this.holdPreview();
-      return await this.capturePng(fit);
+      return await this.capturePng();
     } finally {
       this.isCapturingParts = false;
     }
@@ -585,7 +587,7 @@ class EditorState {
   };
 
   // Each picture gets an image of its own, with the rest of the post around it.
-  private capturePhotoParts = async (): Promise<Blob[]> => {
+  private capturePhotoParts = async (fit?: Fit): Promise<Blob[]> => {
     const node = this.findPreview();
     const keys = this.shownPostMedia;
     const hidden = this.hiddenMedia;
@@ -598,7 +600,7 @@ class EditorState {
         this.photoPart = index;
         await this.settle();
         await imagesLoaded(node);
-        blobs.push(await this.capturePng());
+        blobs.push(await this.capturePng(fit));
       }
     } finally {
       this.hiddenMedia = hidden;
@@ -610,9 +612,9 @@ class EditorState {
     return blobs;
   };
 
-  private captureParts = async (): Promise<Blob[]> => {
+  private captureParts = async (fit?: Fit): Promise<Blob[]> => {
     if (this.isSplittingPhotos) {
-      return this.capturePhotoParts();
+      return this.capturePhotoParts(fit);
     }
     const node = this.findPreview();
     await this.holdPreview();
@@ -621,13 +623,13 @@ class EditorState {
       // Planned again from the preview as it is now, in case it changed since.
       const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
       if (!plan) {
-        return [await this.capturePng()];
+        return [await this.capturePng(fit)];
       }
       for (const index of plan.groups.keys()) {
         const restore = showPart(node, plan, index);
         try {
           await this.settle();
-          blobs.push(await this.capturePng());
+          blobs.push(await this.capturePng(fit));
         } finally {
           restore();
         }
@@ -657,8 +659,8 @@ class EditorState {
     }
   };
 
-  // Uploads the PNG and makes a public page for it, recorded in history like
-  // a download.
+  // Uploads the images, split like the download, and makes a public page
+  // for them, recorded in history like a download.
   getLink = async () => {
     if (!account.isSignedIn) {
       account.openSheet("Public links need an account. It's free.");
@@ -672,12 +674,15 @@ class EditorState {
     try {
       const post = this.post;
       const altText = this.alt.text;
-      const image = await fitShareImage(await this.captureWhole(shareScale));
+      const images: Blob[] = [];
+      for (const blob of await this.captureParts(shareScale)) {
+        images.push(await fitShareImage(blob));
+      }
       const exportId = await account.recordExport(
         { ...post, kind: "png", settings: this.defaultsSnapshot() },
-        wantsThumbnail() ? () => thumbnailFromBlob(image) : undefined
+        wantsThumbnail() ? () => thumbnailFromBlob(images[0]) : undefined
       );
-      this.shareLink = await account.createShare({ ...post, altText, exportId }, image);
+      this.shareLink = await account.createShare({ ...post, altText, exportId }, images);
     } catch (error) {
       alertError(error);
     } finally {

@@ -16,7 +16,7 @@ import {
   withinEditsSql,
 } from "../../../../server/historyCore";
 import { fail, json, readJson } from "../../../../server/http";
-import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
+import { deleteShareImages, deleteSharesSql, type ShareImages } from "../../../../server/shares";
 import { deleteThumbnails } from "../../../../server/thumbnails";
 
 // Pins or unpins an entry, or replaces its tags.
@@ -160,7 +160,7 @@ export const DELETE: APIRoute = async (context) => {
         .bind(id, auth.userId),
     ]);
     const row = deleted.results[0] as { has_thumbnail: number } | undefined;
-    const shareIds = (shares.results as { id: string }[]).map((share) => share.id);
+    const shareIds = shares.results as ShareImages[];
     if (shareIds.length > 0) {
       context.locals.cfContext.waitUntil(deleteShareImages(shareIds).catch(() => undefined));
     }

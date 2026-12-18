@@ -101,7 +101,7 @@
         {copyState === "failed" ? "Couldn't copy. Select the link instead." : ""}
       </p>
       <p class="text-sm leading-relaxed text-ink-2">
-        Anyone with the link can see the image and its alt text. {expires}. You can
+        Anyone with the link can see {link.parts > 1 ? `all ${link.parts} images` : "the image"} and the alt text. {expires}. You can
         delete it sooner from your history. It won't show up in search engines.
       </p>
       <div class="flex flex-wrap gap-2">

@@ -15,7 +15,7 @@ import {
   toExport,
 } from "../../../../server/historyCore";
 import { fail, json, readJson } from "../../../../server/http";
-import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
+import { deleteShareImages, deleteSharesSql, type ShareImages } from "../../../../server/shares";
 import { deleteAllThumbnails } from "../../../../server/thumbnails";
 
 // History, newest first, a page at a time. Pinned entries come apart from
@@ -105,7 +105,7 @@ export const DELETE: APIRoute = async (context) => {
       auth.db.prepare("DELETE FROM exports WHERE user_id = ? RETURNING has_thumbnail").bind(auth.userId),
       auth.db.prepare("DELETE FROM tags WHERE user_id = ?").bind(auth.userId),
     ]);
-    const shareIds = (shares.results as { id: string }[]).map((share) => share.id);
+    const shareIds = shares.results as ShareImages[];
     const hasThumbnails = (deletedExports.results as { has_thumbnail: number }[]).some(
       (row) => row.has_thumbnail === 1
     );

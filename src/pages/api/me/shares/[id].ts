@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 
 import { requireUser, unavailable } from "../../../../server/accounts";
 import { fail, json } from "../../../../server/http";
-import { deleteShareImages, deleteSharesSql } from "../../../../server/shares";
+import { deleteShareImages, deleteSharesSql, type ShareImages } from "../../../../server/shares";
 import { isShareId, UNDER_CHILD_SAFETY_SQL } from "../../../../server/sharesCore";
 
 // Takes one link down. The page then says its owner deleted it.
@@ -19,7 +19,7 @@ export const DELETE: APIRoute = async (context) => {
     const row = await auth.db
       .prepare(deleteSharesSql("id = ? AND user_id = ?"))
       .bind(id, auth.userId)
-      .first<{ id: string }>();
+      .first<ShareImages>();
     if (!row) {
       const held = await auth.db
         .prepare(`SELECT 1 AS ok FROM shares WHERE id = ? AND user_id = ? AND (status = 'held' OR ${UNDER_CHILD_SAFETY_SQL})`)
@@ -29,7 +29,7 @@ export const DELETE: APIRoute = async (context) => {
         ? fail(409, "This link is being reviewed after a report, so it can't be deleted yet.")
         : fail(404, "That link isn't yours or is already gone.");
     }
-    context.locals.cfContext.waitUntil(deleteShareImages([id]).catch(() => undefined));
+    context.locals.cfContext.waitUntil(deleteShareImages([row]).catch(() => undefined));
     return json({ deleted: true });
   } catch {
     return unavailable();

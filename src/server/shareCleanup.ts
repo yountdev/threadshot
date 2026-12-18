@@ -7,12 +7,12 @@ import { HOUR_MS } from "../lib/time.ts";
 import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
 import {
   DELETED_KEEP_MS,
-  isShareId,
   LIVE_STATUSES,
   preservedKey,
   UNDER_CHILD_SAFETY_SQL,
   REMOVED_KEEP_MS,
-  shareKey,
+  shareIdFromKey,
+  shareKeys,
   SHARE_UPLOAD_WINDOW_MS,
   UP_STATUSES,
 } from "./sharesCore.ts";
@@ -30,7 +30,12 @@ export interface ShareCleanupResult {
   orphans: number;
 }
 
-const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+interface Row {
+  id: string;
+  parts?: number;
+}
+
+const ids = (rows: Row[]) => rows.map((row) => row.id);
 
 // R2 deletes at most 1000 keys at a time.
 const deleteKeys = async (bucket: CleanupBucket, keys: string[]) => {
@@ -47,46 +52,47 @@ export const cleanupShares = async (
 ): Promise<ShareCleanupResult> => {
   // Links past their 30 days: the image goes, the row stays a while so the
   // page can say it expired.
-  const expired = ids(
-    (
+  const expired = (
       await db
         .prepare(
           `UPDATE shares SET status = 'expired' WHERE id IN (
              SELECT id FROM shares WHERE status IN ${LIVE_STATUSES} AND expires_at <= ?
                AND NOT ${UNDER_CHILD_SAFETY_SQL} LIMIT ?)
-           RETURNING id`
+           RETURNING id, parts`
         )
         .bind(now, BATCH)
-        .all<{ id: string }>()
-    ).results
-  );
+        .all<Row>()
+    ).results;
   // Links whose image never arrived.
-  const abandoned = ids(
-    (
+  const abandoned = (
       await db
         .prepare(
           `UPDATE shares SET status = 'deleted' WHERE id IN (
              SELECT id FROM shares WHERE status IN ('pending', 'uploading') AND created_at <= ? LIMIT ?)
-           RETURNING id`
+           RETURNING id, parts`
         )
         .bind(now - SHARE_UPLOAD_WINDOW_MS - SWEEP_GRACE_MS, BATCH)
-        .all<{ id: string }>()
-    ).results
-  );
+        .all<Row>()
+    ).results;
   const gone = [...expired, ...abandoned];
-  await deleteKeys(bucket, gone.map(shareKey));
+  await deleteKeys(
+    bucket,
+    gone.flatMap((row) => shareKeys(row.id, row.parts))
+  );
 
   // Removal records and preserved images are kept for a year; everything
   // else for 30 days after it would have expired.
-  const preserved = ids(
-    (
-      await db
-        .prepare("SELECT id FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?")
-        .bind(now - REMOVED_KEEP_MS, BATCH)
-        .all<{ id: string }>()
-    ).results
+  const preservedRows = (
+    await db
+      .prepare("SELECT id, parts FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?")
+      .bind(now - REMOVED_KEEP_MS, BATCH)
+      .all<Row>()
+  ).results;
+  const preserved = ids(preservedRows);
+  await deleteKeys(
+    bucket,
+    preservedRows.flatMap((row) => shareKeys(row.id, row.parts, preservedKey))
   );
-  await deleteKeys(bucket, preserved.map(preservedKey));
   let purged = (
     await db
       .prepare("DELETE FROM shares WHERE id IN (SELECT value FROM json_each(?)) RETURNING id")
@@ -113,10 +119,13 @@ export const cleanupShares = async (
   let finished = false;
   for (let page = 0; page < SWEEP_PAGES && !finished; page++) {
     const listing = await bucket.list({ prefix: "shares/", startAfter, limit: BATCH });
-    const candidates = listing.objects
+    const keys = listing.objects
       .filter((object) => now - object.uploaded.getTime() >= SWEEP_GRACE_MS)
-      .map((object) => object.key.slice("shares/".length))
-      .filter(isShareId);
+      .flatMap((object) => {
+        const id = shareIdFromKey(object.key);
+        return id ? [{ id, key: object.key }] : [];
+      });
+    const candidates = [...new Set(keys.map((entry) => entry.id))];
     if (candidates.length > 0) {
       const { results } = await db
         .prepare(
@@ -126,9 +135,9 @@ export const cleanupShares = async (
         .bind(JSON.stringify(candidates), now)
         .all<{ id: string }>();
       const kept = new Set(ids(results));
-      const stale = candidates.filter((id) => !kept.has(id));
+      const stale = keys.filter((entry) => !kept.has(entry.id)).map((entry) => entry.key);
       if (stale.length > 0) {
-        await bucket.delete(stale.map(shareKey));
+        await bucket.delete(stale);
         orphans += stale.length;
       }
     }

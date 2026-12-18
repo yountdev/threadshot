@@ -443,16 +443,32 @@ class AccountStore {
     return recorded.then(({ id }) => id);
   };
 
-  // Makes a public link in two steps: the link, then its image.
-  createShare = async (share: NewShare, image: Blob) => {
-    const { id, expiresAt } = await send<{ id: string; expiresAt: number }>("/api/me/shares", "POST", share);
-    const res = await request(`/api/me/shares/${encodeURIComponent(id)}/image`, {
-      method: "PUT",
-      headers: { "Content-Type": image.type },
-      body: image,
+  // Makes a public link in steps: the link, the images after the first,
+  // then the first, which puts the link live.
+  createShare = async (share: NewShare, images: Blob[]) => {
+    const { id, expiresAt } = await send<{ id: string; expiresAt: number }>("/api/me/shares", "POST", {
+      ...share,
+      ...(images.length > 1 ? { parts: images.length } : {}),
     });
+    const put = (image: Blob, part: number) =>
+      request(`/api/me/shares/${encodeURIComponent(id)}/image${part > 1 ? `?part=${part}` : ""}`, {
+        method: "PUT",
+        headers: { "Content-Type": image.type },
+        body: image,
+      });
+    for (const [index, image] of images.entries()) {
+      if (index) {
+        await put(image, index + 1);
+      }
+    }
+    const res = await put(images[0], 1);
     const data: { expiresAt?: number } = await res.json().catch(() => ({}));
-    return { id, url: new URL(`/s/${id}`, location.origin).href, expiresAt: data.expiresAt ?? expiresAt };
+    return {
+      id,
+      url: new URL(`/s/${id}`, location.origin).href,
+      expiresAt: data.expiresAt ?? expiresAt,
+      parts: images.length,
+    };
   };
 
   // Sends the image to the photo service and returns its link.

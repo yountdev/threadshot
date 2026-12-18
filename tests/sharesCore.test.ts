@@ -10,6 +10,13 @@ import {
   isReportReason,
   isShareId,
   newShareId,
+  partCount,
+  partParam,
+  SHARE_MAX_PARTS,
+  shareIdFromKey,
+  shareKey,
+  shareKeys,
+  preservedKey,
   quotaRefusal,
   REPORT_DETAILS_MAX,
   SHARE_DAILY_CAP,
@@ -125,6 +132,7 @@ test("cleanShareEntry canonicalises a valid entry", () => {
     title: "First tweet",
     altText: "A tweet that says hello",
     exportId: "abc_123-x",
+    parts: 1,
   });
 });
 
@@ -242,4 +250,42 @@ test("expiresIn counts down whole days", async () => {
   assert.equal(expiresIn(now + 2 * day, now), "Expires in 2 days");
   assert.equal(expiresIn(now + 0.8 * day, now), "Expires tomorrow");
   assert.equal(expiresIn(now + 0.2 * day, now), "Expires today");
+});
+
+test("a link's images are keyed by part, the first at the plain key", () => {
+  assert.equal(shareKey("abcdefgh"), "shares/abcdefgh");
+  assert.equal(shareKey("abcdefgh", 1), "shares/abcdefgh");
+  assert.equal(shareKey("abcdefgh", 3), "shares/abcdefgh/3");
+  assert.deepEqual(shareKeys("abcdefgh", 3), ["shares/abcdefgh", "shares/abcdefgh/2", "shares/abcdefgh/3"]);
+  assert.deepEqual(shareKeys("abcdefgh", undefined), ["shares/abcdefgh"]);
+  assert.deepEqual(shareKeys("abcdefgh", 2, preservedKey), ["preserved/abcdefgh", "preserved/abcdefgh/2"]);
+});
+
+test("part counts and part numbers stay in range", () => {
+  assert.equal(partCount(5), 5);
+  assert.equal(partCount(0), 1);
+  assert.equal(partCount(SHARE_MAX_PARTS + 1), 1);
+  assert.equal(partCount("3"), 1);
+  assert.equal(partParam(null, 3), 1);
+  assert.equal(partParam("3", 3), 3);
+  assert.equal(partParam("4", 3), null);
+  assert.equal(partParam("0", 3), null);
+  assert.equal(partParam("2.5", 3), null);
+});
+
+test("image keys map back to their link", () => {
+  assert.equal(shareIdFromKey("shares/abcdefgh"), "abcdefgh");
+  assert.equal(shareIdFromKey("shares/abcdefgh/2"), "abcdefgh");
+  assert.equal(shareIdFromKey(`shares/abcdefgh/${SHARE_MAX_PARTS + 1}`), null);
+  assert.equal(shareIdFromKey("shares/abcdefgh/1"), "abcdefgh");
+  assert.equal(shareIdFromKey("shares/AAAAAAAA"), null);
+  assert.equal(shareIdFromKey("other/abcdefgh"), null);
+});
+
+test("a new link asks for a sane number of images", () => {
+  const body = { sourceUrl: "https://x.com/a/status/1", title: "t", altText: "alt" };
+  assert.equal(cleanShareEntry(body)?.parts, 1);
+  assert.equal(cleanShareEntry({ ...body, parts: 9 })?.parts, 9);
+  assert.equal(cleanShareEntry({ ...body, parts: 0 }), null);
+  assert.equal(cleanShareEntry({ ...body, parts: SHARE_MAX_PARTS + 1 }), null);
 });

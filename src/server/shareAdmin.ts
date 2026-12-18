@@ -1,8 +1,9 @@
 // What the owner can do from /admin/shares: review reports and take links
 // down. Every action takes rows first and images second, like the deletes.
 
-import { deleteShareImages, shareStore } from "./shares";
-import { LIVE_STATUSES, preservedKey, shareKey, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
+import { deleteShareImages, type ShareImages, shareStore } from "./shares";
+import { toHex } from "./authCore";
+import { LIVE_STATUSES, partCount, preservedKey, shareKey, shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
 
 const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -37,9 +38,9 @@ export const runAdminAction = async (
   now: number
 ): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> => {
   const share = await db
-    .prepare("SELECT id, user_id, status, md5, expires_at FROM shares WHERE id = ?")
+    .prepare("SELECT id, user_id, status, md5, expires_at, parts FROM shares WHERE id = ?")
     .bind(id)
-    .first<{ id: string; user_id: string; status: string; md5: string | null; expires_at: number }>();
+    .first<{ id: string; user_id: string; status: string; md5: string | null; expires_at: number; parts: number }>();
   if (!share) {
     return { ok: false, status: 404, error: "No link with that id." };
   }
@@ -68,15 +69,27 @@ export const runAdminAction = async (
     const store = shareStore();
     // Material reported to NCMEC must be kept for a year (18 U.S.C. 2258A(h)),
     // somewhere the public can't reach.
+    const parts = partCount(share.parts);
     let preserved = false;
     if (csam && store && (share.status === "live" || share.status === "held")) {
-      const object = await store.get(shareKey(id));
-      if (object) {
-        const bytes = await new Response(object.body).arrayBuffer();
-        await store.put(preservedKey(id), bytes, {
-          httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
-        });
-        preserved = true;
+      for (let part = 1; part <= parts; part++) {
+        const object = await store.get(shareKey(id, part));
+        if (object) {
+          const bytes = await new Response(object.body).arrayBuffer();
+          await store.put(preservedKey(id, part), bytes, {
+            httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
+          });
+          preserved = true;
+        }
+      }
+    }
+    // Every image of a split link is blocked, not only the first.
+    const md5s = new Set(share.md5 ? [share.md5] : []);
+    if (store && parts > 1) {
+      for (const object of await Promise.all(shareKeys(id, parts).slice(1).map((key) => store.head(key)))) {
+        if (object?.checksums?.md5) {
+          md5s.add(toHex(object.checksums.md5));
+        }
       }
     }
     const reason = csam ? "child-safety" : "rules";
@@ -89,6 +102,11 @@ export const runAdminAction = async (
         )
         .bind(now, reason, preserved ? 1 : 0, id),
     ];
+    for (const md5 of md5s) {
+      if (md5 !== share.md5) {
+        statements.push(blockStatement(db, "md5", md5, reason, now));
+      }
+    }
     if (share.md5) {
       statements.push(blockStatement(db, "md5", share.md5, reason, now));
       // Other links to the very same image go too, unless they need individual child-safety preservation.
@@ -96,7 +114,7 @@ export const runAdminAction = async (
         db
           .prepare(
             `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'same image'
-             WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id`
+             WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
           )
           .bind(now, share.md5, id)
       );
@@ -107,7 +125,7 @@ export const runAdminAction = async (
         db
           .prepare(
             `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
-             WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id`
+             WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
           )
           .bind(now, share.user_id, id)
       );
@@ -117,16 +135,20 @@ export const runAdminAction = async (
       results = await db.batch(statements);
     } catch (error) {
       if (preserved && store) {
-        await store.delete(preservedKey(id)).catch(() => undefined);
+        await store.delete(shareKeys(id, parts, preservedKey)).catch(() => undefined);
       }
       throw error;
     }
     const others = results
       .slice(2)
-      .flatMap((result) => result.results as { id?: string }[])
-      .flatMap((row) => (typeof row.id === "string" ? [row.id] : []));
-    await resolveManyReports(db, others, now);
-    await deleteShareImages([id, ...others]);
+      .flatMap((result) => result.results as Partial<ShareImages>[])
+      .flatMap((row) => (typeof row.id === "string" ? [{ id: row.id, parts: row.parts }] : []));
+    await resolveManyReports(
+      db,
+      others.map((other) => other.id),
+      now
+    );
+    await deleteShareImages([{ id, parts }, ...others]);
     if (!csam) {
       return { ok: true, message: "Removed. The same image can't be shared again." };
     }
@@ -144,13 +166,14 @@ export const runAdminAction = async (
       db
         .prepare(
           `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
-           WHERE user_id = ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id`
+           WHERE user_id = ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
         )
         .bind(now, share.user_id),
     ]);
-    const removedIds = (removed.results as { id: string }[]).map((row) => row.id);
+    const removedRows = removed.results as ShareImages[];
+    const removedIds = removedRows.map((row) => row.id);
     await resolveManyReports(db, removedIds, now);
-    await deleteShareImages(removedIds);
+    await deleteShareImages(removedRows);
     return { ok: true, message: `Account blocked; ${removedIds.length} link(s) taken down.` };
   }
 

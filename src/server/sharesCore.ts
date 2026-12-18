@@ -45,8 +45,37 @@ export const newShareId = () => {
 export const isShareId = (input: unknown): input is string =>
   typeof input === "string" && SHARE_ID.test(input);
 
-export const shareKey = (id: string) => `shares/${id}`;
-export const preservedKey = (id: string) => `preserved/${id}`;
+// A link holds up to this many images, for a post split into parts.
+export const SHARE_MAX_PARTS = 20;
+
+// The first image keeps the plain key, so older links still work.
+export const shareKey = (id: string, part = 1) => (part > 1 ? `shares/${id}/${part}` : `shares/${id}`);
+export const preservedKey = (id: string, part = 1) => (part > 1 ? `preserved/${id}/${part}` : `preserved/${id}`);
+
+export const partCount = (parts: unknown) =>
+  typeof parts === "number" && Number.isInteger(parts) && parts >= 1 && parts <= SHARE_MAX_PARTS ? parts : 1;
+
+export const shareKeys = (id: string, parts: unknown, key = shareKey) =>
+  Array.from({ length: partCount(parts) }, (_, index) => key(id, index + 1));
+
+// The link id behind an image's key in shares/, or null.
+export const shareIdFromKey = (key: string) => {
+  const match = /^shares\/([^/]+)(?:\/(\d+))?$/.exec(key);
+  if (!match || !isShareId(match[1])) {
+    return null;
+  }
+  const part = match[2] === undefined ? 1 : Number(match[2]);
+  return part >= 1 && part <= SHARE_MAX_PARTS ? match[1] : null;
+};
+
+// Which image of a link a request asks for, from ?part=, or null.
+export const partParam = (input: string | null, parts: number) => {
+  if (input === null) {
+    return 1;
+  }
+  const part = /^\d{1,2}$/.test(input) ? Number(input) : 0;
+  return part >= 1 && part <= parts ? part : null;
+};
 
 export interface ShareEntry {
   platform: Platform;
@@ -54,6 +83,7 @@ export interface ShareEntry {
   title: string;
   altText: string;
   exportId: string | null;
+  parts: number;
 }
 
 const cleanAltText = (input: unknown) => {
@@ -78,7 +108,10 @@ export const cleanShareEntry = (body: Record<string, unknown>): ShareEntry | nul
     return null;
   }
   const exportId = typeof body.exportId === "string" && /^[\w-]{1,64}$/.test(body.exportId) ? body.exportId : null;
-  return { platform: source.platform, sourceUrl: source.url, title, altText, exportId };
+  if (body.parts !== undefined && partCount(body.parts) !== body.parts) {
+    return null;
+  }
+  return { platform: source.platform, sourceUrl: source.url, title, altText, exportId, parts: partCount(body.parts) };
 };
 
 export interface ImageInfo {
@@ -253,7 +286,7 @@ export const USER_QUOTA_SQL = `SELECT
 // Site-wide counts read many rows, so they're cached in KV for a while.
 export const SITE_STATS_SQL = `SELECT
   (SELECT COUNT(*) FROM shares WHERE created_at >= ?1) AS site_today,
-  (SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES})), 0) FROM shares WHERE status IN ${UP_STATUSES})
+  (SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0) FROM shares WHERE status IN ${UP_STATUSES})
     + (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE preserved = 1 AND status = 'removed') AS stored`;
 export const SITE_STATS_KEY = "shares:site-stats";
 export const SITE_STATS_TTL_SECONDS = 600;
@@ -261,8 +294,8 @@ export const SITE_STATS_TTL_SECONDS = 600;
 // The insert re-checks the account's caps, so parallel requests can't pass
 // them together.
 export const INSERT_SHARE_SQL = `INSERT INTO shares
-  (id, user_id, export_id, created_at, expires_at, status, platform, source_url, title, alt_text)
-  SELECT ?1, ?2, (SELECT id FROM exports WHERE id = ?3 AND user_id = ?2), ?4, ?5, 'pending', ?6, ?7, ?8, ?9
+  (id, user_id, export_id, created_at, expires_at, status, platform, source_url, title, alt_text, parts)
+  SELECT ?1, ?2, (SELECT id FROM exports WHERE id = ?3 AND user_id = ?2), ?4, ?5, 'pending', ?6, ?7, ?8, ?9, ?11
   WHERE (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND created_at >= ?10) < ${SHARE_DAILY_CAP}
     AND (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND status IN ${UP_STATUSES} AND expires_at > ?4) < ${SHARE_LIVE_MAX}
     AND NOT EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?2)`;
