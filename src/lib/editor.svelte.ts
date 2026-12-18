@@ -10,7 +10,7 @@ import { captureOptions } from "./capture";
 import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
 import { zipFiles } from "./zip";
-import { canShareFile, fitShareImage, isTouchDevice } from "./exportFile";
+import { canShareFile, fitShareImage, isTouchDevice, shareScale } from "./exportFile";
 import {
   formatCommentTimestamp,
   formatTimestamp,
@@ -549,11 +549,12 @@ class EditorState {
   };
 
   // A frame asks for its network's width in pixels.
-  private capturePng = () => {
+  private capturePng = (fit?: (width: number, height: number, scale: number) => number) => {
     const node = this.findPreview();
+    const scale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
     return domToBlob(
       node,
-      captureOptions(node, exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined))
+      captureOptions(node, fit ? fit(node.offsetWidth, node.offsetHeight, scale) : scale)
     );
   };
 
@@ -567,10 +568,10 @@ class EditorState {
   };
 
   // Get a link and the photo service take one image of the whole post.
-  private captureWhole = async () => {
+  private captureWhole = async (fit?: (width: number, height: number, scale: number) => number) => {
     try {
       await this.holdPreview();
-      return await this.capturePng();
+      return await this.capturePng(fit);
     } finally {
       this.isCapturingParts = false;
     }
@@ -671,7 +672,7 @@ class EditorState {
     try {
       const post = this.post;
       const altText = this.alt.text;
-      const image = await fitShareImage(await this.captureWhole());
+      const image = await fitShareImage(await this.captureWhole(shareScale));
       const exportId = await account.recordExport(
         { ...post, kind: "png", settings: this.defaultsSnapshot() },
         wantsThumbnail() ? () => thumbnailFromBlob(image) : undefined

@@ -1,5 +1,19 @@
-// The server's limit for a link's image. A PNG over it goes as a JPEG.
+// The server's limits for a link's image. A PNG over the byte limit goes as a JPEG.
 const SHARE_MAX_BYTES = 5 * 1024 * 1024;
+const SHARE_MAX_WIDTH = 4096;
+const SHARE_MAX_HEIGHT = 16384;
+// iOS Safari won't draw a canvas larger than this.
+const MAX_CANVAS_PIXELS = 16_777_216;
+
+// A long post in a frame makes a wide frame, which the usual export scale
+// would turn into an image past the link limits, so it's drawn smaller.
+export const shareScale = (width: number, height: number, scale: number) =>
+  Math.min(
+    scale,
+    (SHARE_MAX_WIDTH - 1) / width,
+    (SHARE_MAX_HEIGHT - 1) / height,
+    Math.sqrt(MAX_CANVAS_PIXELS / (width * height)) * 0.99
+  );
 
 export const fitShareImage = async (png: Blob) => {
   if (png.size <= SHARE_MAX_BYTES) {
