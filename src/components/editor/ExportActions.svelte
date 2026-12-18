@@ -12,12 +12,11 @@
   import { animatedKind, canSaveVideoAsGif, type AnimatedKind, type ExportKind } from "../../lib/animated";
   import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
-  import { planSplit } from "../../lib/splitCapture";
+  import { planSplit, showPart } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
   import Segmented from "../ui/Segmented.svelte";
   import Spinner from "../ui/Spinner.svelte";
-  import Switch from "../ui/Switch.svelte";
   import AltText from "./AltText.svelte";
   import type { EditorMedia } from "./media";
 
@@ -29,16 +28,28 @@
   // since the preview itself is swapped out when the frame goes on or off.
   // Exports change the page every frame while the preview stays the same.
   const isExporting = $derived(
-    editor.isCapturingParts || editor.isDownloading || editor.animatedProgress !== null
+    editor.isCapturingParts ||
+      editor.isDownloading ||
+      editor.isSharing ||
+      editor.isUploading ||
+      editor.animatedProgress !== null
   );
   $effect(() => {
     const limit = editor.splitLimit;
     const canSplit = editor.canSplit;
+    const showsPart = showsTextPart;
+    const pick = editor.previewPart;
     if (isExporting) {
       return;
     }
     let frame = 0;
     let observed: Element[] = [];
+    let restore: (() => void) | null = null;
+    const restorePreview = () => {
+      restore?.();
+      restore = null;
+    };
+    editor.restoreSplitPreview = restorePreview;
     const resized = new ResizeObserver(() => schedule());
     const measure = () => {
       frame = 0;
@@ -52,19 +63,30 @@
         }
         observed = watched;
       }
+      // Measured with the whole post showing.
+      restorePreview();
       const plan = preview && canSplit ? planSplit(preview, limit) : null;
       editor.splitParts = plan ? plan.groups.length : 1;
+      if (preview && plan && showsPart) {
+        restore = showPart(preview, plan, Math.min(pick, plan.groups.length - 1));
+      }
+      // The preview's own changes aren't a reason to measure again.
+      observer.takeRecords();
     };
     const schedule = () => {
       frame ||= requestAnimationFrame(measure);
     };
-    measure();
     const observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    measure();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       resized.disconnect();
+      restorePreview();
+      if (editor.restoreSplitPreview === restorePreview) {
+        editor.restoreSplitPreview = null;
+      }
     };
   });
   const shareLabel = $derived(editor.exportParts > 1 ? `Share ${editor.exportParts} images` : "Share image");
@@ -132,6 +154,11 @@
     chosenFormat !== "png" && animatedFormats.includes(chosenFormat) ? chosenFormat : "png"
   );
   const isAnimated = $derived(format !== "png");
+  // While splitting, the preview shows the picked part as it will export.
+  $effect(() => {
+    editor.isImageFormat = !isAnimated;
+  });
+  const showsTextPart = $derived(editor.splitText && !editor.isSplittingPhotos && !isAnimated);
   const FormatIcon = $derived(
     format === "gif" ? GifFrames : format === "mp4" ? FilmStrip : isTouch ? Export : DownloadSimple
   );
@@ -180,6 +207,10 @@
     { value: "together", text: "All in one" },
     { value: "each", text: "One per picture" },
   ] as const;
+  const textLayouts = $derived([
+    { value: "one", text: "One image" },
+    { value: "split", text: `${editor.splitParts} images` },
+  ] as const);
   const canUpload = $derived(Boolean(account.user?.photoUploadEnabled && editor.post));
 
   const progressText = $derived(
@@ -215,6 +246,16 @@
     label="Images"
     options={pictureLayouts}
     bind:value={() => (editor.splitPhotos ? "each" : "together"), (value) => (editor.splitPhotos = value === "each")}
+    disabled={editor.isDownloading}
+  />
+{/if}
+{#if editor.splitParts > 1 && !isAnimated && !editor.isSplittingPhotos}
+  <!-- One tall image would shrink the text; split, it keeps its size. -->
+  <Segmented
+    class="mb-2"
+    label="Long text"
+    options={textLayouts}
+    bind:value={() => (editor.splitText ? "split" : "one"), (value) => (editor.splitText = value === "split")}
     disabled={editor.isDownloading}
   />
 {/if}
@@ -255,18 +296,6 @@
   <p class="pt-1 text-sm text-ink-2">
     {format.toUpperCase()} export isn't available right now. Try again later.
   </p>
-{/if}
-
-{#if editor.splitParts > 1 && !isAnimated && !editor.isSplittingPhotos}
-  <!-- One tall image would shrink the text; a carousel keeps it full size. -->
-  <div class="mt-1">
-    <Switch label="Split into {editor.splitParts} images" bind:checked={editor.splitText} />
-    <p class="pb-1 text-sm text-ink-2">
-      {editor.splitText
-        ? "Breaks between paragraphs so the text stays full size."
-        : "Too long for one image: the text comes out small."}
-    </p>
-  </div>
 {/if}
 
 {#if isPickingAnimated && !animatedItem && editor.animatedStatus === "available"}

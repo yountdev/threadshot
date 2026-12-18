@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
+  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
+  import CaretRight from "phosphor-svelte/lib/CaretRight";
   import { SvelteMap } from "svelte/reactivity";
 
   import {
@@ -675,6 +677,32 @@
             </div>
           </div>
         </div>
+        {#if !isRender && editor.isImageFormat && editor.exportParts > 1}
+          <!-- Steps through the images a split export makes. -->
+          <div class="mt-2 flex items-center justify-center gap-1">
+            <button
+              class="btn-icon"
+              aria-label="Previous image"
+              disabled={editor.shownPart === 0 || editor.isCapturingParts}
+              onclick={() => (editor.previewPart = editor.shownPart - 1)}
+              type="button"
+            >
+              <CaretLeft size={18} weight="bold" aria-hidden="true" />
+            </button>
+            <span class="min-w-24 text-center text-sm text-ink-2 tabular-nums" aria-live="polite">
+              Image {editor.shownPart + 1} of {editor.exportParts}
+            </span>
+            <button
+              class="btn-icon"
+              aria-label="Next image"
+              disabled={editor.shownPart === editor.exportParts - 1 || editor.isCapturingParts}
+              onclick={() => (editor.previewPart = editor.shownPart + 1)}
+              type="button"
+            >
+              <CaretRight size={18} weight="bold" aria-hidden="true" />
+            </button>
+          </div>
+        {/if}
       {:else if isLoading}
         <div class="flex min-h-52 items-center justify-center gap-3 text-center text-ink-2" role="status">
           <Spinner />

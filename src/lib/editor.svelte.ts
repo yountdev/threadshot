@@ -217,6 +217,16 @@ class EditorState {
   exportParts = $derived(
     this.isSplittingPhotos ? this.photoParts : this.isSplitting ? this.splitParts : 1
   );
+  // False while the export area is set to GIF or MP4, which are never split.
+  isImageFormat = $state(true);
+  // The image of a split export the preview shows, picked under the preview.
+  previewPart = $state(0);
+  shownPart = $derived(Math.min(this.previewPart, this.exportParts - 1));
+  // A captured picture is the only one left shown, so the preview's pick is skipped.
+  photoOffset = $derived(this.isCapturingParts ? 0 : this.shownPart);
+  photoNumber = $derived((this.isCapturingParts ? this.photoPart : this.shownPart) + 1);
+  // Set by the page while the preview shows one part of the text.
+  restoreSplitPreview: (() => void) | null = null;
   // More pictures than fit, so some are left out of a single image.
   isOverCap = $derived(this.mediaCap !== null && this.postMedia.length > this.mediaCap);
   isMediaCapped = $derived(this.mediaCap !== null && !this.splitPhotos);
@@ -549,6 +559,23 @@ class EditorState {
 
   renderPng = () => this.capturePng();
 
+  // Puts the whole post back in the preview before it's captured.
+  private holdPreview = async () => {
+    this.isCapturingParts = true;
+    this.restoreSplitPreview?.();
+    await this.settle();
+  };
+
+  // Get a link and the photo service take one image of the whole post.
+  private captureWhole = async () => {
+    try {
+      await this.holdPreview();
+      return await this.capturePng();
+    } finally {
+      this.isCapturingParts = false;
+    }
+  };
+
   // Layout, and the frame sized from it, settle before each part is captured.
   private settle = async () => {
     await tick();
@@ -562,8 +589,8 @@ class EditorState {
     const keys = this.shownPostMedia;
     const hidden = this.hiddenMedia;
     const blobs: Blob[] = [];
-    this.isCapturingParts = true;
     this.capturingPhotos = keys.length;
+    await this.holdPreview();
     try {
       for (const [index, key] of keys.entries()) {
         this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
@@ -587,14 +614,14 @@ class EditorState {
       return this.capturePhotoParts();
     }
     const node = this.findPreview();
-    // Planned again from the preview as it is now, in case it changed since.
-    const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
-    if (!plan) {
-      return [await this.capturePng()];
-    }
+    await this.holdPreview();
     const blobs: Blob[] = [];
-    this.isCapturingParts = true;
     try {
+      // Planned again from the preview as it is now, in case it changed since.
+      const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
+      if (!plan) {
+        return [await this.capturePng()];
+      }
       for (const index of plan.groups.keys()) {
         const restore = showPart(node, plan, index);
         try {
@@ -644,7 +671,7 @@ class EditorState {
     try {
       const post = this.post;
       const altText = this.alt.text;
-      const image = await fitShareImage(await this.capturePng());
+      const image = await fitShareImage(await this.captureWhole());
       const exportId = await account.recordExport(
         { ...post, kind: "png", settings: this.defaultsSnapshot() },
         wantsThumbnail() ? () => thumbnailFromBlob(image) : undefined
@@ -666,7 +693,7 @@ class EditorState {
     this.photoLink = null;
     this.photoCopied = false;
     try {
-      this.photoLink = await account.uploadToPhotoService(await this.capturePng());
+      this.photoLink = await account.uploadToPhotoService(await this.captureWhole());
       this.photoCopied = await this.copyPhotoLink();
     } catch (error) {
       alertError(error);

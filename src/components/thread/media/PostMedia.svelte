@@ -48,10 +48,9 @@
   };
 
   // Split by picture, the album shows one picture at a time.
+  const shownAlbum = $derived(albumItems(submission).filter((item) => editor.isMediaShown(item.url)));
   const visibleAlbum = $derived(
-    albumItems(submission)
-      .filter((item) => editor.isMediaShown(item.url))
-      .slice(0, editor.isSplittingPhotos ? 1 : undefined)
+    editor.isSplittingPhotos ? shownAlbum.slice(editor.photoOffset, editor.photoOffset + 1) : shownAlbum
   );
 
   const previewUrl = $derived(submission.preview?.images[0]?.source.url);
@@ -196,7 +195,7 @@
       {/if}
     {/each}
     {#if editor.isSplittingPhotos}
-      <span class="photo-marker">{editor.photoPart + 1}/{editor.photoParts}</span>
+      <span class="photo-marker">{editor.photoNumber}/{editor.photoParts}</span>
     {/if}
   </div>
 {:else if submission.linkType === "video" && videoSrc}

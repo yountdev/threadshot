@@ -20,9 +20,9 @@
   // Split by picture, the main post shows one picture at a time, with its
   // number in the corner like a carousel.
   const isPhotoPart = $derived(isEditable && !isFlush && editor.isSplittingPhotos);
+  const start = $derived(isPhotoPart ? editor.photoOffset : 0);
   const shown = $derived(
-    (isEditable ? media.filter((item) => editor.isMediaShown(item.url)) : media)
-      .slice(0, isPhotoPart ? 1 : 4)
+    (isEditable ? media.filter((item) => editor.isMediaShown(item.url)) : media).slice(start, start + (isPhotoPart ? 1 : 4))
   );
   // One picture keeps its shape, cut down only when very tall, or takes the
   // shape it was cropped to; several share a 16:9 frame.
@@ -88,7 +88,7 @@
       </div>
     {/each}
     {#if isPhotoPart}
-      <span class="photo-marker">{editor.photoPart + 1}/{editor.photoParts}</span>
+      <span class="photo-marker">{editor.photoNumber}/{editor.photoParts}</span>
     {/if}
   </div>
 {/if}
