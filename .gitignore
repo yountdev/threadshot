@@ -40,4 +40,4 @@ dist
 .claude/
 .cursor/
 .vscode/
-AGENTS.md
+AGENTS.local.md
