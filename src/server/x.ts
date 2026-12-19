@@ -80,6 +80,8 @@ interface RawPost {
   // Set on a long post, whose text X cuts short.
   note_tweet?: { id: string };
   in_reply_to_screen_name?: string;
+  // The post this one replies to, when only its id is known (from FxTwitter).
+  parentId?: string;
   // The whole text of a long post, from FxTwitter.
   full?: FullText;
   // A Community Note, as X's own API sends it.
@@ -356,18 +358,38 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
   };
 };
 
+// X's embed endpoint started refusing outside callers in December 2026, so
+// FxTwitter stands in whenever it fails.
+const fetchFxRaw = async (id: string, xStatus?: number): Promise<RawPost> => {
+  const res = await fetch(NOTE_URL + id, {
+    headers: JSON_HEADERS,
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  if (res?.status === 404) {
+    throw new UpstreamError(404, "That post is not available. It may be deleted, private or age-restricted.");
+  }
+  const body = res?.ok ? ((await res.json().catch(() => null)) as { status?: FxStatus } | null) : null;
+  const data = body?.status && rawOfFx(body.status);
+  if (!data) {
+    throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
+  }
+  return data;
+};
+
 const fetchRaw = async (id: string): Promise<RawPost> => {
   const url = new URL(SYNDICATION_URL);
   url.searchParams.set("id", id);
   url.searchParams.set("lang", "en");
   url.searchParams.set("token", tokenFor(id));
 
-  const res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(8000) });
-  if (res.status === 404) {
+  const res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(8000) }).catch(
+    () => null,
+  );
+  if (res?.status === 404) {
     throw new UpstreamError(404, "X could not find that post.");
   }
-  if (!res.ok) {
-    throw new UpstreamError(502, `X returned ${res.status}.`);
+  if (!res?.ok) {
+    return fetchFxRaw(id, res?.status);
   }
   const data = (await res.json().catch(() => null)) as RawPost | null;
   if (data?.__typename === "TweetTombstone") {
@@ -505,11 +527,15 @@ export const fetchXPost = async (id: string): Promise<XPost> => {
     let child: RawPost = data;
     for (let i = 0; i < MAX_ANCESTORS; i++) {
       const sent = child.parent;
-      if (!sent) {
+      const parentId = sent?.id_str ?? child.parentId;
+      if (!parentId) {
         return;
       }
-      const parent: RawPost = await fetchRaw(sent.id_str).catch(() => sent);
+      const parent = await fetchRaw(parentId).catch(() => sent);
       child.parent = parent;
+      if (!parent) {
+        return;
+      }
       child = parent;
     }
     child.parent = undefined;
@@ -517,7 +543,7 @@ export const fetchXPost = async (id: string): Promise<XPost> => {
   [, data.quoted_tweet, data.note] = await Promise.all([
     loadAncestors(),
     reload(data.quoted_tweet),
-    fetchNote(data.id_str),
+    data.note ?? fetchNote(data.id_str),
   ]);
   // Full text only for the post being imaged — parent/quoted keep syndication's
   // short form so one load does not fan out to three FxTwitter status calls.
@@ -531,7 +557,9 @@ interface FxMedia {
   thumbnail_url?: string;
   width?: number;
   height?: number;
+  duration?: number;
   altText?: unknown;
+  formats?: { url?: string; bitrate?: number; container?: string }[];
 }
 
 interface FxStatus {
@@ -549,13 +577,29 @@ interface FxStatus {
   reposts?: number;
   media?: { all?: FxMedia[] };
   lang?: string;
+  replying_to?: { screen_name?: string; status?: string } | null;
+  quote?: FxStatus;
+  card?: { url?: string; title?: string; domain?: string; image?: { url?: string } } | null;
+  community_note?: RawNote | null;
 }
 
 const REPLIES_URL = "https://api.fxtwitter.com/2/conversation/";
 // Cap conversation fan-out: enough for a thread image, not a scrape dump.
 export const MAX_REPLIES = 10;
 
-// A reply from FxTwitter, in the shape X's own posts arrive in, so it is
+const cardOfFx = (card: FxStatus["card"]): RawCard | undefined =>
+  card?.title
+    ? {
+        url: card.url,
+        binding_values: {
+          title: { string_value: card.title },
+          domain: { string_value: card.domain ?? "" },
+          ...(card.image?.url ? { summary_photo_image_large: { image_value: { url: card.image.url } } } : {}),
+        },
+      }
+    : undefined;
+
+// A post from FxTwitter, in the shape X's own posts arrive in, so it is
 // turned into HTML the same way. Its leading @mentions fall outside the
 // displayed range, as on X.
 const rawOfFx = (status: FxStatus): RawPost | undefined => {
@@ -585,6 +629,11 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     favorite_count: status.likes,
     conversation_count: status.replies,
     retweet_count: status.reposts,
+    in_reply_to_screen_name: status.replying_to?.screen_name,
+    parentId: status.replying_to?.status,
+    card: cardOfFx(status.card),
+    quoted_tweet: status.quote ? rawOfFx(status.quote) : undefined,
+    note: noteOf(status.community_note),
     mediaDetails: (status.media?.all ?? []).flatMap((item): RawMedia[] => {
       const isPhoto = item.type === "photo";
       const url = isPhoto ? item.url?.replace(/\?.*$/, "") : item.thumbnail_url;
@@ -597,6 +646,16 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
           media_url_https: url,
           ext_alt_text: item.altText,
           original_info: item.width && item.height ? { width: item.width, height: item.height } : undefined,
+          video_info: isPhoto
+            ? undefined
+            : {
+                duration_millis: item.duration ? Math.round(item.duration * 1000) : undefined,
+                variants: (item.formats ?? []).flatMap((format) =>
+                  format.url && format.container === "mp4"
+                    ? [{ content_type: "video/mp4", url: format.url, bitrate: format.bitrate }]
+                    : [],
+                ),
+              },
         },
       ];
     }),

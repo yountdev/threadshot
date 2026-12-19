@@ -88,6 +88,77 @@ test("builds escaped HTML with entities, media and card links removed", async ()
   assert.equal(post.createdUtc, 1690313015);
 });
 
+test("loads the post from FxTwitter when X refuses", async () => {
+  const fxAuthor = {
+    name: "Ines",
+    screen_name: "ines",
+    avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+    verification: { verified: true, type: "individual" },
+  };
+  const statuses: Record<string, unknown> = {
+    "7": {
+      id: "7",
+      created_timestamp: 1690313015,
+      raw_text: { text: "@bob a long reply", display_text_range: [5, 17], facets: [] },
+      author: fxAuthor,
+      likes: 3,
+      replying_to: { screen_name: "bob", status: "6" },
+      card: { url: "https://example.com/", title: "A card", domain: "example.com", image: { url: "https://pbs.twimg.com/card_img/1/c.jpg" } },
+      community_note: { text: "Context", entities: [] },
+      quote: { id: "5", created_timestamp: 1690313000, raw_text: { text: "quoted", facets: [] }, author: fxAuthor },
+      media: {
+        all: [
+          {
+            type: "video",
+            url: "https://video.twimg.com/v/1080.mp4",
+            thumbnail_url: "https://pbs.twimg.com/thumb/v.jpg",
+            width: 1920,
+            height: 1080,
+            duration: 9.3,
+            formats: [
+              { url: "https://video.twimg.com/v/pl.m3u8", container: "m3u8" },
+              { url: "https://video.twimg.com/v/360.mp4", container: "mp4", bitrate: 832000 },
+            ],
+          },
+        ],
+      },
+    },
+    "6": { id: "6", created_timestamp: 1690312000, raw_text: { text: "parent", facets: [] }, author: { ...fxAuthor, screen_name: "bob" } },
+  };
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    asked.push(url.hostname);
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({ error: "Forbidden." }, { status: 403 });
+    }
+    const id = url.pathname.split("/").pop() ?? "";
+    return id in statuses ? Response.json({ status: statuses[id] }) : Response.json({}, { status: 404 });
+  };
+  const post = await fetchXPost("7");
+  assert.equal(post.html, "<p>a long reply</p>");
+  assert.equal(post.replyingTo, "bob");
+  assert.equal(post.parent?.html, "<p>parent</p>");
+  assert.equal(post.quoted?.html, "<p>quoted</p>");
+  assert.deepEqual(post.card, { title: "A card", domain: "example.com", image: "https://pbs.twimg.com/card_img/1/c.jpg" });
+  assert.equal(post.communityNote?.includes("Context"), true);
+  assert.equal(post.media[0].type, "video");
+  assert.equal(post.media[0].video, "https://video.twimg.com/v/360.mp4");
+  assert.equal(post.media[0].duration, 9.3);
+  assert.equal(post.author.verified, "blue");
+});
+
+test("reports X's refusal when FxTwitter fails too", async () => {
+  globalThis.fetch = async (input) =>
+    String(input).includes("syndication")
+      ? Response.json({}, { status: 403 })
+      : Response.json({}, { status: 500 });
+  await assert.rejects(
+    fetchXPost("8"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502 && /403/.test(error.message),
+  );
+});
+
 test("keeps emoji intact, since positions count code points", async () => {
   const text = "😀 hi @ann";
   respondWith({
