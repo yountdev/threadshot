@@ -360,16 +360,23 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
 
 // X's embed endpoint started refusing outside callers in December 2026, so
 // FxTwitter stands in whenever it fails.
-const fetchFxRaw = async (id: string, xStatus?: number): Promise<RawPost> => {
-  const res = await fetch(NOTE_URL + id, {
+// FxTwitter's /2 route refuses some hosts (Cloudflare's among them), so the
+// plain /status route, which carries the same post, is tried after it.
+const fetchFxJson = async <T>(url: string, id: string): Promise<T | null> => {
+  const res = await fetch(url + id, {
     headers: JSON_HEADERS,
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (res?.status === 404) {
     throw new UpstreamError(404, "That post is not available. It may be deleted, private or age-restricted.");
   }
-  const body = res?.ok ? ((await res.json().catch(() => null)) as { status?: FxStatus } | null) : null;
-  const data = body?.status && rawOfFx(body.status);
+  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+};
+
+const fetchFxRaw = async (id: string, xStatus?: number): Promise<RawPost> => {
+  const v2 = (await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id))?.status;
+  const tweet = v2 ?? statusOfFxTweet((await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id))?.tweet);
+  const data = tweet && rawOfFx(tweet);
   if (!data) {
     throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
   }
@@ -582,6 +589,20 @@ interface FxStatus {
   card?: { url?: string; title?: string; domain?: string; image?: { url?: string } } | null;
   community_note?: RawNote | null;
 }
+
+// A post from FxTwitter's /status route: its reply target is a screen name
+// and an id, and its card is only a type.
+type FxTweet = Omit<FxStatus, "replying_to" | "card"> & {
+  replying_to?: string | null;
+  replying_to_status?: string;
+};
+
+const statusOfFxTweet = (tweet: FxTweet | undefined): FxStatus | undefined =>
+  tweet && {
+    ...tweet,
+    replying_to: tweet.replying_to ? { screen_name: tweet.replying_to, status: tweet.replying_to_status } : null,
+    card: null,
+  };
 
 const REPLIES_URL = "https://api.fxtwitter.com/2/conversation/";
 // Cap conversation fan-out: enough for a thread image, not a scrape dump.

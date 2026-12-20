@@ -148,6 +148,44 @@ test("loads the post from FxTwitter when X refuses", async () => {
   assert.equal(post.author.verified, "blue");
 });
 
+test("loads the post from FxTwitter's status route when its v2 route refuses", async () => {
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    asked.push(url.origin + url.pathname);
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({ error: "Forbidden." }, { status: 403 });
+    }
+    if (url.pathname.startsWith("/2/status/")) {
+      return Response.json({}, { status: 403 });
+    }
+    return Response.json({
+      code: 200,
+      tweet: {
+        id: "9",
+        created_timestamp: 1690313015,
+        raw_text: { text: "@bob hello there", display_text_range: [5, 16], facets: [] },
+        author: {
+          name: "Ines",
+          screen_name: "ines",
+          avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+          verification: { verified: true, type: "individual" },
+        },
+        replying_to: "bob",
+        replying_to_status: "8",
+        twitter_card: "summary",
+        likes: 4,
+      },
+    });
+  };
+  const post = await fetchXPost("9");
+  assert.equal(post.html, "<p>hello there</p>");
+  assert.equal(post.replyingTo, "bob");
+  assert.equal(post.author.verified, "blue");
+  assert.equal(post.card, undefined);
+  assert.ok(asked.includes("https://api.fxtwitter.com/status/9"));
+});
+
 test("reports X's refusal when FxTwitter fails too", async () => {
   globalThis.fetch = async (input) =>
     String(input).includes("syndication")
