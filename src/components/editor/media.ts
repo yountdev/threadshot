@@ -16,9 +16,9 @@ export interface EditorMedia {
   duration?: number;
 }
 
-// On X that includes the quoted post's pictures.
-export const xMedia = (post: XPost): EditorMedia[] => {
-  const items = [...post.media, ...(post.quoted?.media ?? [])];
+// On X that includes the quoted post's pictures, while it is shown.
+export const xMedia = (post: XPost, withQuoted = true): EditorMedia[] => {
+  const items = [...post.media, ...((withQuoted && post.quoted?.media) || [])];
   return [...new Map(items.map((item) => [item.url, item])).values()].flatMap((item) => {
     const src = xImageSrc(item.url, "small");
     const url = xVideoOf(item);

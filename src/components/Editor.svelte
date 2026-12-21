@@ -136,7 +136,7 @@
   let isCredentialError = $state(false);
   let received = $state<RawThread>();
 
-  const media = $derived(xPost ? xMedia(xPost) : redditMedia(data?.[0]));
+  const media = $derived(xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0]));
   // The frame's blurred background is the first picture still shown, or the
   // frame picked from it when it is a video.
   const blurSrc = $derived.by(() => {
@@ -644,6 +644,7 @@
           hasParent={Boolean(xPost?.parent)}
           hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
           hasCommunityNote={Boolean(xPost?.communityNote)}
+          hasQuoted={Boolean(xPost?.quoted || xPost?.parent?.quoted)}
           {translateLabel}
           {translateNote}
           botCount={data ? countBotComments(data[1]) : 0}

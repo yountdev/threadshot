@@ -17,6 +17,7 @@ export const SAVED_OPTIONS = [
   "showParentPost",
   "showFullText",
   "showCommunityNote",
+  "showQuotedPost",
   "showXReplies",
   "xReplyCount",
   "xReplySort",
