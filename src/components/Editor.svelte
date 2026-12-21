@@ -642,9 +642,11 @@
           canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
           {platform}
           hasParent={Boolean(xPost?.parent)}
-          hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
+          hasLongText={[xPost, xPost?.parent, editor.showQuotedPost ? xPost?.quoted : undefined].some(
+            (post) => post?.fullHtml
+          )}
           hasCommunityNote={Boolean(xPost?.communityNote)}
-          hasQuoted={Boolean(xPost?.quoted || xPost?.parent?.quoted)}
+          hasQuoted={Boolean(xPost?.quoted || (editor.showParentPost && xPost?.parent?.quoted))}
           {translateLabel}
           {translateNote}
           botCount={data ? countBotComments(data[1]) : 0}
