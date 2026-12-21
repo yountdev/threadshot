@@ -146,6 +146,7 @@ class EditorState {
   showParentPost = $state<boolean>(initial("showParentPost"));
   showFullText = $state<boolean>(initial("showFullText"));
   showCommunityNote = $state<boolean>(initial("showCommunityNote"));
+  showQuotedPost = $state<boolean>(initial("showQuotedPost"));
   // X's own translations, shown in place of each post's text. On for every
   // new post (only when X can translate it), so it is not a saved default.
   showTranslation = $state(true);

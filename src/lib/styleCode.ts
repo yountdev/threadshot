@@ -38,6 +38,7 @@ const STYLE_RULES: Record<SavedOption, Rule> = {
   showParentPost: flag(true),
   showFullText: flag(true),
   showCommunityNote: flag(true),
+  showQuotedPost: flag(true),
   showXReplies: flag(false),
   xReplyCount: int(2, 1, 20),
   xReplySort: choice("top", ["top", "likes", "new"]),

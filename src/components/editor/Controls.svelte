@@ -32,6 +32,7 @@
     hasParent = false,
     hasLongText = false,
     hasCommunityNote = false,
+    hasQuoted = false,
     translateLabel = "",
     translateNote = "",
     replyStatus = "ready",
@@ -46,6 +47,7 @@
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
+    hasQuoted?: boolean;
     // Set when X can translate a post on the card.
     translateLabel?: string;
     translateNote?: string;
@@ -234,7 +236,7 @@
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">
     <!-- Only shown for posts these apply to. -->
-    {#if hasBody || (usesXCard && (hasParent || hasLongText || hasCommunityNote || translateLabel))}
+    {#if hasBody || (usesXCard && (hasParent || hasLongText || hasCommunityNote || hasQuoted || translateLabel))}
       <SettingsSection title="Post" summary={postSummary}>
         {#if usesXCard && hasParent}
           <Switch
@@ -253,6 +255,9 @@
           {#if translateNote}
             <p class="pb-2 text-sm text-ink-2" role="status">{translateNote}</p>
           {/if}
+        {/if}
+        {#if usesXCard && hasQuoted}
+          <Switch label="Quoted post" bind:checked={editor.showQuotedPost} />
         {/if}
         {#if usesXCard && hasCommunityNote}
           <Switch label="Community Note" bind:checked={editor.showCommunityNote} />
