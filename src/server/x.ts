@@ -89,7 +89,6 @@ interface RawPost {
   // A Community Note shown on the post, from FxTwitter.
   note?: CommunityNote;
   lang?: string;
-  isEscaped?: boolean;
 }
 
 // A note's links come as UTF-16 ranges: X's own entities, or FxTwitter's
@@ -125,9 +124,30 @@ const HTML_ESCAPES: Record<string, string> = {
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
 
-// X sends text with &, < and > already escaped; undone so it is escaped once.
+const NAMED_ENTITIES = new Map([
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["apos", "'"],
+  ["nbsp", "\u00a0"],
+]);
+
+const fromCodePoint = (code: number, entity: string) =>
+  code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+
+// X's post text, and FxTwitter's raw_text, come HTML-escaped; undone in one
+// pass so "&amp;lt;" stays "&lt;" and the text is escaped once.
 const unescapeHtml = (text: string) =>
-  text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (entity, dec, hex, name) => {
+    if (dec) {
+      return fromCodePoint(Number(dec), entity);
+    }
+    if (hex) {
+      return fromCodePoint(parseInt(hex, 16), entity);
+    }
+    return NAMED_ENTITIES.get(name.toLowerCase()) ?? entity;
+  });
 
 // Indices count code points, so the text is split the same way. Links are
 // plain anchors with no href: the image needs the color, not the target, and
@@ -165,18 +185,17 @@ const postHtml = (post: RawPost, cardUrl?: string, isFull = false) => {
     .filter(({ indices: [from, to] }) => from >= start && to <= end)
     .sort((a, b) => a.indices[0] - b.indices[0]);
 
-  const decode = (text: string) => (post.isEscaped === false ? text : unescapeHtml(text));
   let html = "";
   let at = start;
   for (const link of links) {
     if (link.indices[0] < at) {
       continue;
     }
-    html += escapeHtml(decode(chars.slice(at, link.indices[0]).join("")));
+    html += escapeHtml(unescapeHtml(chars.slice(at, link.indices[0]).join("")));
     html += `<a>${escapeHtml(link.text)}</a>`;
     at = link.indices[1];
   }
-  html += escapeHtml(decode(chars.slice(at, end).join("")));
+  html += escapeHtml(unescapeHtml(chars.slice(at, end).join("")));
   html = html.trim();
   if (post.note_tweet && !isFull && html) {
     html += "…";
@@ -343,7 +362,7 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
     author: authorOf(raw.user),
     createdUtc: Math.floor(Date.parse(raw.created_at) / 1000),
     html: postHtml(raw, card ? raw.card?.url : undefined),
-    fullHtml: raw.full && postHtml({ ...raw, ...raw.full, isEscaped: false }, card ? raw.card?.url : undefined, true),
+    fullHtml: raw.full && postHtml({ ...raw, ...raw.full }, card ? raw.card?.url : undefined, true),
     likes: raw.favorite_count ?? 0,
     replies: raw.conversation_count ?? raw.reply_count ?? 0,
     reposts: raw.retweet_count,
@@ -457,11 +476,11 @@ const entitiesOf = (text: string, facets: FxFacet[]): RawPost["entities"] => {
   return entities;
 };
 
-// Syndication text is HTML-escaped, so a cut-short prefix full of & and <
-// can be longer in UTF-16 than the unescaped post. Compare code points
-// after undoing that, or a long post keeps the truncated text.
+// Both texts are HTML-escaped, so a cut-short prefix full of & and < can
+// look longer than it is. Compare code points after undoing that, or a long
+// post keeps the truncated text.
 const isLongerText = (full: string, truncated: string) =>
-  Array.from(full).length > Array.from(unescapeHtml(truncated)).length;
+  Array.from(unescapeHtml(full)).length > Array.from(unescapeHtml(truncated)).length;
 
 // Best effort: without it, a long post keeps X's cut-short text.
 const fetchFullText = async (post: RawPost): Promise<FullText | undefined> => {
@@ -634,7 +653,6 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     id_str: status.id,
     created_at: new Date((status.created_timestamp ?? 0) * 1000).toISOString(),
     text,
-    isEscaped: false,
     display_text_range: status.raw_text?.display_text_range,
     entities: entitiesOf(text, Array.isArray(status.raw_text?.facets) ? status.raw_text.facets : []),
     user: {

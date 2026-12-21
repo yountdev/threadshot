@@ -627,7 +627,7 @@ test("notes the language a shown translation came from", () => {
   assert.equal(translatedNote(post("2", "de"), { showFullText: true, showTranslation: true, translations, translatedFrom }), "");
 });
 
-test("FxTwitter full text, replies, and translations preserve literal HTML entities without double-decoding", async () => {
+test("FxTwitter's escaped raw_text is decoded once in full text and replies", async () => {
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("syndication")) {
@@ -647,23 +647,26 @@ test("FxTwitter full text, replies, and translations preserve literal HTML entit
             id: "43",
             created_timestamp: 1700000000,
             author: { name: "Bob", screen_name: "bob" },
-            raw_text: { text: "Reply keeps &lt;script&gt; literal &amp; safe" },
+            raw_text: { text: "Tom &amp; Jerry &lt;3 &quot;hi&quot; it&#39;s &#x1F600; &amp;lt;b&amp;gt;" },
           },
         ],
       });
     }
     return Response.json({
       tweet: {
-        raw_text: { text: "Long text keeps &lt;script&gt; literal &amp; stays escaped" },
+        raw_text: { text: "Long text: R&amp;D &gt; Q&amp;A &#8212; &bogus; &constructor; done" },
       },
     });
   };
   const fetched = await fetchXPost("42");
-  assert.equal(fetched.fullHtml, "<p>Long text keeps &amp;lt;script&amp;gt; literal &amp;amp; stays escaped</p>");
+  assert.equal(fetched.fullHtml, "<p>Long text: R&amp;D &gt; Q&amp;A \u2014 &amp;bogus; &amp;constructor; done</p>");
 
   const replies = await fetchXReplies("42");
   assert.equal(replies.length, 1);
-  assert.equal(replies[0].html, "<p>Reply keeps &amp;lt;script&amp;gt; literal &amp;amp; safe</p>");
+  assert.equal(
+    replies[0].html,
+    "<p>Tom &amp; Jerry &lt;3 &quot;hi&quot; it&#39;s 😀 &amp;lt;b&amp;gt;</p>"
+  );
 
   assert.equal(
     translationHtml("Keep &lt;div&gt; and &amp; literal"),
