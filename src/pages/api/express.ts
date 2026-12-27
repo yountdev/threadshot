@@ -4,8 +4,14 @@ import { env } from "cloudflare:workers";
 import { HOUR_MS } from "../../lib/time";
 import { database, nowMs } from "../../server/accounts";
 import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota";
-import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore";
+import { type QuotaStore } from "../../server/exportQuota";
+import {
+  bearerKey,
+  expressStyle,
+  expressTarget,
+  renderUrl,
+  runExpressWithQuota,
+} from "../../server/expressCore";
 import { renderImage, RenderError } from "../../server/expressRender";
 import { recordExport, saveThumbnail } from "../../server/history";
 import { cleanExportEntry, isThumbnail } from "../../server/historyCore";
@@ -102,40 +108,50 @@ export const POST: APIRoute = async (context) => {
     return say(400, style.error);
   }
 
-  try {
-    const quota = await checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA });
-    if (!quota.available) {
-      return say(
-        429,
-        quota.reason === "site"
-          ? "Express Mode has made all the images it can today. Turn it off in the shortcut to use the editor."
-          : "You've used Express Mode a lot today. Turn it off in the shortcut to use the editor.",
-        { "Retry-After": String(quota.retryAfter) }
-      );
-    }
-  } catch {
+  const waitUntil = (promise: Promise<unknown>) => context.locals.cfContext.waitUntil(promise);
+  const outcome = await runExpressWithQuota({
+    store,
+    userId,
+    visitor,
+    onAllowed: () => {
+      const now = nowMs();
+      if (keyOwner.last_used_at === null || now - keyOwner.last_used_at >= HOUR_MS) {
+        waitUntil(touchShortcutKey(db, key, now).catch(() => undefined));
+      }
+    },
+    render: () => renderImage(env.BROWSER, renderUrl(context.url.origin, target.path, style.code)),
+  });
+
+  if (outcome.status === "quota-error") {
     return say(503, "Express Mode is unavailable right now. Turn it off in the shortcut to use the editor.");
   }
-
-  const waitUntil = (promise: Promise<unknown>) => context.locals.cfContext.waitUntil(promise);
-  const now = nowMs();
-  if (keyOwner.last_used_at === null || now - keyOwner.last_used_at >= HOUR_MS) {
-    waitUntil(touchShortcutKey(db, key, now).catch(() => undefined));
+  if (outcome.status === "quota") {
+    return say(
+      429,
+      outcome.quota.reason === "site"
+        ? "Express Mode has made all the images it can today. Turn it off in the shortcut to use the editor."
+        : "You've used Express Mode a lot today. Turn it off in the shortcut to use the editor.",
+      { "Retry-After": String(outcome.quota.retryAfter) }
+    );
+  }
+  if (outcome.status === "render-error") {
+    return say(
+      502,
+      outcome.error instanceof RenderError
+        ? outcome.error.message
+        : "The image couldn't be made. Try again."
+    );
   }
 
-  try {
-    const image = await renderImage(env.BROWSER, renderUrl(context.url.origin, target.path, style.code));
-    if ((await limitVisitor("HISTORY_LIMIT", context, userId)) === 0) {
-      waitUntil(saveToHistory(db, userId, image, waitUntil).catch(() => undefined));
-    }
-    return new Response(image.bytes, {
-      headers: {
-        "Content-Type": "image/png",
-        "Content-Disposition": `inline; filename="${image.name.replace(/[^\w.-]/g, "")}"`,
-        "Cache-Control": "no-store",
-      },
-    });
-  } catch (error) {
-    return say(502, error instanceof RenderError ? error.message : "The image couldn't be made. Try again.");
+  const image = outcome.value;
+  if ((await limitVisitor("HISTORY_LIMIT", context, userId)) === 0) {
+    waitUntil(saveToHistory(db, userId, image, waitUntil).catch(() => undefined));
   }
+  return new Response(image.bytes, {
+    headers: {
+      "Content-Type": "image/png",
+      "Content-Disposition": `inline; filename="${image.name.replace(/[^\w.-]/g, "")}"`,
+      "Cache-Control": "no-store",
+    },
+  });
 };

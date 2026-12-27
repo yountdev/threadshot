@@ -1,32 +1,81 @@
 const IMAGE_WAIT_MS = 10_000;
-const SETTLE_MS = 400;
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface PendingImage {
+  promise: Promise<unknown>;
+  target?: Node | null;
+}
+
+const pendingImages = new Set<PendingImage>();
+
+// Tracks an async image swap (such as extracting a lit video frame for a black
+// or missing thumbnail) so imagesLoaded waits for it without an idle sleep.
+export const trackPendingImage = <T>(promise: Promise<T>, target?: Node | null): Promise<T> => {
+  const entry: PendingImage = { promise, target };
+  pendingImages.add(entry);
+  const cleanup = () => {
+    pendingImages.delete(entry);
+  };
+  promise.then(cleanup, cleanup);
+  return promise;
+};
+
 const pictures = (node: HTMLElement) => [...node.querySelectorAll("img")];
+
 const loaded = (images: HTMLImageElement[]) =>
   Promise.all(
-    images
-      .filter((img) => !img.complete)
-      .map(
-        (img) =>
-          new Promise((resolve) => {
-            img.addEventListener("load", resolve, { once: true });
-            img.addEventListener("error", resolve, { once: true });
-          })
-      )
+    images.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete) {
+            resolve();
+            return;
+          }
+          const done = () => resolve();
+          img.addEventListener("load", done, { once: true });
+          img.addEventListener("error", done, { once: true });
+        })
+    )
   );
 
-// Some pictures arrive late, such as a video's first frame swapped in for a
-// black thumbnail, so this waits until none have changed for a moment. It
-// gives up after a while rather than hold up an export for good.
-export const imagesLoaded = async (node: HTMLElement) => {
-  const deadline = performance.now() + IMAGE_WAIT_MS;
-  const sources = () => pictures(node).map((img) => img.currentSrc || img.src).join("\n");
-  while (performance.now() < deadline) {
-    await Promise.race([loaded(pictures(node)), wait(deadline - performance.now())]);
-    const before = sources();
-    await wait(SETTLE_MS);
-    if (sources() === before && pictures(node).every((img) => img.complete)) {
+const pendingFor = (node: HTMLElement) =>
+  [...pendingImages]
+    .filter((entry) => !entry.target || node.contains(entry.target))
+    .map((entry) => entry.promise);
+
+const raceTimeout = async (work: Promise<unknown>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// Waits for incomplete images and any tracked async video frame swaps inside
+// `node`, bounded by `timeoutMs` so a slow or failed load never hangs export.
+export const imagesLoaded = async (node: HTMLElement, timeoutMs = IMAGE_WAIT_MS) => {
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
       return;
     }
+    const incomplete = pictures(node).filter((img) => !img.complete);
+    const pending = pendingFor(node);
+    if (!incomplete.length && !pending.length) {
+      return;
+    }
+    await raceTimeout(
+      Promise.all([
+        incomplete.length ? loaded(incomplete) : undefined,
+        pending.length ? Promise.allSettled(pending) : undefined,
+      ]),
+      remaining
+    );
   }
 };

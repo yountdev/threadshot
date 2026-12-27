@@ -1,4 +1,4 @@
-import { domToBlob, domToCanvas } from "modern-screenshot";
+import { createContext, destroyContext, domToBlob, domToCanvas, type Context } from "modern-screenshot";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -10,7 +10,7 @@ import { captureOptions } from "./capture";
 import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
 import { zipFiles } from "./zip";
-import { canShareFile, fitShareImage, isTouchDevice, shareScale } from "./exportFile";
+import { canShareFile, canvasSafeScale, fitShareImage, isTouchDevice, shareScale } from "./exportFile";
 import {
   formatCommentTimestamp,
   formatTimestamp,
@@ -85,6 +85,7 @@ export interface OpenPost {
 }
 
 export const PREVIEW_ID = "reddit-preview";
+export const PREVIEW_CONTAINER_ID = "reddit-preview-container";
 
 const wantsThumbnail = () => {
   const user = account.user;
@@ -551,14 +552,34 @@ class EditorState {
     return "download" as const;
   };
 
+  // Waits for webfonts and preview images (including tracked video frame swaps).
+  private ensureReady = async (node: HTMLElement) => {
+    await document.fonts.ready;
+    await imagesLoaded(node);
+  };
+
   // A frame asks for its network's width in pixels.
-  private capturePng = (fit?: Fit) => {
+  private capturePng = async (fit?: Fit, context?: Context<HTMLElement>) => {
     const node = this.findPreview();
-    const scale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
-    return domToBlob(
-      node,
-      captureOptions(node, fit ? fit(node.offsetWidth, node.offsetHeight, scale) : scale)
+    await this.ensureReady(node);
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+    const baseScale = canvasSafeScale(
+      width,
+      height,
+      exportScale(width, Number(node.dataset.exportWidth) || undefined)
     );
+    const scale = fit ? fit(width, height, baseScale) : baseScale;
+    if (context) {
+      context.node = node;
+      context.width = width;
+      context.height = height;
+      context.scale = scale;
+      context.dpi = scale === 1 ? null : 96 * scale;
+      context.backgroundColor = getComputedStyle(node).backgroundColor;
+      return domToBlob(context);
+    }
+    return domToBlob(node, captureOptions(node, scale));
   };
 
   renderPng = () => this.capturePng();
@@ -595,15 +616,19 @@ class EditorState {
     const blobs: Blob[] = [];
     this.capturingPhotos = keys.length;
     await this.holdPreview();
+    let context: Context<HTMLElement> | null = null;
     try {
+      context = await createContext(node, captureOptions(node, 1));
       for (const [index, key] of keys.entries()) {
         this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
         this.photoPart = index;
         await this.settle();
-        await imagesLoaded(node);
-        blobs.push(await this.capturePng(fit));
+        blobs.push(await this.capturePng(fit, context));
       }
     } finally {
+      if (context) {
+        destroyContext(context);
+      }
       this.hiddenMedia = hidden;
       this.photoPart = 0;
       await this.settle();
@@ -620,22 +645,27 @@ class EditorState {
     const node = this.findPreview();
     await this.holdPreview();
     const blobs: Blob[] = [];
+    let context: Context<HTMLElement> | null = null;
     try {
       // Planned again from the preview as it is now, in case it changed since.
       const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
       if (!plan) {
         return [await this.capturePng(fit)];
       }
+      context = await createContext(node, captureOptions(node, 1));
       for (const index of plan.groups.keys()) {
         const restore = showPart(node, plan, index);
         try {
           await this.settle();
-          blobs.push(await this.capturePng(fit));
+          blobs.push(await this.capturePng(fit, context));
         } finally {
           restore();
         }
       }
     } finally {
+      if (context) {
+        destroyContext(context);
+      }
       await this.settle();
       this.isCapturingParts = false;
     }

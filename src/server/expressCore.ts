@@ -2,6 +2,7 @@
 // Browser Run opens and captures. See scripts/build-shortcut.mjs.
 import { editorTargetInText } from "../lib/links.ts";
 import { decodeStyle } from "../lib/styleCode.ts";
+import { checkQuota, EXPRESS_QUOTA, type QuotaResult, type QuotaStore } from "./exportQuota.ts";
 
 // The shortcut's script on a Reddit page in Safari answers with this and the
 // thread, encoded as for the editor's #t= fragment (src/lib/threadLink.ts).
@@ -61,4 +62,55 @@ export const renderUrl = (origin: string, path: string, styleCode: string | null
 export const bearerKey = (header: string | null) => {
   const match = /^Bearer\s+(\S+)$/i.exec(header?.trim() ?? "");
   return match && match[1].startsWith(KEY_PREFIX) ? match[1] : null;
+};
+
+export type ExpressQuotaOutcome<T> =
+  | { status: "ok"; value: T }
+  | { status: "quota"; quota: Extract<QuotaResult, { available: false }> }
+  | { status: "quota-error" }
+  | { status: "render-error"; error: unknown };
+
+// Checks Express Mode daily quota without spending before rendering, then
+// spends quota only after the render succeeds so failed renders never burn quota.
+export const runExpressWithQuota = async <T>({
+  store,
+  userId,
+  visitor,
+  now,
+  onAllowed,
+  render,
+}: {
+  store: QuotaStore;
+  userId: string;
+  visitor: string;
+  now?: Date;
+  onAllowed?: () => void;
+  render: () => Promise<T>;
+}): Promise<ExpressQuotaOutcome<T>> => {
+  try {
+    const quota = await checkQuota(store, userId, {
+      spend: false,
+      visitor,
+      now,
+      limits: EXPRESS_QUOTA,
+    });
+    if (!quota.available) {
+      return { status: "quota", quota };
+    }
+  } catch {
+    return { status: "quota-error" };
+  }
+  onAllowed?.();
+  try {
+    const value = await render();
+    await checkQuota(store, userId, {
+      spend: true,
+      visitor,
+      now,
+      limits: EXPRESS_QUOTA,
+    }).catch(() => undefined);
+    return { status: "ok", value };
+  } catch (error) {
+    return { status: "render-error", error };
+  }
 };

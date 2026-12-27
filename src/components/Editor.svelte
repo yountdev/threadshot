@@ -14,7 +14,7 @@
   import { exportFileName, hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
   import { sampleBskyThread } from "../lib/sampleBskyThread";
-  import { editor, PREVIEW_ID } from "../lib/editor.svelte";
+  import { editor, PREVIEW_CONTAINER_ID, PREVIEW_ID } from "../lib/editor.svelte";
   import { keptTopLevel } from "../lib/pickComments";
   import {
     hnPickTree,
@@ -104,6 +104,11 @@
   const renderStyle = isRender ? decodeStyle(params.get("style") ?? "") : null;
   if (renderStyle) {
     editor.applyOptions(renderStyle);
+  }
+  if (isRender) {
+    editor.splitPhotos = false;
+    editor.splitText = false;
+    editor.showTranslation = false;
   }
   let mastodonSourceUrl = $state("");
 
@@ -529,6 +534,8 @@
       if (node) {
         await imagesLoaded(node);
       }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await tick();
       const blob = await editor.renderPng();
       const thumbnail = editor.post ? await thumbnailFromBlob(blob).catch(() => null) : null;
       finishRender({
@@ -662,24 +669,28 @@
     <section
       class="order-1 min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6 lg:order-2"
     >
-      {#if card}
-        <div bind:clientWidth={frameWidth}>
-          <!-- Only a Reddit thread reloads in place, when the sort changes. -->
-          <div
-            class="mx-auto"
-            style:width="{imageWidth * zoom}px"
-            style:height={zoom < 1 ? `${imageHeight * zoom}px` : undefined}
-          >
+      <div id={PREVIEW_CONTAINER_ID}>
+        {#if card}
+          <div bind:clientWidth={frameWidth}>
+            <!-- Only a Reddit thread reloads in place, when the sort changes. -->
             <div
-              class="w-fit origin-top-left"
-              class:opacity-60={card === redditCard && isLoading}
-              style:transform={zoom < 1 ? `scale(${zoom})` : undefined}
-              bind:offsetHeight={imageHeight}
+              class="mx-auto"
+              style:width="{imageWidth * zoom}px"
+              style:height={zoom < 1 ? `${imageHeight * zoom}px` : undefined}
             >
-              {@render framed(card)}
+              <div
+                class="w-fit origin-top-left"
+                class:opacity-60={card === redditCard && isLoading}
+                style:transform={zoom < 1 ? `scale(${zoom})` : undefined}
+                bind:offsetHeight={imageHeight}
+              >
+                {@render framed(card)}
+              </div>
             </div>
           </div>
-        </div>
+        {/if}
+      </div>
+      {#if card}
         {#if !isRender && editor.isImageFormat && editor.exportParts > 1}
           <!-- Steps through the images a split export makes. -->
           <div class="mt-2 flex items-center justify-center gap-1">

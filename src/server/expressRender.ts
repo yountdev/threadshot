@@ -1,7 +1,7 @@
 import puppeteer from "@cloudflare/puppeteer";
 
-import { isThumbnail, THUMBNAIL_MAX_BYTES } from "./historyCore";
-import { pngInfo } from "./sharesCore";
+import { isThumbnail, THUMBNAIL_MAX_BYTES } from "./historyCore.ts";
+import { pngInfo } from "./sharesCore.ts";
 
 export class RenderError extends Error {}
 
@@ -14,13 +14,47 @@ interface RenderResult {
   thumbnail?: string;
 }
 
-const PNG_DATA_PREFIX = "data:image/png;base64,";
-const JPEG_DATA_PREFIX = "data:image/jpeg;base64,";
-const MAX_RENDER_PNG_BYTES = 15 * 1024 * 1024;
+export const PNG_DATA_PREFIX = "data:image/png;base64,";
+export const JPEG_DATA_PREFIX = "data:image/jpeg;base64,";
+export const MAX_RENDER_PNG_BYTES = 15 * 1024 * 1024;
 const MAX_RENDER_WIDTH = 16384;
 const MAX_RENDER_HEIGHT = 32768;
 
-const decodeDataUrl = (dataUrl: unknown, prefix: string, maxBytes: number): Uint8Array<ArrayBuffer> | null => {
+// Multiple of 4 so each base64 slice decodes on a clean quantum boundary.
+const BASE64_CHUNK_CHARS = 65_536;
+
+type Uint8ArrayWithBase64 = typeof Uint8Array & {
+  fromBase64?: (value: string) => Uint8Array<ArrayBuffer>;
+};
+
+export const decodeBase64Chunked = (encoded: string): Uint8Array<ArrayBuffer> => {
+  const clean = encoded.replace(/\s+/g, "");
+  if (!clean) {
+    return new Uint8Array(0);
+  }
+  const chunks: string[] = [];
+  let total = 0;
+  for (let offset = 0; offset < clean.length; offset += BASE64_CHUNK_CHARS) {
+    const part = atob(clean.slice(offset, offset + BASE64_CHUNK_CHARS));
+    chunks.push(part);
+    total += part.length;
+  }
+  const bytes = new Uint8Array(total);
+  let pos = 0;
+  for (const part of chunks) {
+    for (let i = 0; i < part.length; i++) {
+      bytes[pos + i] = part.charCodeAt(i);
+    }
+    pos += part.length;
+  }
+  return bytes;
+};
+
+export const decodeDataUrl = (
+  dataUrl: unknown,
+  prefix: string,
+  maxBytes: number
+): Uint8Array<ArrayBuffer> | null => {
   if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix)) {
     return null;
   }
@@ -30,7 +64,9 @@ const decodeDataUrl = (dataUrl: unknown, prefix: string, maxBytes: number): Uint
     return null;
   }
   try {
-    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+    const fromBase64 = (Uint8Array as Uint8ArrayWithBase64).fromBase64;
+    const bytes =
+      typeof fromBase64 === "function" ? fromBase64(encoded) : decodeBase64Chunked(encoded);
     return bytes.length <= maxBytes ? bytes : null;
   } catch {
     return null;

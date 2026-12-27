@@ -1,4 +1,4 @@
-import { bodyBlocks, groupParagraphs, MAX_PARTS, partsNeeded } from "./splitPost";
+import { bodyBlocks, groupParagraphs, MAX_PARTS, partsNeeded } from "./splitPost.ts";
 
 // Shows one part of a long post in the preview at a time, so each can be
 // captured as its own image. Every image keeps the header and the
@@ -68,17 +68,17 @@ export const planSplit = (root: HTMLElement, limit: number): SplitPlan | null =>
     Array.from(keptRows).filter((row) => !Array.from(keptRows).some((other) => other !== row && other.contains(row)))
   );
   // Media or replies can make a card tall, but a split only helps when the
-  // text alone is taller than one image.
-  if (end - tops[0] <= limit) {
-    return null;
-  }
+  // text alone is taller than one image's text budget.
   const header = Math.max(0, tops[0] - first);
   const budget = Math.max(MIN_BUDGET, limit - header - kept - PART_EXTRA);
-  // What follows the text is on the last image whatever the split, so it
-  // weighs on how the paragraphs are spread but not on how many images.
+  if (end - tops[0] <= budget) {
+    return null;
+  }
+  // Leading and trailing content stay on the first and last images, so both
+  // count before deciding how many parts keep every part within budget.
   heights[0] += first;
-  const parts = Math.min(MAX_PARTS, partsNeeded(heights, budget));
   heights[heights.length - 1] += Math.max(0, card.offsetHeight - end - kept);
+  const parts = Math.min(MAX_PARTS, partsNeeded(heights, budget));
   const groups = groupParagraphs(heights, parts);
   return groups.length > 1 ? { body, blocks, groups } : null;
 };
@@ -144,3 +144,31 @@ const addPartMarker = (index: number, total: number, after: Element) => {
   after.after(marker);
   return () => marker.remove();
 };
+
+const isSplitMarkerNode = (node: Node | null): boolean =>
+  Boolean(
+    node &&
+      "classList" in node &&
+      (node as Element).classList?.contains("split-marker")
+  ) || Boolean(node?.parentElement?.classList?.contains("split-marker"));
+
+export type SplitMutationRecord = Pick<
+  MutationRecord,
+  "type" | "target" | "addedNodes" | "removedNodes"
+>;
+
+// Ignores mutations that only add, remove, or update `.split-marker` nodes.
+export const hasRelevantSplitMutation = (records: readonly SplitMutationRecord[]): boolean =>
+  records.some((record) => {
+    if (record.type === "characterData") {
+      return !isSplitMarkerNode(record.target);
+    }
+    if (record.type === "childList") {
+      const changed = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
+      if (!changed.length) {
+        return !isSplitMarkerNode(record.target);
+      }
+      return changed.some((node) => !isSplitMarkerNode(node));
+    }
+    return !isSplitMarkerNode(record.target);
+  });
