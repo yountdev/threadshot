@@ -1,13 +1,14 @@
 <script lang="ts">
-  import ArrowUp from "phosphor-svelte/lib/ArrowUp";
-  import Medal from "phosphor-svelte/lib/Medal";
-  import PushPin from "phosphor-svelte/lib/PushPin";
+  import ArrowUp from "../icons/ArrowUp.svelte";
+  import Medal from "../icons/Medal.svelte";
+  import PushPin from "../icons/PushPinFill.svelte";
 
-  import { applyCensoring } from "../../lib/censorText";
+  import { censorSafeHtml } from "../../lib/censorText";
   import { withoutBots } from "../../lib/bots";
   import { formatCount } from "../../lib/format";
   import { editor } from "../../lib/editor.svelte";
   import type { PickEntry } from "../../lib/pickComments";
+  import { sanitizeHtml, type SanitizedHtml } from "../../lib/sanitizeHtml";
   import type { MoreChildren, RedditComment } from "../../types/reddit";
   import Avatar from "./Avatar.svelte";
   import Comment from "./Comment.svelte";
@@ -47,14 +48,14 @@
           .slice(0, editor.commentReplies)
       : []
   );
-  const body = $derived(
+  const body: SanitizedHtml = $derived(
     comment
-      ? applyCensoring(comment.body_html, {
+      ? censorSafeHtml(sanitizeHtml(comment.body_html), {
           subreddits: editor.isCensorSubreddits,
           usernames: editor.isCensorUsernames,
           style: editor.redactStyle,
         })
-      : ""
+      : sanitizeHtml("")
   );
 </script>
 
@@ -87,18 +88,18 @@
           <span class="rounded-[3px] bg-ap-line px-1 text-[11px] leading-4 font-semibold text-ap-text">OP</span>
         {/if}
         {#if comment.stickied}
-          <span class="inline-flex text-ap-up"><PushPin size={13} weight="fill" /></span>
+          <span class="inline-flex text-ap-up"><PushPin size={13} /></span>
         {/if}
         {#if comment.flair && !editor.hideUserFlair}
           <FlairBadge flair={comment.flair} />
         {/if}
         <span class="inline-flex items-center gap-0.5 font-medium text-ap-muted">
-          <ArrowUp size={13} weight="bold" />
+          <ArrowUp size={13} />
           {formatCount(comment.score)}
         </span>
         {#if comment.awardCount}
           <span class="inline-flex items-center gap-0.5 text-ap-muted">
-            <Medal size={13} weight="bold" />
+            <Medal size={13} />
             {comment.awardCount}
           </span>
         {/if}
@@ -109,7 +110,7 @@
     </div>
 
     <div class={["md mt-1 text-base leading-[22px]", !isKept && "opacity-40"]}>
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by parseThread -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
       {@html body}
     </div>
 

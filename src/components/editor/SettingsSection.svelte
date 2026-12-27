@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CaretDown from "phosphor-svelte/lib/CaretDown";
+  import CaretDown from "../icons/CaretDown.svelte";
   import type { Snippet } from "svelte";
 
   let {
@@ -23,7 +23,7 @@
     <span class="text-sm font-semibold">{title}</span>
     <span class="ml-auto truncate text-sm font-normal text-ink-2">{summary}</span>
     <span class={["accordion-caret shrink-0", isOpen && "rotate-180"]}>
-      <CaretDown size={16} weight="bold" aria-hidden="true" />
+      <CaretDown size={16} aria-hidden="true" />
     </span>
   </button>
   <div {id} class="accordion-panel" data-open={isOpen || undefined} inert={!isOpen}>

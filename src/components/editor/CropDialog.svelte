@@ -1,6 +1,6 @@
 <script lang="ts">
-  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
-  import CaretRight from "phosphor-svelte/lib/CaretRight";
+  import CaretLeft from "../icons/CaretLeft.svelte";
+  import CaretRight from "../icons/CaretRight.svelte";
   import { untrack } from "svelte";
 
   import { cropKeyRect, describeCrop } from "../../lib/cropKeys";
@@ -368,7 +368,7 @@
             onclick={() => showFrame(time - FRAME_STEP)}
             type="button"
           >
-            <CaretLeft size={18} weight="bold" aria-hidden="true" />
+            <CaretLeft size={18} aria-hidden="true" />
           </button>
           <input
             class="min-w-0 flex-1 accent-accent"
@@ -388,7 +388,7 @@
             onclick={() => showFrame(time + FRAME_STEP)}
             type="button"
           >
-            <CaretRight size={18} weight="bold" aria-hidden="true" />
+            <CaretRight size={18} aria-hidden="true" />
           </button>
           <span class="w-12 shrink-0 text-right text-sm text-ink-2 tabular-nums">
             {formatTime(time)}

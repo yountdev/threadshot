@@ -1,3 +1,5 @@
+import type { SanitizedHtml } from "./sanitizeHtml.ts";
+
 // Redaction swaps a name for text of the same length, covered by a solid box or
 // a pen scribble with the "u/" or "r/" kept in front, so the mark roughly matches
 // the name and the real name is never in the page. "hide" removes the name and
@@ -196,3 +198,13 @@ export const applyCensoring = (
   }
   return result;
 };
+
+export const censorSafeHtml = (
+  html: SanitizedHtml,
+  options: {
+    usernames: boolean;
+    subreddits: boolean;
+    style: RedactStyle;
+    handles?: boolean;
+  }
+): SanitizedHtml => applyCensoring(html, options) as SanitizedHtml;

@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends string">
-  import CaretDown from "phosphor-svelte/lib/CaretDown";
+  import CaretDown from "../icons/CaretDown.svelte";
 
   interface Props {
     label: string;
@@ -25,7 +25,7 @@
     <span
       class="pointer-events-none absolute inset-y-0 right-1.5 flex items-center"
     >
-      <CaretDown size={14} weight="bold" aria-hidden="true" />
+      <CaretDown size={14} aria-hidden="true" />
     </span>
   </span>
 </label>

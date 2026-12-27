@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../lib/censorText";
+  import { censorSafeHtml } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import type { PickEntry } from "../../../lib/pickComments";
+  import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
   import type { HnComment } from "../../../types/hn";
   import MoreMarker from "../pick/MoreMarker.svelte";
   import PickToggle from "../pick/PickToggle.svelte";
@@ -29,8 +30,8 @@
   const replies = $derived(
     level < editor.replyDepth ? comment.replies.slice(0, editor.commentReplies) : []
   );
-  const body = $derived(
-    applyCensoring(comment.html, {
+  const body: SanitizedHtml = $derived(
+    censorSafeHtml(sanitizeHtml(comment.html), {
       subreddits: false,
       usernames: editor.isCensorUsernames,
       style: editor.redactStyle,
@@ -67,7 +68,7 @@
 
   {#if body}
     <div class={["md mt-1 text-base leading-[22px]", !isKept && "opacity-40"]}>
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchHnThread -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
       {@html body}
     </div>
   {/if}

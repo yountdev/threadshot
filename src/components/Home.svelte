@@ -1,6 +1,6 @@
 <script lang="ts">
-  import CaretDown from "phosphor-svelte/lib/CaretDown";
-  import ClipboardText from "phosphor-svelte/lib/ClipboardText";
+  import CaretDown from "./icons/CaretDown.svelte";
+  import ClipboardText from "./icons/ClipboardText.svelte";
   import { onMount } from "svelte";
 
   import { account, errorMessage, type HistoryEntry } from "../lib/account.svelte";
@@ -195,7 +195,7 @@
         <button class="btn btn-primary sm:flex-1" type="submit">Generate</button>
         {#if canReadClipboard}
           <button class="btn btn-secondary sm:flex-1" onclick={pasteFromClipboard} type="button">
-            <ClipboardText size={20} weight="bold" aria-hidden="true" />
+            <ClipboardText size={20} aria-hidden="true" />
             Paste
           </button>
         {/if}
@@ -213,7 +213,7 @@
       >
         Send posts in one tap
         <span class={["accordion-caret", isSetupOpen && "rotate-180"]}>
-          <CaretDown size={18} weight="bold" aria-hidden="true" />
+          <CaretDown size={18} aria-hidden="true" />
         </span>
       </button>
       <div id="setup-panel" class="accordion-panel" data-open={isSetupOpen || undefined} inert={!isSetupOpen}>

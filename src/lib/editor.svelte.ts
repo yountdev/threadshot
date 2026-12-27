@@ -1,4 +1,3 @@
-import { domToBlob, domToCanvas } from "modern-screenshot";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -527,6 +526,7 @@ class EditorState {
       return thumbnailFromBlob(blob);
     }
     const node = this.findPreview();
+    const { domToCanvas } = await import("modern-screenshot");
     return thumbnailFrom(await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth)));
   };
 
@@ -552,9 +552,10 @@ class EditorState {
   };
 
   // A frame asks for its network's width in pixels.
-  private capturePng = (fit?: Fit) => {
+  private capturePng = async (fit?: Fit) => {
     const node = this.findPreview();
     const scale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
+    const { domToBlob } = await import("modern-screenshot");
     return domToBlob(
       node,
       captureOptions(node, fit ? fit(node.offsetWidth, node.offsetHeight, scale) : scale)

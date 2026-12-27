@@ -1,8 +1,8 @@
 <script lang="ts">
-  import ChatCircle from "phosphor-svelte/lib/ChatCircle";
-  import Heart from "phosphor-svelte/lib/Heart";
-  import Repeat from "phosphor-svelte/lib/Repeat";
-  import Star from "phosphor-svelte/lib/Star";
+  import ChatCircle from "../../icons/ChatCircle.svelte";
+  import Heart from "../../icons/HeartFill.svelte";
+  import Repeat from "../../icons/Repeat.svelte";
+  import Star from "../../icons/StarFill.svelte";
 
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
@@ -125,20 +125,20 @@
       class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-ap-line pt-3 text-[13px] font-medium text-ap-muted"
     >
       <span class="inline-flex items-center gap-1">
-        <ChatCircle size={16} weight="bold" />
+        <ChatCircle size={16} />
         {formatCount(post.replies)}
       </span>
       {#if post.reposts !== undefined}
         <span class="inline-flex items-center gap-1">
-          <Repeat size={16} weight="bold" />
+          <Repeat size={16} />
           {formatCount(post.reposts)}
         </span>
       {/if}
       <span class="inline-flex items-center gap-1">
         {#if site === "mastodon"}
-          <span class="text-[#ca8f04]"><Star size={16} weight="fill" /></span>
+          <span class="text-[#ca8f04]"><Star size={16} /></span>
         {:else}
-          <span class="text-[#f91880]"><Heart size={16} weight="fill" /></span>
+          <span class="text-[#f91880]"><Heart size={16} /></span>
         {/if}
         {formatCount(post.likes)}
       </span>

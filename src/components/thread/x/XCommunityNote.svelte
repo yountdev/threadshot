@@ -1,13 +1,14 @@
 <script lang="ts">
-  import UsersThree from "phosphor-svelte/lib/UsersThree";
+  import UsersThree from "../../icons/UsersThree.svelte";
 
-  import { applyCensoring } from "../../../lib/censorText";
+  import { censorSafeHtml } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
+  import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
 
   let { html }: { html: string } = $props();
 
-  const body = $derived(
-    applyCensoring(html, {
+  const body: SanitizedHtml = $derived(
+    censorSafeHtml(sanitizeHtml(html), {
       usernames: false,
       subreddits: false,
       handles: editor.isCensorUsernames,
@@ -21,11 +22,11 @@
   <header
     class="flex items-center gap-2 border-b border-ap-line px-3 py-2.5 text-[15px] font-bold"
   >
-    <span class="text-ap-link"><UsersThree size={18} weight="fill" /></span>
+    <span class="text-ap-link"><UsersThree size={18} /></span>
     Readers added context
   </header>
   <div class="md px-3 py-2.5 text-[15px] leading-5">
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchXPost -->
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
     {@html body}
   </div>
 </section>

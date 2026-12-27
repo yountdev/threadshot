@@ -8,9 +8,7 @@ import type {
   RedditSubmission,
 } from "../types/reddit";
 import type { Credentials } from "./credentials.svelte";
-import { parseComments, parseSubmission } from "./redditParse";
-import { sampleRedditResponse } from "./sampleThread";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { parseComments, parseSubmission } from "./redditParse.ts";
 
 export type RedditData = [
   RedditSubmission,
@@ -33,7 +31,7 @@ const comparators: Record<
     b.score - a.score,
 };
 
-const sortComments = (list: Comments, sort: CommentSort): Comments => {
+export const sortComments = (list: Comments, sort: CommentSort): Comments => {
   const compare = comparators[sort];
   const sorted = list.map((item) =>
     item.type === "comment"
@@ -57,7 +55,6 @@ const prepareComments = (list: Comments, icons: UserIcons): Comments =>
     item.type === "comment"
       ? {
           ...item,
-          body_html: sanitizeHtml(item.body_html),
           authorIcon: iconFor(item.author_fullname, icons),
           replyTree: prepareComments(item.replyTree, icons),
         }
@@ -97,12 +94,11 @@ const authorIds = (thread: RawThread): string[] => {
   return [...ids].slice(0, MAX_ICON_USERS);
 };
 
-// Parse a raw reddit thread (the sample, or data sent from Reddit) and apply the
-// chosen sort, since nothing server-side sorts it for us. Every thread the
-// browser receives passes through here, so this is where its HTML is cleaned.
-export const parseThread = (
+// Parse a raw reddit thread (the sample, or data sent from Reddit) without
+// sorting, so callers can cache the parsed tree and only re-run sortComments
+// when the sort order changes. HTML is sanitized lazily on render and alt-text access.
+export const parseRawThread = (
   thread: RawThread,
-  sort: CommentSort = "best",
   icons: UserIcons = {}
 ): RedditData => {
   const [submissionListing, commentListing] = thread;
@@ -114,23 +110,25 @@ export const parseThread = (
   return [
     {
       ...submission,
-      selftext_html:
-        submission.selftext_html && sanitizeHtml(submission.selftext_html),
       subredditIcon,
     },
-    sortComments(
-      prepareComments(
-        parseComments(commentListing.data.children),
-        icons
-      ),
-      sort
-    ),
+    prepareComments(parseComments(commentListing.data.children), icons),
   ];
 };
 
-// The bundled sample thread, parsed exactly like a real response. Its people
-// get Reddit's default avatars; the subreddit icon is its own.
-export const loadSampleData = (sort: CommentSort = "best"): RedditData => {
+export const parseThread = (
+  thread: RawThread,
+  sort: CommentSort = "best",
+  icons: UserIcons = {}
+): RedditData => {
+  const [submission, comments] = parseRawThread(thread, icons);
+  return [submission, sortComments(comments, sort)];
+};
+
+// The bundled sample thread, parsed exactly like a real response. Loaded
+// dynamically so sample fixture data stays out of the main Editor bundle.
+export const loadSampleData = async (sort: CommentSort = "best"): Promise<RedditData> => {
+  const { sampleRedditResponse } = await import("./sampleThread");
   const [submission, comments] = parseThread(sampleRedditResponse(), sort);
   return [{ ...submission, subredditIcon: "/sample/woodworking.svg" }, comments];
 };
@@ -161,11 +159,10 @@ export type RawThread = [
 // A failure that came with an explanation from our own server. `code` is
 // "credentials" when the visitor's Reddit credentials were the problem.
 export class RedditRequestError extends Error {
-  constructor(
-    message: string,
-    readonly code?: string
-  ) {
+  readonly code?: string;
+  constructor(message: string, code?: string) {
     super(message);
+    this.code = code;
   }
 }
 

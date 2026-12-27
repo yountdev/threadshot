@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Export from "phosphor-svelte/lib/Export";
+  import Export from "../icons/Export.svelte";
 
   import { editor } from "../../lib/editor.svelte";
   import { canShareFile } from "../../lib/exportFile";
@@ -57,7 +57,7 @@
       {/if}
       {#if canShareFile(...editor.exported.files)}
         <button class="btn btn-primary" onclick={editor.shareExported} type="button">
-          <Export size={20} weight="bold" aria-hidden="true" />
+          <Export size={20} aria-hidden="true" />
           {isVideo ? "Share video" : count > 1 ? `Share ${count} images` : "Share image"}
         </button>
       {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Play from "phosphor-svelte/lib/Play";
+  import Play from "../../icons/Play.svelte";
 
   import { editor } from "../../../lib/editor.svelte";
   import { xVideoOf } from "../../../lib/xVideo";
@@ -76,7 +76,7 @@
               class="flex size-12 items-center justify-center rounded-full bg-black/60 text-white"
               data-keep-size
             >
-              <Play size={22} weight="fill" />
+              <Play size={22} />
             </span>
           </span>
         {/if}

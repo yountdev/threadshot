@@ -3,7 +3,7 @@ import DOMPurify from "dompurify";
 // Comment and post HTML is rendered with {@html}, and a thread can arrive in a
 // link that anyone could craft, so only what reddit's markdown produces is kept.
 // Classes go too: this site's own utility classes could dress up fake page UI.
-const ALLOWED_TAGS = [
+export const ALLOWED_TAGS = [
   "a",
   "blockquote",
   "br",
@@ -35,6 +35,56 @@ const ALLOWED_TAGS = [
   "ul",
 ];
 
-// Needs a DOM, so this only runs in the browser.
-export const sanitizeHtml = (html: string): string =>
-  DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR: [] });
+declare const SANITIZED_HTML: unique symbol;
+export type SanitizedHtml = string & { readonly [SANITIZED_HTML]: true };
+
+const MAX_CACHE_ENTRIES = 500;
+const cache = new Map<string, SanitizedHtml>();
+
+type SanitizerFn = (html: string) => string;
+
+// Fallback only for non-DOM environments (such as Node unit tests for altText.ts).
+// In the browser, DOMPurify.isSupported is always true.
+const stripForNonDom = (html: string): string =>
+  html
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*\/?>/gi, "");
+
+const defaultSanitizer: SanitizerFn = (html) =>
+  typeof DOMPurify.sanitize === "function"
+    ? DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR: [] })
+    : stripForNonDom(html);
+
+let activeSanitizer: SanitizerFn = defaultSanitizer;
+
+export const clearSanitizeCache = () => {
+  cache.clear();
+};
+
+export const setSanitizerForTest = (fn: SanitizerFn | null) => {
+  activeSanitizer = fn ?? defaultSanitizer;
+  cache.clear();
+};
+
+// Runs DOMPurify.sanitize at most once per unique HTML input, bounded so
+// thread reloads cannot grow memory without limit.
+export const sanitizeHtml = (html: string): SanitizedHtml => {
+  if (!html) {
+    return "" as SanitizedHtml;
+  }
+  const cached = cache.get(html);
+  if (cached !== undefined) {
+    cache.delete(html);
+    cache.set(html, cached);
+    return cached;
+  }
+  const clean = activeSanitizer(html) as SanitizedHtml;
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) {
+      cache.delete(oldest);
+    }
+  }
+  cache.set(html, clean);
+  return clean;
+};
