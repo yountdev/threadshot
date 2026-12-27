@@ -1,9 +1,27 @@
 // What the owner can do from /admin/shares: review reports and take links
 // down. Every action takes rows first and images second, like the deletes.
 
-import { deleteShareImages, type ShareImages, shareStore } from "./shares";
-import { toHex } from "./authCore";
-import { LIVE_STATUSES, partCount, preservedKey, shareKey, shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
+import { toHex } from "./authCore.ts";
+import { LIVE_STATUSES, partCount, preservedKey, shareKey, shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore.ts";
+
+export interface ShareAdminImages {
+  id: string;
+  parts?: number;
+}
+
+export interface ShareAdminBucket {
+  get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+  put(key: string, value: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  head(key: string): Promise<{ checksums?: { md5?: ArrayBuffer } } | null>;
+  delete(keys: string[]): Promise<unknown>;
+}
+
+const deleteImages = async (store: ShareAdminBucket | null, shares: ShareAdminImages[]) => {
+  const keys = shares.flatMap((share) => shareKeys(share.id, share.parts));
+  for (let at = 0; store && at < keys.length; at += 1000) {
+    await store.delete(keys.slice(at, at + 1000));
+  }
+};
 
 const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -35,7 +53,8 @@ export const runAdminAction = async (
   db: D1Database,
   id: string,
   action: AdminAction,
-  now: number
+  now: number,
+  store: ShareAdminBucket | null = null
 ): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> => {
   const share = await db
     .prepare("SELECT id, user_id, status, md5, expires_at, parts FROM shares WHERE id = ?")
@@ -46,8 +65,16 @@ export const runAdminAction = async (
   }
 
   if (action === "restore") {
+    // Only close open reports when the share is actually restorable, so a
+    // failed restore never clears open reports or child-safety holds.
     const [, restored] = await db.batch([
-      resolveReports(db, id, now),
+      db
+        .prepare(
+          `UPDATE share_reports SET resolved_at = ?
+           WHERE share_id = ? AND resolved_at IS NULL
+             AND EXISTS (SELECT 1 FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES})`
+        )
+        .bind(now, id, id),
       db
         .prepare(
           `UPDATE shares SET status = 'live', reports = 0, restored_at = ? WHERE id = ? AND status IN ${LIVE_STATUSES} RETURNING id`
@@ -66,7 +93,6 @@ export const runAdminAction = async (
 
   if (action === "remove" || action === "remove-csam") {
     const csam = action === "remove-csam";
-    const store = shareStore();
     // Material reported to NCMEC must be kept for a year (18 U.S.C. 2258A(h)),
     // somewhere the public can't reach.
     const parts = partCount(share.parts);
@@ -141,14 +167,14 @@ export const runAdminAction = async (
     }
     const others = results
       .slice(2)
-      .flatMap((result) => result.results as Partial<ShareImages>[])
+      .flatMap((result) => result.results as Partial<ShareAdminImages>[])
       .flatMap((row) => (typeof row.id === "string" ? [{ id: row.id, parts: row.parts }] : []));
     await resolveManyReports(
       db,
       others.map((other) => other.id),
       now
     );
-    await deleteShareImages([{ id, parts }, ...others]);
+    await deleteImages(store, [{ id, parts }, ...others]);
     if (!csam) {
       return { ok: true, message: "Removed. The same image can't be shared again." };
     }
@@ -170,10 +196,10 @@ export const runAdminAction = async (
         )
         .bind(now, share.user_id),
     ]);
-    const removedRows = removed.results as ShareImages[];
+    const removedRows = removed.results as ShareAdminImages[];
     const removedIds = removedRows.map((row) => row.id);
     await resolveManyReports(db, removedIds, now);
-    await deleteShareImages(removedRows);
+    await deleteImages(store, removedRows);
     return { ok: true, message: `Account blocked; ${removedIds.length} link(s) taken down.` };
   }
 
