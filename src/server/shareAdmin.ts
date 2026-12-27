@@ -3,7 +3,17 @@
 
 import { deleteShareImages, type ShareImages, shareStore } from "./shares";
 import { toHex } from "./authCore";
-import { LIVE_STATUSES, partCount, preservedKey, shareKey, shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
+import {
+  LIVE_STATUSES,
+  partCount,
+  preservedKey,
+  releaseShareBytesSql,
+  SHARE_MAX_BYTES,
+  shareKey,
+  shareKeys,
+  UNDER_CHILD_SAFETY_SQL,
+  UP_STATUSES,
+} from "./sharesCore";
 
 const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -93,15 +103,31 @@ export const runAdminAction = async (
       }
     }
     const reason = csam ? "child-safety" : "rules";
-    const statements = [
-      resolveReports(db, id, now),
+    const statements: D1PreparedStatement[] = [resolveReports(db, id, now)];
+    if (!preserved) {
+      // Non-preserved removals free their tracked bytes immediately; preserved
+      // child-safety images stay counted until cleanupShares purges them.
+      statements.push(
+        db
+          .prepare(
+            `UPDATE share_site_stats
+             SET stored_bytes = MAX(0, stored_bytes - (
+               SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0)
+               FROM shares WHERE id = ? AND status IN ${UP_STATUSES} AND preserved = 0
+             ))
+             WHERE id = 1`
+          )
+          .bind(id)
+      );
+    }
+    statements.push(
       db
         .prepare(
           `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
              preserved = MAX(preserved, ?) WHERE id = ?`
         )
-        .bind(now, reason, preserved ? 1 : 0, id),
-    ];
+        .bind(now, reason, preserved ? 1 : 0, id)
+    );
     for (const md5 of md5s) {
       if (md5 !== share.md5) {
         statements.push(blockStatement(db, "md5", md5, reason, now));
@@ -111,6 +137,7 @@ export const runAdminAction = async (
       statements.push(blockStatement(db, "md5", share.md5, reason, now));
       // Other links to the very same image go too, unless they need individual child-safety preservation.
       statements.push(
+        db.prepare(releaseShareBytesSql("md5 = ? AND id <> ?")).bind(share.md5, id),
         db
           .prepare(
             `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'same image'
@@ -122,6 +149,7 @@ export const runAdminAction = async (
     if (csam) {
       statements.push(blockStatement(db, "user", share.user_id, reason, now));
       statements.push(
+        db.prepare(releaseShareBytesSql("user_id = ? AND id <> ?")).bind(share.user_id, id),
         db
           .prepare(
             `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
@@ -140,7 +168,6 @@ export const runAdminAction = async (
       throw error;
     }
     const others = results
-      .slice(2)
       .flatMap((result) => result.results as Partial<ShareImages>[])
       .flatMap((row) => (typeof row.id === "string" ? [{ id: row.id, parts: row.parts }] : []));
     await resolveManyReports(
@@ -161,8 +188,9 @@ export const runAdminAction = async (
   }
 
   if (action === "block-user") {
-    const [, removed] = await db.batch([
+    const [, , removed] = await db.batch([
       blockStatement(db, "user", share.user_id, "rules", now),
+      db.prepare(releaseShareBytesSql("user_id = ?")).bind(share.user_id),
       db
         .prepare(
           `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'

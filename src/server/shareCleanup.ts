@@ -3,12 +3,13 @@
 // handful of D1 queries and R2 calls, and anything left over is picked up
 // the next night.
 
-import { HOUR_MS } from "../lib/time.ts";
+import { HOUR_MS, startOfUtcDay } from "../lib/time.ts";
 import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
 import {
   DELETED_KEEP_MS,
   LIVE_STATUSES,
   preservedKey,
+  RECONCILE_SITE_STATS_SQL,
   UNDER_CHILD_SAFETY_SQL,
   REMOVED_KEEP_MS,
   shareIdFromKey,
@@ -112,6 +113,10 @@ export const cleanupShares = async (
       .bind(now - DELETED_KEEP_MS, now - REMOVED_KEEP_MS, BATCH)
       .all<{ id: string }>()
   ).results.length;
+
+  // Recompute the single-row site counter from the shares table so any
+  // unexpected drift self-corrects nightly.
+  await db.prepare(RECONCILE_SITE_STATS_SQL).bind(startOfUtcDay(now)).all();
 
   // Images with no live row, e.g. when a delete in the background failed.
   let orphans = 0;
