@@ -757,6 +757,22 @@ class EditorState {
     }
   };
 
+  private rejectAnimated = (
+    format: ExportFormat,
+    started: number,
+    status: Exclude<AnimatedStatus, "available">
+  ) => {
+    this.track(format, started, "error", status === "signin" ? "signin" : "limit", "none");
+    this.animatedStatus = status;
+    if (status === "signin") {
+      account.openSheet("GIF and MP4 exports need an account. It's free.");
+    }
+    if (status === "unavailable") {
+      // A per-minute limit passes; the daily caps keep it off.
+      setTimeout(this.checkAnimated, 60_000);
+    }
+  };
+
   // The card with its GIFs and videos playing. The encoders are large, so
   // they load only when asked for.
   downloadAnimated = async (kind: AnimatedKind, fromVideo = false) => {
@@ -772,32 +788,33 @@ class EditorState {
       if (fromVideo) {
         await this.checkVideoGifLength();
       }
-      const status = await this.askAnimated("POST");
-      if (status !== "available") {
-        this.track(format, started, "error", status === "signin" ? "signin" : "limit", "none");
-        this.animatedStatus = status;
-        if (status === "signin") {
-          account.openSheet("GIF and MP4 exports need an account. It's free.");
-        }
-        if (status === "unavailable") {
-          // A per-minute limit passes; the daily caps keep it off.
-          setTimeout(this.checkAnimated, 60_000);
-        }
+      const preflightStatus = await this.askAnimated("GET");
+      if (preflightStatus !== "available") {
+        this.rejectAnimated(format, started, preflightStatus);
         return;
       }
       const node = this.findPreview();
-      const { exportAnimated } = await import("./animatedExport");
-      const blob = await exportAnimated(
+      const { prepareAnimatedExport } = await import("./animatedExport");
+      const prepared = await prepareAnimatedExport(
         node,
         kind,
         this.mediaCrops,
-        (fraction) => {
-          this.animatedProgress = fraction;
-        },
         fromVideo,
         account.user?.longVideos ?? false
       );
-      this.trackResult(format, started, await this.deliver([blob], kind));
+      try {
+        const status = await this.askAnimated("POST");
+        if (status !== "available") {
+          this.rejectAnimated(format, started, status);
+          return;
+        }
+        const blob = await prepared.encode((fraction) => {
+          this.animatedProgress = fraction;
+        });
+        this.trackResult(format, started, await this.deliver([blob], kind));
+      } finally {
+        prepared.dispose();
+      }
     } catch (error) {
       this.trackError(format, started, error);
       alertError(error);
