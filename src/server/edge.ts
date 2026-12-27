@@ -46,23 +46,4 @@ export const limitVisitor = async (name: LimitName, context: APIContext, key?: s
   return success ? 0 : LIMIT_PERIOD_SECONDS;
 };
 
-// Keeps a response with an s-maxage at this Cloudflare data center for that
-// long, so repeat requests never reach X or Reddit. The Cache API does nothing
-// on *.workers.dev, only on a custom domain.
-export const edgeCached = async (
-  context: APIContext,
-  load: () => Promise<Response>,
-  cacheUrl = context.url.toString()
-) => {
-  const cache = caches.default;
-  const key = new Request(cacheUrl);
-  const hit = await cache.match(key);
-  if (hit) {
-    return new Response(hit.body, hit);
-  }
-  const response = await load();
-  if (/\bs-maxage=\d+/.test(response.headers.get("Cache-Control") ?? "")) {
-    context.locals.cfContext.waitUntil(cache.put(key, response.clone()));
-  }
-  return response;
-};
+export { edgeCached, isEdgeCacheable } from "./edgeCache";

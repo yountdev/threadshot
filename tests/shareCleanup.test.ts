@@ -4,13 +4,27 @@ import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 import {
+  CRON_SUBREQUEST_LIMIT,
+  SubrequestBudget,
+} from "../src/server/cleanupBudget.ts";
+import { runNightlyCleanup } from "../src/server/nightlyCleanup.ts";
+import {
   BATCH,
   cleanupShares,
+  PRESERVED_SWEEP_CURSOR_KEY,
+  ROW_BATCH,
   SWEEP_CURSOR_KEY,
   SWEEP_GRACE_MS,
   SWEEP_PAGES,
 } from "../src/server/shareCleanup.ts";
-import { DELETED_KEEP_MS, REMOVED_KEEP_MS, SHARE_TTL_MS, SHARE_UPLOAD_WINDOW_MS } from "../src/server/sharesCore.ts";
+import {
+  DELETED_KEEP_MS,
+  REMOVED_KEEP_MS,
+  SHARE_MAX_PARTS,
+  SHARE_TTL_MS,
+  SHARE_UPLOAD_WINDOW_MS,
+} from "../src/server/sharesCore.ts";
+import { CURSOR_KEY as THUMBNAIL_CURSOR_KEY, PAGE_SIZE as THUMBNAIL_PAGE_SIZE } from "../src/server/thumbnailCleanup.ts";
 
 const NOW = Date.UTC(2026, 11, 1, 4, 17);
 const OLD = new Date(NOW - 2 * SWEEP_GRACE_MS);
@@ -164,7 +178,8 @@ test("removed rows are purged only after REMOVED_KEEP_MS, and preserved images g
   const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
   assert.equal(result.purged, 2);
   assert.deepEqual(t.ids(), [B, D]);
-  assert.deepEqual([...t.objects.keys()].sort(), [`preserved/${B}`, `preserved/${C}`]);
+  // preserved/C had preserved = 0 and its row was purged, so the preserved/ orphan sweep removes it too.
+  assert.deepEqual([...t.objects.keys()].sort(), [`preserved/${B}`]);
 });
 
 test("orphan sweep deletes old unreferenced images, keeps fresh and live ones", async () => {
@@ -313,4 +328,208 @@ test("the sweep removes leftover parts of links that aren't up", async () => {
   const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
   assert.equal(result.orphans, 2);
   assert.deepEqual([...t.objects.keys()].sort(), [`shares/${A}`, `shares/${A}/2`, `shares/${C}/99`].sort());
+});
+
+const idFor = (prefix: string, index: number) => {
+  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+  return `${prefix}${alphabet[Math.floor(index / 1024) % 32]}${alphabet[Math.floor(index / 32) % 32]}${alphabet[index % 32]}`;
+};
+
+test("preserved/ orphan sweep deletes unreferenced old keys and keeps fresh uploads and active preserved rows", async () => {
+  const E = "eeeeeeee";
+  const F = "ffffffff";
+  const t = setup(
+    [
+      { id: A, status: "removed", removed_at: NOW - 1000, preserved: 1, parts: 2 },
+      { id: B, status: "removed", removed_at: NOW - 1000, preserved: 0 },
+      { id: C, status: "live", preserved: 1 },
+    ],
+    {
+      [`preserved/${A}`]: OLD,
+      [`preserved/${A}/2`]: OLD,
+      [`preserved/${B}`]: OLD,
+      [`preserved/${C}`]: OLD,
+      [`preserved/${D}`]: OLD,
+      [`preserved/${D}/2`]: OLD,
+      [`preserved/${E}`]: new Date(NOW - SWEEP_GRACE_MS + 1000),
+      [`preserved/${F}/99`]: OLD,
+    }
+  );
+  const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
+  assert.equal(result.orphans, 4);
+  assert.deepEqual(
+    [...t.objects.keys()].sort(),
+    [`preserved/${A}`, `preserved/${A}/2`, `preserved/${E}`, `preserved/${F}/99`].sort()
+  );
+});
+
+test("mid-sweep budget exhaustion persists share-cleanup:after and preserved-cleanup:after cursors and resumes cleanly", async () => {
+  const shareIds = Array.from({ length: BATCH + 5 }, (_, i) => idFor("saaaa", i));
+  const preservedIds = Array.from({ length: BATCH + 5 }, (_, i) => idFor("paaaa", i));
+  const keys: Record<string, Date> = {};
+  for (const id of shareIds) keys[`shares/${id}`] = OLD;
+  for (const id of preservedIds) keys[`preserved/${id}`] = OLD;
+  const t = setup([], keys);
+
+  // Give enough budget for the 4 D1 phases (4) + 1 page of shares/ (5) + 1 page of preserved/ (5) = 14.
+  // Because shares/ sweep wants 4 more for page 2, we cap at 12 first to exhaust mid-shares sweep,
+  // then run again with tight budget to exhaust mid-preserved sweep.
+  const firstBudget = new SubrequestBudget(9);
+  const first = await cleanupShares(t.bucket, t.db, t.cursor, NOW, firstBudget);
+  assert.equal(first.orphans, BATCH);
+  assert.equal(t.kv.get(SWEEP_CURSOR_KEY), `shares/${[...shareIds].sort()[BATCH - 1]}`);
+  assert.equal(t.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
+
+  // Second run finishes remaining 5 shares/ orphans (4 subrequests: get, list, d1, delete, delete cursor = 5)
+  // and scans 1 page of preserved/ (5 subrequests) then stops and saves preserved-cleanup:after.
+  const secondBudget = new SubrequestBudget(14);
+  const second = await cleanupShares(t.bucket, t.db, t.cursor, NOW, secondBudget);
+  assert.equal(second.orphans, 5 + BATCH);
+  assert.equal(t.kv.has(SWEEP_CURSOR_KEY), false);
+  assert.equal(t.kv.get(PRESERVED_SWEEP_CURSOR_KEY), `preserved/${[...preservedIds].sort()[BATCH - 1]}`);
+
+  // Third run clears the remaining 5 preserved/ orphans and clears its cursor.
+  const thirdBudget = new SubrequestBudget(20);
+  const third = await cleanupShares(t.bucket, t.db, t.cursor, NOW, thirdBudget);
+  assert.equal(third.orphans, 5);
+  assert.equal(t.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
+  assert.equal(t.objects.size, 0);
+});
+
+test("worst-case nightly cron stays at or below 45 subrequests and guarantees thumbnail cleanup runs", async () => {
+  const seeds: Seed[] = [];
+  const shareObjects = new Map<string, Date>();
+  const cutoff = NOW - SHARE_UPLOAD_WINDOW_MS - SWEEP_GRACE_MS;
+
+  // 1,000 expired 20-part shares, 1,000 abandoned 20-part shares, 1,000 purged preserved 20-part shares.
+  for (let i = 0; i < 1000; i++) {
+    const expId = idFor("eaaaa", i);
+    seeds.push({ id: expId, status: "live", expires_at: NOW - 1, parts: SHARE_MAX_PARTS });
+    const abId = idFor("baaaa", i);
+    seeds.push({ id: abId, status: "pending", created_at: cutoff - 1, parts: SHARE_MAX_PARTS });
+    const prId = idFor("raaaa", i);
+    seeds.push({ id: prId, status: "removed", removed_at: NOW - REMOVED_KEEP_MS - 1, preserved: 1, parts: SHARE_MAX_PARTS });
+  }
+  // Full orphan pages in shares/ and preserved/ (2,500 keys each).
+  for (let i = 0; i < 2500; i++) {
+    shareObjects.set(`shares/${idFor("osaaa", i)}`, OLD);
+    shareObjects.set(`preserved/${idFor("opaaa", i)}`, OLD);
+  }
+
+  const t = setup(seeds);
+  // Add exports table for thumbnail cleanup queries.
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(
+    [
+      "0001_accounts.sql",
+      "0002_export_history.sql",
+      "0003_thumbnails.sql",
+      "0007_share_pages.sql",
+      "0012_share_parts.sql",
+      "0013_query_indexes.sql",
+    ]
+      .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
+      .join("\n")
+  );
+  const insert = sqlite.prepare(
+    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved, parts)
+     VALUES (?, 'u1', ?, ?, ?, 'x', 'https://x.com/a/status/1', 't', 'alt', ?, ?, ?)`
+  );
+  for (const seed of seeds) {
+    insert.run(
+      seed.id,
+      seed.created_at ?? NOW - 1000,
+      seed.expires_at ?? NOW + SHARE_TTL_MS,
+      seed.status ?? "live",
+      seed.removed_at ?? null,
+      seed.preserved ?? 0,
+      seed.parts ?? 1
+    );
+  }
+
+  let totalSubrequests = 0;
+  const db = {
+    prepare: (sql: string) => ({
+      bind: (...values: unknown[]) => ({
+        async all<T>() {
+          totalSubrequests++;
+          return { results: sqlite.prepare(sql).all(...(values as never[])) as T[] };
+        },
+      }),
+    }),
+  };
+
+  const makeBucket = (map: Map<string, Date>) => ({
+    async list(options: { prefix: string; startAfter?: string; limit: number }) {
+      totalSubrequests++;
+      const sorted = [...map.keys()]
+        .filter((key) => key.startsWith(options.prefix))
+        .filter((key) => options.startAfter === undefined || key > options.startAfter)
+        .sort();
+      const page = sorted.slice(0, options.limit);
+      return {
+        objects: page.map((key) => ({ key, uploaded: map.get(key)! })),
+        truncated: sorted.length > options.limit,
+      };
+    },
+    async delete(deleted: string[]) {
+      totalSubrequests++;
+      assert.ok(deleted.length <= 1000);
+      for (const key of deleted) map.delete(key);
+    },
+  });
+
+  const thumbObjects = new Map<string, Date>();
+  for (let i = 0; i < THUMBNAIL_PAGE_SIZE * 6; i++) {
+    thumbObjects.set(`thumbnails/u1/e${String(i).padStart(6, "0")}.jpg`, OLD);
+  }
+
+  const kv = new Map<string, string>();
+  const limits = {
+    get: async (key: string) => {
+      totalSubrequests++;
+      return kv.get(key) ?? null;
+    },
+    put: async (key: string, value: string) => {
+      totalSubrequests++;
+      kv.set(key, value);
+    },
+    delete: async (key: string) => {
+      totalSubrequests++;
+      kv.delete(key);
+    },
+  };
+
+  const logs: string[] = [];
+  const outcome = await runNightlyCleanup(
+    {
+      DB: db,
+      SHARES: makeBucket(shareObjects),
+      THUMBNAILS: makeBucket(thumbObjects),
+      LIMITS: limits,
+    },
+    NOW,
+    {
+      log: (...args: unknown[]) => logs.push(args.join(" ")),
+      error: (...args: unknown[]) => {
+        throw new Error(`Unexpected cron error: ${args.join(" ")}`);
+      },
+    }
+  );
+
+  // Confirm bounded batches (ROW_BATCH = 50), subrequest ceiling <= 45, and thumbnail sweep ran at least 1 page.
+  assert.equal(outcome.shares?.expired, ROW_BATCH);
+  assert.equal(outcome.shares?.abandoned, ROW_BATCH);
+  assert.equal(outcome.shares?.purged, ROW_BATCH);
+  assert.ok(outcome.thumbnails && outcome.thumbnails.scanned >= THUMBNAIL_PAGE_SIZE);
+  assert.ok(outcome.thumbnails.deleted >= THUMBNAIL_PAGE_SIZE);
+  assert.ok(kv.has(THUMBNAIL_CURSOR_KEY));
+  assert.ok(totalSubrequests <= CRON_SUBREQUEST_LIMIT, `Expected <= ${CRON_SUBREQUEST_LIMIT}, got ${totalSubrequests}`);
+  assert.equal(outcome.subrequests, totalSubrequests);
+  assert.equal(outcome.remaining, CRON_SUBREQUEST_LIMIT - totalSubrequests);
+  assert.equal(logs.length, 2);
+  assert.match(logs[0], /"subrequests":\d+,"remaining":\d+/);
+  assert.match(logs[1], /"subrequests":\d+,"remaining":\d+/);
+  // Keep unused harness reference clean.
+  assert.ok(t.objects.size === 0);
 });
