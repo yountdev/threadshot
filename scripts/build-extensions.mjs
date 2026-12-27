@@ -1,16 +1,23 @@
 // Builds the browser extensions into build/extensions/:
-//   threadshot-{chrome,edge,firefox}-extension-v<version>.zip and an unpacked
-//   folder for each, plus threadshot-safari-extension-v<version>.zip.
+//   threadshot-{chrome,edge,firefox,safari}-extension-v<version>.zip and an
+//   unpacked folder for each.
 //
 //   npm run build:extensions               version counted from git, as the site's
 //   npm run build:extensions -- 3.2.0      a version of your choosing
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
-import { BROWSERS, ICON_SIZES, extensionFiles, zip, zipName } from "./extensions.mjs";
+import {
+  BROWSERS,
+  ICON_SIZES,
+  extensionFiles,
+  safariExtensionFiles,
+  zip,
+  zipName,
+} from "./extensions.mjs";
 import { versionAt } from "./version.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,29 +34,32 @@ const iconFiles = Object.fromEntries(
   ICON_SIZES.map((size) => [size, readFileSync(join(root, "browser-extension", "icons", `icon-${size}.png`))])
 );
 
+const safariAssets = {
+  readme: readFileSync(join(root, "extension", "README.md")),
+  installScript: readFileSync(join(root, "extension", "install.sh")),
+};
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 for (const browser of BROWSERS) {
-  const files = extensionFiles(browser, version, iconFiles);
+  const files =
+    browser === "safari"
+      ? safariExtensionFiles(version, safariAssets)
+      : extensionFiles(browser, version, iconFiles);
   for (const file of files) {
     const path = join(out, browser, file.name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, file.data);
+    if (file.executable) {
+      chmodSync(path, 0o755);
+    }
   }
-  writeFileSync(join(out, zipName(browser, version)), zip(files));
+  const zipEntries =
+    browser === "safari"
+      ? files.map((file) => ({ ...file, name: `threadshot-safari-extension/${file.name}` }))
+      : files;
+  writeFileSync(join(out, zipName(browser, version)), zip(zipEntries));
 }
-
-const SAFARI = ["README.md", "background.js", "install.sh", "manifest.json"];
-writeFileSync(
-  join(out, zipName("safari", version)),
-  zip(
-    SAFARI.map((name) => ({
-      name: `threadshot-safari-extension/${name}`,
-      data: readFileSync(join(root, "extension", name)),
-      executable: name.endsWith(".sh"),
-    }))
-  )
-);
 
 console.log(`Extensions v${version} written to ${out}`);
