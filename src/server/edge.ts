@@ -1,6 +1,8 @@
 import type { APIContext } from "astro";
 import { env } from "cloudflare:workers";
 
+import { withEdgeCache } from "./edgeCore";
+
 export type LimitName =
   | "X_POST_LIMIT"
   | "X_REPLIES_LIMIT"
@@ -53,16 +55,10 @@ export const edgeCached = async (
   context: APIContext,
   load: () => Promise<Response>,
   cacheUrl = context.url.toString()
-) => {
-  const cache = caches.default;
-  const key = new Request(cacheUrl);
-  const hit = await cache.match(key);
-  if (hit) {
-    return new Response(hit.body, hit);
-  }
-  const response = await load();
-  if (/\bs-maxage=\d+/.test(response.headers.get("Cache-Control") ?? "")) {
-    context.locals.cfContext.waitUntil(cache.put(key, response.clone()));
-  }
-  return response;
-};
+) =>
+  withEdgeCache(
+    caches.default,
+    (promise) => context.locals.cfContext.waitUntil(promise),
+    load,
+    cacheUrl
+  );

@@ -673,3 +673,322 @@ test("FxTwitter's escaped raw_text is decoded once in full text and replies", as
     "<p>Keep &amp;lt;div&amp;gt; and &amp;amp; literal</p>"
   );
 });
+
+test("200 HTML challenge from X syndication falls back to FxTwitter instead of throwing 404", async () => {
+  let fxCalled = false;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return new Response("<html><body>WAF challenge</body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      });
+    }
+    fxCalled = true;
+    return Response.json({
+      status: {
+        id: "700",
+        created_timestamp: 1700000000,
+        raw_text: { text: "Loaded via FxTwitter", facets: [] },
+        author: { name: "Ines", screen_name: "ines" },
+      },
+    });
+  };
+  const post = await fetchXPost("700");
+  assert.equal(fxCalled, true);
+  assert.equal(post.id, "700");
+  assert.equal(post.html, "<p>Loaded via FxTwitter</p>");
+});
+
+test("fetchXReplies and fetchXTranslation throw UpstreamError(502) on non-JSON or malformed JSON", async () => {
+  globalThis.fetch = async () =>
+    new Response("<html>error</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+  await assert.rejects(
+    fetchXReplies("701"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+  await assert.rejects(
+    fetchXTranslation("701", "en"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+
+  globalThis.fetch = async () =>
+    new Response("{broken-json", { status: 200, headers: { "Content-Type": "application/json" } });
+  await assert.rejects(
+    fetchXReplies("701"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+  await assert.rejects(
+    fetchXTranslation("701", "en"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+});
+
+test("omits TweetTombstone and malformed nested quotes or parents without crashing", async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.fxtwitter.com") {
+      return Response.json({}, { status: 404 });
+    }
+    return Response.json({
+      __typename: "Tweet",
+      id_str: "710",
+      created_at: "2023-07-25T19:23:35.000Z",
+      text: "Main post quoting deleted tweet",
+      user,
+      quoted_tweet: { __typename: "TweetTombstone" },
+      parent: { __typename: "TweetTombstone" },
+    });
+  };
+  const post = await fetchXPost("710");
+  assert.equal(post.id, "710");
+  assert.equal(post.quoted, undefined);
+  assert.equal(post.parent, undefined);
+});
+
+const isHttpsOrUndef = (value: unknown) =>
+  value === undefined || (typeof value === "string" && value.startsWith("https://"));
+
+const passesClientXPostSchema = (value: unknown): boolean => {
+  const item = value as Partial<XPost> | null;
+  return Boolean(
+    item &&
+      typeof item === "object" &&
+      typeof item.id === "string" &&
+      typeof item.html === "string" &&
+      typeof item.createdUtc === "number" &&
+      Number.isFinite(item.createdUtc) &&
+      typeof item.author?.name === "string" &&
+      typeof item.author?.handle === "string" &&
+      isHttpsOrUndef(item.author.avatar) &&
+      Array.isArray(item.media) &&
+      item.media.every(
+        (media) =>
+          typeof media.url === "string" &&
+          media.url.startsWith("https://") &&
+          isHttpsOrUndef(media.video) &&
+          isHttpsOrUndef(media.longVideo),
+      ) &&
+      isHttpsOrUndef(item.card?.image),
+  );
+};
+
+test("normalizes non-HTTPS URLs and invalid timestamps so serialized posts satisfy client isXPost", async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.fxtwitter.com") {
+      return Response.json({}, { status: 404 });
+    }
+    return Response.json({
+      __typename: "Tweet",
+      id_str: "720",
+      created_at: "not-a-valid-date",
+      text: "Schema check",
+      user: { ...user, profile_image_url_https: "http://pbs.twimg.com/profile_images/1/a_normal.jpg" },
+      mediaDetails: [
+        { type: "photo", media_url_https: "http://pbs.twimg.com/media/insecure.jpg" },
+        {
+          type: "video",
+          media_url_https: "https://pbs.twimg.com/media/valid.jpg",
+          video_info: {
+            duration_millis: 5000,
+            variants: [{ content_type: "video/mp4", url: "http://video.twimg.com/insecure.mp4", bitrate: 1000 }],
+          },
+        },
+      ],
+      card: {
+        url: "https://t.co/card",
+        binding_values: {
+          title: { string_value: "Card" },
+          domain: { string_value: "example.com" },
+          summary_photo_image_large: { image_value: { url: "http://pbs.twimg.com/card.jpg" } },
+        },
+      },
+    });
+  };
+  const post = await fetchXPost("720");
+  const roundTripped = JSON.parse(JSON.stringify(post)) as XPost;
+  assert.equal(passesClientXPostSchema(roundTripped), true);
+  assert.equal(roundTripped.createdUtc, 0);
+  assert.equal(roundTripped.author.avatar, undefined);
+  assert.equal(roundTripped.card?.image, undefined);
+  assert.equal(roundTripped.media.length, 1);
+  assert.equal(roundTripped.media[0].video, undefined);
+});
+
+test("FxTwitter preserves format query on extensionless photos, falls back to GIF item.url, and normalizes /status quotes", async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com" || url.pathname.startsWith("/2/status/")) {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname !== "/status/730") {
+      return Response.json({}, { status: 404 });
+    }
+    return Response.json({
+      tweet: {
+        id: "730",
+        created_timestamp: 1700000000,
+        raw_text: { text: "FxTwitter media & quote", facets: [] },
+        author: { name: "Ines", screen_name: "ines" },
+        media: {
+          all: [
+            { type: "photo", url: "https://pbs.twimg.com/media/AbCdEf?format=jpg&name=large", width: 800, height: 600 },
+            { type: "photo", url: "https://pbs.twimg.com/media/with_ext.png?name=orig", width: 800, height: 600 },
+            {
+              type: "gif",
+              url: "https://video.twimg.com/tweet_video/anim.mp4",
+              thumbnail_url: "https://pbs.twimg.com/tweet_video_thumb/anim.jpg",
+              width: 400,
+              height: 400,
+            },
+          ],
+        },
+        quote: {
+          id: "731",
+          created_timestamp: 1699999900,
+          raw_text: { text: "@carol Nested quote", display_text_range: [7, 19], facets: [] },
+          author: { name: "Bob", screen_name: "bob" },
+          replying_to: "carol",
+          replying_to_status: "732",
+          card: "summary",
+        },
+      },
+    });
+  };
+  const post = await fetchXPost("730");
+  assert.equal(post.media[0].url, "https://pbs.twimg.com/media/AbCdEf?format=jpg");
+  assert.equal(post.media[1].url, "https://pbs.twimg.com/media/with_ext.png");
+  assert.equal(post.media[2].type, "gif");
+  assert.equal(post.media[2].video, "https://video.twimg.com/tweet_video/anim.mp4");
+  assert.equal(post.quoted?.replyingTo, "carol");
+  assert.equal(post.quoted?.card, undefined);
+  assert.equal(passesClientXPostSchema(JSON.parse(JSON.stringify(post))), true);
+});
+
+test("request-scoped routing caps a 3-ancestor chain with quote to 7 requests and never calls NOTE_URL twice for main", async () => {
+  const fxTweet = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    created_timestamp: 1700000000,
+    raw_text: { text: `post ${id}`, facets: [] },
+    author: { name: "Ines", screen_name: "ines" },
+    ...extra,
+  });
+  const tweets: Record<string, unknown> = {
+    "800": fxTweet("800", { replying_to: "bob", replying_to_status: "801", quote: fxTweet("899") }),
+    "801": fxTweet("801", { replying_to: "bob", replying_to_status: "802" }),
+    "802": fxTweet("802", { replying_to: "bob", replying_to_status: "803" }),
+    "803": fxTweet("803"),
+    "899": fxTweet("899"),
+  };
+  const calls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    calls.push(url.origin + url.pathname);
+    if (url.hostname === "cdn.syndication.twimg.com" || url.pathname.startsWith("/2/status/")) {
+      return Response.json({}, { status: 403 });
+    }
+    const id = url.pathname.split("/").pop() ?? "";
+    return id in tweets ? Response.json({ tweet: tweets[id] }) : Response.json({}, { status: 404 });
+  };
+
+  const post = await fetchXPost("800");
+  assert.equal(post.parent?.id, "801");
+  assert.equal(post.parent?.parent?.id, "802");
+  assert.equal(post.parent?.parent?.parent?.id, "803");
+  assert.equal(post.quoted?.id, "899");
+  assert.ok(calls.length <= 7, `expected at most 7 requests, got ${calls.length}: ${calls.join(", ")}`);
+  assert.equal(
+    calls.filter((entry) => entry === "https://api.fxtwitter.com/2/status/800").length,
+    1,
+  );
+});
+
+test("addFullText starts concurrently with loadAncestors and reload", async () => {
+  let fullTextStarted = false;
+  let releaseParent!: () => void;
+  const parentGate = new Promise<void>((resolve) => {
+    releaseParent = resolve;
+  });
+
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.fxtwitter.com" && url.pathname === "/status/900") {
+      fullTextStarted = true;
+      releaseParent();
+      return Response.json({
+        tweet: { raw_text: { text: "Full text of long post 900", display_text_range: [0, 26] } },
+      });
+    }
+    if (url.hostname === "api.fxtwitter.com" && url.pathname === "/2/status/900") {
+      return Response.json({ status: {} });
+    }
+    const id = url.searchParams.get("id");
+    if (id === "900") {
+      return Response.json({
+        id_str: "900",
+        created_at: "2023-01-01T00:00:00.000Z",
+        text: "Short",
+        note_tweet: { id: "nt" },
+        user,
+        parent: { id_str: "901", created_at: "2023-01-01T00:00:00.000Z", text: "Parent", user },
+      });
+    }
+    if (id === "901") {
+      // Wait for addFullText to start before completing parent reload; if addFullText
+      // waited for loadAncestors, this would deadlock.
+      await parentGate;
+      return Response.json({
+        id_str: "901",
+        created_at: "2023-01-01T00:00:00.000Z",
+        text: "Parent reloaded",
+        user,
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  const post = await fetchXPost("900");
+  assert.equal(fullTextStarted, true);
+  assert.equal(post.fullHtml, "<p>Full text of long post 900</p>");
+  assert.equal(post.parent?.html, "<p>Parent reloaded</p>");
+});
+
+test("3-ancestor chain with quote under simulated latency completes in ~5 hops instead of 12", async () => {
+  const hopMs = 25;
+  const delay = () => new Promise<void>((resolve) => setTimeout(resolve, hopMs));
+  const fxTweet = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    created_timestamp: 1700000000,
+    raw_text: { text: `post ${id}`, facets: [] },
+    author: { name: "Ines", screen_name: "ines" },
+    ...extra,
+  });
+  const tweets: Record<string, unknown> = {
+    "950": fxTweet("950", { replying_to: "bob", replying_to_status: "951", quote: fxTweet("959") }),
+    "951": fxTweet("951", { replying_to: "bob", replying_to_status: "952" }),
+    "952": fxTweet("952", { replying_to: "bob", replying_to_status: "953" }),
+    "953": fxTweet("953"),
+    "959": fxTweet("959"),
+  };
+  let requestCount = 0;
+  globalThis.fetch = async (input) => {
+    requestCount += 1;
+    await delay();
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com" || url.pathname.startsWith("/2/status/")) {
+      return Response.json({}, { status: 403 });
+    }
+    const id = url.pathname.split("/").pop() ?? "";
+    return id in tweets ? Response.json({ tweet: tweets[id] }) : Response.json({}, { status: 404 });
+  };
+
+  const startedAt = performance.now();
+  const post = await fetchXPost("950");
+  const elapsedMs = performance.now() - startedAt;
+
+  assert.equal(post.parent?.parent?.parent?.id, "953");
+  assert.equal(requestCount, 7);
+  // 5 hops * 25ms = 125ms; sequential baseline (12 hops) would be >= 300ms.
+  assert.ok(elapsedMs < hopMs * 10, `expected < ${hopMs * 10}ms, got ${elapsedMs.toFixed(1)}ms`);
+});

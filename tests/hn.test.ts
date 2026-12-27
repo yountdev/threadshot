@@ -232,3 +232,37 @@ test("Algolia tree filters dead/deleted comments and caps deep recursion", async
   }
   assert.equal(depth, 100);
 });
+
+test("rejects non-JSON HTML and oversized responses from HN API", async () => {
+  globalThis.fetch = async () =>
+    new Response("<html>challenge</html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    });
+  await assert.rejects(
+    fetchHnThread(5),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+
+  let cancelled = false;
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{}"));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Length": String(5 * 1024 * 1024) },
+      },
+    );
+  await assert.rejects(
+    fetchHnThread(5),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+  assert.equal(cancelled, true);
+});
