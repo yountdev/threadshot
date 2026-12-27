@@ -7,13 +7,13 @@ import { isPublicHost, mastodonStatusFrom, parseMastodonParam } from "../src/lib
 import { pasteActionFor, platformName } from "../src/lib/pasteAnywhere.ts";
 import { applyCensoring } from "../src/lib/censorText.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
+import { verifySignedMediaParams } from "../src/server/img.ts";
 import {
   fetchMastodonThread,
-  isMastodonMediaUrl,
   isMastodonServer,
   mastodonHtml,
   mediaUrlsOf,
-  rememberMediaUrls,
+  signMastodonMedia,
   threadOf,
   type Verdicts,
 } from "../src/server/mastodon.ts";
@@ -238,6 +238,7 @@ test("a post comes with the posts above it and its direct replies", async () => 
   assert.deepEqual(thread.replies.map((reply) => reply.id), ["11", "13"]);
   assert.deepEqual(mediaUrlsOf(thread).toSorted(), [
     "https://cdn.example.net/v.jpg",
+    "https://cdn.example.net/v.mp4",
     "https://files.mastodon.social/a.png",
     "https://files.mastodon.social/avatars/1.png",
     "https://files.mastodon.social/avatars/2.png",
@@ -310,36 +311,72 @@ test("redirects, sign-in walls and huge answers are refused", async () => {
   );
 });
 
-test("the image proxy allows only exact URLs seen in a loaded thread", async () => {
-  const { verdicts } = memoryCache();
-  const seen = new URL("https://cdn.example.net/a.png");
-  const sameHostOtherPath = new URL("https://cdn.example.net/other.png");
-  const videoUrl = new URL("https://cdn.example.net/v.mp4");
-  const otherHost = new URL("https://other.example.net/a.png");
-  assert.equal(await isMastodonMediaUrl(seen, verdicts), false);
-  await rememberMediaUrls(
-    {
-      post: {
-        id: "1",
-        author: { name: "a", handle: "a@x.example", avatar: seen.href, isSquare: true, verified: null },
-        createdUtc: 0,
-        html: "",
-        likes: 0,
-        replies: 0,
-        media: [
-          { type: "photo", url: "https://pbs.twimg.com/media/a.jpg", width: 1, height: 1 },
-          { type: "video", url: seen.href, video: videoUrl.href, width: 1, height: 1 },
-        ],
+test("signMastodonMedia signs avatars, cards, photos, and videos with stateless HMAC tokens", async () => {
+  const key = "mastodon-media-signing-key";
+  const now = 1_800_000_000;
+  const thread = {
+    post: {
+      id: "1",
+      author: {
+        name: "a",
+        handle: "a@x.example",
+        avatar: "https://cdn.social.net/avatar.png",
+        isSquare: true,
+        verified: null,
       },
-      replies: [],
-      sourceUrl: "https://x.example/@a/1",
+      createdUtc: 0,
+      html: "",
+      likes: 0,
+      replies: 0,
+      card: { title: "Card", domain: "social.net", image: "https://cdn.social.net/card.jpg" },
+      media: [
+        { type: "photo" as const, url: "https://pbs.twimg.com/media/a.jpg", width: 1, height: 1 },
+        {
+          type: "video" as const,
+          url: "https://cdn.social.net/poster.jpg",
+          video: "https://cdn.social.net/clip.mp4",
+          width: 1,
+          height: 1,
+        },
+      ],
     },
-    verdicts
+    replies: [],
+    sourceUrl: "https://x.example/@a/1",
+  };
+
+  const signed = await signMastodonMedia(thread, { key, ownHost: "threadshot.app", nowSeconds: now });
+  assert.ok(signed.post.author.avatar?.startsWith("/api/img?"));
+  assert.ok(signed.post.card?.image?.startsWith("/api/img?"));
+  // Already-allowlisted CDN stays raw so proxiedImageSrc handles it normally.
+  assert.equal(signed.post.media[0]?.url, "https://pbs.twimg.com/media/a.jpg");
+  assert.ok(signed.post.media[1]?.url.startsWith("/api/img?"));
+  assert.ok(signed.post.media[1]?.video?.startsWith("/api/img?"));
+
+  const verifiedAvatar = await verifySignedMediaParams(
+    new URL(signed.post.author.avatar!, "https://threadshot.app").searchParams,
+    { key, ownHost: "threadshot.app", nowSeconds: now }
   );
-  assert.equal(await isMastodonMediaUrl(seen, verdicts), true);
-  assert.equal(await isMastodonMediaUrl(sameHostOtherPath, verdicts), false);
-  assert.equal(await isMastodonMediaUrl(videoUrl, verdicts), false);
-  assert.equal(await isMastodonMediaUrl(otherHost, verdicts), false);
+  assert.equal(verifiedAvatar?.target.href, "https://cdn.social.net/avatar.png");
+  assert.equal(verifiedAvatar?.kind, "image");
+
+  const verifiedCard = await verifySignedMediaParams(
+    new URL(signed.post.card!.image!, "https://threadshot.app").searchParams,
+    { key, ownHost: "threadshot.app", nowSeconds: now }
+  );
+  assert.equal(verifiedCard?.target.href, "https://cdn.social.net/card.jpg");
+  assert.equal(verifiedCard?.kind, "image");
+
+  const verifiedVideo = await verifySignedMediaParams(
+    new URL(signed.post.media[1]!.video!, "https://threadshot.app").searchParams,
+    { key, ownHost: "threadshot.app", nowSeconds: now }
+  );
+  assert.equal(verifiedVideo?.target.href, "https://cdn.social.net/clip.mp4");
+  assert.equal(verifiedVideo?.kind, "video");
+
+  // Without a signing key, URLs are not signed.
+  const unsigned = await signMastodonMedia(thread, { key: "", ownHost: "threadshot.app", nowSeconds: now });
+  assert.equal(unsigned.post.author.avatar, "https://cdn.social.net/avatar.png");
+  assert.equal(unsigned.post.media[1]?.video, "https://cdn.social.net/clip.mp4");
 });
 
 test("Mastodon handles are redacted whole", () => {
@@ -391,7 +428,7 @@ test("isPublicHost rejects ownHost case-insensitively", () => {
   assert.equal(isPublicHost("mastodon.social", "custom.social"), true);
 });
 
-test("mediaUrlsOf returns exact media URLs excluding videos, allowed CDNs, and ownHost", () => {
+test("mediaUrlsOf returns exact media URLs including videos, excluding allowed CDNs and ownHost", () => {
   const urls = mediaUrlsOf(
     {
       post: {
@@ -427,6 +464,7 @@ test("mediaUrlsOf returns exact media URLs excluding videos, allowed CDNs, and o
   assert.deepEqual(urls, [
     "https://media.social.org/photo.png",
     "https://media.social.org/poster.jpg",
+    "https://media.social.org/clip.mp4",
   ]);
 });
 

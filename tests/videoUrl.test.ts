@@ -13,4 +13,11 @@ test("loads X videos and Reddit GIF MP4s through the caching media proxy", () =>
   assert.equal(videoFetchUrl(x), `/api/img?u=${encodeURIComponent(x)}`);
   assert.equal(isVideoUrl("https://evilpreview.redd.it/a.mp4"), false);
   assert.equal(isVideoUrl("https://attacker.example/a.mp4"), false);
+
+  const sig = "0".repeat(64);
+  const mastodonVideo = `/api/img?u=${encodeURIComponent("https://files.mastodon.social/v.mp4")}&k=video&exp=1800003600&sig=${sig}`;
+  const mastodonImage = `/api/img?u=${encodeURIComponent("https://files.mastodon.social/a.png")}&k=image&exp=1800003600&sig=${sig}`;
+  assert.equal(isVideoUrl(mastodonVideo), true);
+  assert.equal(videoFetchUrl(mastodonVideo), mastodonVideo);
+  assert.equal(isVideoUrl(mastodonImage), false);
 });

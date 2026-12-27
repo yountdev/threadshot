@@ -16,6 +16,7 @@ import type {
 // the preview Reddit already returned. post_hint "image" names these same
 // hosts; it is not trusted on its own, because a crafted thread can set it.
 const REDDIT_IMAGE_HOST = /^(i|preview)\.redd\.it$/;
+const REDDIT_PREVIEW_HOST = /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$/;
 
 const isRedditImage = (url: string | undefined): boolean => {
   if (!url?.startsWith("https://")) {
@@ -26,6 +27,30 @@ const isRedditImage = (url: string | undefined): boolean => {
   } catch {
     return false;
   }
+};
+
+const isAllowedRedditPreview = (url: string | undefined): boolean => {
+  if (!url?.startsWith("https://")) {
+    return false;
+  }
+  try {
+    return REDDIT_PREVIEW_HOST.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+// When an image post points at an external host such as Imgur, fall back to
+// Reddit's hosted preview so /api/img does not reject the request.
+export const redditImageUrl = (
+  submission: Pick<RedditSubmission, "url" | "preview">
+): string | undefined => {
+  const { url } = submission;
+  if (url && (isRedditImage(url) || url.startsWith("/sample/"))) {
+    return url;
+  }
+  const preview = submission.preview?.images[0]?.source.url;
+  return isAllowedRedditPreview(preview) ? preview : undefined;
 };
 
 export const determineSubmissionType = ({

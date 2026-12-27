@@ -6,14 +6,14 @@ import { limitVisitor } from "../../server/edge";
 import {
   ALLOWED_VIDEO_HOST,
   allowedImageType,
-  httpsTarget,
+  fetchUpstreamWithRedirects,
   MAX_IMAGE_BYTES,
   maxBytesFor,
   parseMediaTarget,
   readLimitedBody,
   REDDIT_VIDEO_PROXY_HOST,
+  verifySignedMediaParams,
 } from "../../server/img";
-import { isMastodonMediaUrl } from "../../server/mastodon";
 import {
   baseHeaders,
   bufferResponse,
@@ -67,24 +67,25 @@ export const GET: APIRoute = async (context) => {
   }
 
   const raw = url.searchParams.get("u") ?? "";
-  // Mastodon servers each host their own pictures, so exact URLs seen in a
-  // thread /api/mastodon loaded are allowed too.
+  // Mastodon servers each host their own media, so /api/mastodon signs
+  // approved URLs with an HMAC token verified here without edge-cache state.
   let target = parseMediaTarget(raw);
-  const other = target ? null : httpsTarget(raw);
-  if (
-    other &&
-    (await isMastodonMediaUrl(other, {
-      cache: typeof caches === "undefined" ? null : caches.default,
-      origin: url.origin,
-    }))
-  ) {
-    target = other;
+  let isSignedVideo = false;
+  if (!target) {
+    const verified = await verifySignedMediaParams(url.searchParams, {
+      key: env.MEDIA_SIGNING_KEY,
+      ownHost: url.hostname,
+    });
+    if (verified) {
+      target = verified.target;
+      isSignedVideo = verified.kind === "video";
+    }
   }
   if (!target) {
     return new Response("Host not allowed", { status: 400, headers: NOT_CACHED });
   }
 
-  return serve(context, target);
+  return serve(context, target, isSignedVideo);
 };
 
 // Misses this isolate is already storing, and edge copies it is filling, so
@@ -92,17 +93,20 @@ export const GET: APIRoute = async (context) => {
 const storing = new Map<string, Promise<unknown>>();
 const filling = new Set<string>();
 
-const serve = async (context: APIContext, target: URL) => {
+const serve = async (context: APIContext, target: URL, isSignedVideo: boolean) => {
   const { request, url } = context;
   const waitUntil = (promise: Promise<unknown>) => context.locals.cfContext.waitUntil(promise);
   const rangeHeader = request.headers.get("range");
   const range = parseRange(rangeHeader);
-  const cache = caches.default;
+  const cache = typeof caches === "undefined" ? null : caches.default;
+  // Cache keys depend only on the canonical target URL, stripping token params.
   const cacheUrl = `${url.origin}${url.pathname}?u=${encodeURIComponent(target.href)}`;
   // The Cache API answers a Range request from a whole stored reply.
-  const edgeHit = await cache.match(
-    new Request(cacheUrl, { headers: range && rangeHeader ? { range: rangeHeader } : {} })
-  );
+  const edgeHit = cache
+    ? await cache.match(
+        new Request(cacheUrl, { headers: range && rangeHeader ? { range: rangeHeader } : {} })
+      )
+    : undefined;
   if (edgeHit) {
     const response = new Response(edgeHit.body, edgeHit);
     response.headers.set(CACHE_HEADER, "edge");
@@ -115,9 +119,9 @@ const serve = async (context: APIContext, target: URL) => {
   if (store) {
     const stored = await readStored(store, key, range);
     if (stored) {
-      if (stored.status !== 416 && !filling.has(cacheUrl)) {
+      if (stored.status !== 416 && cache && !filling.has(cacheUrl)) {
         filling.add(cacheUrl);
-        waitUntil(fillEdge(store, key, cacheUrl).finally(() => filling.delete(cacheUrl)));
+        waitUntil(fillEdge(store, key, cacheUrl, cache).finally(() => filling.delete(cacheUrl)));
       }
       return stored;
     }
@@ -128,14 +132,20 @@ const serve = async (context: APIContext, target: URL) => {
     return tooMany(retryAfter);
   }
 
-  const isVideoHost = ALLOWED_VIDEO_HOST.test(target.hostname);
-  const upstream = await fetchUpstream(target, isVideoHost, isVideoHost && range ? rangeHeader : null);
-  const type = upstream ? typeOf(upstream, target) : null;
+  const isVideoTarget = ALLOWED_VIDEO_HOST.test(target.hostname) || isSignedVideo;
+  const supportsRange = isVideoTarget || REDDIT_VIDEO_PROXY_HOST.test(target.hostname);
+  const upstream = await fetchUpstream(
+    target,
+    isVideoTarget,
+    supportsRange && range ? rangeHeader : null,
+    url.hostname
+  );
+  const type = upstream ? typeOf(upstream, target, isSignedVideo) : null;
   if (!upstream?.ok || !type) {
     await upstream?.body?.cancel().catch(() => undefined);
     return new Response("Upstream media unavailable", { status: 502, headers: NOT_CACHED });
   }
-  const maxBytes = maxBytesFor(type, target.hostname);
+  const maxBytes = maxBytesFor(type, target.hostname, isSignedVideo);
 
   // Pictures are small: read once, answer, and store in the background.
   if (maxBytes === MAX_IMAGE_BYTES) {
@@ -151,7 +161,9 @@ const serve = async (context: APIContext, target: URL) => {
       waitUntil(store.put(key, bytes, { httpMetadata: { contentType: type } }).catch(() => undefined));
     }
     const response = bufferResponse(bytes, type, "miss");
-    waitUntil(cache.put(new Request(cacheUrl), response.clone()).catch(() => undefined));
+    if (cache) {
+      waitUntil(cache.put(new Request(cacheUrl), response.clone()).catch(() => undefined));
+    }
     return response;
   }
 
@@ -163,7 +175,9 @@ const serve = async (context: APIContext, target: URL) => {
     return new Response("Upstream media too large", { status: 502, headers: NOT_CACHED });
   }
   if (store && !storing.has(key) && !(await limitVisitor("VIDEO_STORE_LIMIT", context))) {
-    const job = storeVideo(store, key, target, maxBytes).finally(() => storing.delete(key));
+    const job = storeVideo(store, key, target, maxBytes, isSignedVideo, url.hostname).finally(() =>
+      storing.delete(key)
+    );
     storing.set(key, job);
     waitUntil(job);
   }
@@ -176,17 +190,21 @@ const tooMany = (retryAfter: number) =>
     headers: { ...NOT_CACHED, "Retry-After": String(retryAfter) },
   });
 
-// Workers have no "error" redirect mode; a redirect is not ok, so it fails.
-const fetchUpstream = (target: URL, isVideoHost: boolean, range: string | null) =>
-  fetch(target, {
-    redirect: "manual",
+const fetchUpstream = (
+  target: URL,
+  isVideoTarget: boolean,
+  range: string | null,
+  ownHost: string
+) =>
+  fetchUpstreamWithRedirects(target, {
     headers: { "User-Agent": USER_AGENT, ...(range ? { Range: range } : {}) },
-    signal: AbortSignal.timeout(isVideoHost ? VIDEO_TIMEOUT_MS : TIMEOUT_MS),
-  }).catch(() => null);
+    timeoutMs: isVideoTarget ? VIDEO_TIMEOUT_MS : TIMEOUT_MS,
+    ownHost,
+  });
 
-const typeOf = (upstream: Response, target: URL) =>
+const typeOf = (upstream: Response, target: URL, isSignedVideo: boolean) =>
   allowedImageType(upstream.headers.get("content-type") ?? "", {
-    allowVideo: REDDIT_VIDEO_PROXY_HOST.test(target.hostname),
+    allowVideo: REDDIT_VIDEO_PROXY_HOST.test(target.hostname) || isSignedVideo,
     host: target.hostname,
   });
 
@@ -214,21 +232,28 @@ const readStored = async (store: R2Bucket, key: string, range: ByteRange | null)
 
 // Copies a stored object into this data center's cache with its own read, so
 // a slow browser never holds a second copy of the stream in memory.
-const fillEdge = async (store: R2Bucket, key: string, cacheUrl: string) => {
+const fillEdge = async (store: R2Bucket, key: string, cacheUrl: string, cache: Cache) => {
   const object = await store.get(key).catch(() => null);
   if (object) {
-    await caches.default.put(new Request(cacheUrl), objectResponse(object, null, "r2")).catch(() => undefined);
+    await cache.put(new Request(cacheUrl), objectResponse(object, null, "r2")).catch(() => undefined);
   }
 };
 
-const storeVideo = async (store: R2Bucket, key: string, target: URL, maxBytes: number) => {
-  const upstream = await fetchUpstream(target, true, null);
-  const type = upstream ? typeOf(upstream, target) : null;
+const storeVideo = async (
+  store: R2Bucket,
+  key: string,
+  target: URL,
+  maxBytes: number,
+  isSignedVideo: boolean,
+  ownHost: string
+) => {
+  const upstream = await fetchUpstream(target, true, null, ownHost);
+  const type = upstream ? typeOf(upstream, target, isSignedVideo) : null;
   if (!upstream?.ok || upstream.status !== 200 || !type) {
     await upstream?.body?.cancel().catch(() => undefined);
     return false;
   }
-  return storeUpstream(store, key, upstream, type, maxBytes, () => readLimitedBody(upstream, MAX_IMAGE_BYTES)).catch(
+  return storeUpstream(store, key, upstream, type, maxBytes, () => readLimitedBody(upstream, maxBytes)).catch(
     () => false
   );
 };
@@ -248,6 +273,6 @@ const passThrough = (upstream: Response, bytes: ArrayBuffer | null, type: string
   if (declared !== null) {
     headers.set("Content-Length", String(declared));
   }
-  const body = upstream.body && (declared === null ? limitedStream(upstream.body, maxBytes) : upstream.body);
+  const body = upstream.body ? limitedStream(upstream.body, maxBytes) : null;
   return new Response(body, { status: upstream.status, headers });
 };

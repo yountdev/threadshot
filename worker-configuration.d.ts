@@ -39,6 +39,7 @@ interface __BaseEnv_Env {
 	SHARE_REPORT_KEY?: string;
 	PHOTO_UPLOAD_URL?: string;
 	PHOTO_UPLOAD_KEY?: string;
+	MEDIA_SIGNING_KEY?: string;
 }
 declare namespace Cloudflare {
 	interface Env extends __BaseEnv_Env {}

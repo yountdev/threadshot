@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { determineSubmissionType } from "../src/lib/redditParse.ts";
+import { determineSubmissionType, redditImageUrl } from "../src/lib/redditParse.ts";
 import type { RawSubmission } from "../src/types/reddit.ts";
 
 const submission = (fields: Partial<RawSubmission>) =>
@@ -50,4 +50,34 @@ test("keeps self, video, gallery and crosspost ahead of a lookalike URL", () => 
     }),
     "crosspost"
   );
+});
+
+test("redditImageUrl falls back to Reddit-hosted preview for external image hosts", () => {
+  assert.equal(
+    redditImageUrl({ url: "https://i.redd.it/abc.jpg" }),
+    "https://i.redd.it/abc.jpg"
+  );
+  assert.equal(
+    redditImageUrl({ url: "/sample/photo.jpg" }),
+    "/sample/photo.jpg"
+  );
+  assert.equal(
+    redditImageUrl({
+      url: "https://i.imgur.com/abc.jpg",
+      preview: {
+        images: [{ source: { url: "https://external-preview.redd.it/xyz.jpg", width: 800, height: 600 } }],
+      },
+    }),
+    "https://external-preview.redd.it/xyz.jpg"
+  );
+  assert.equal(
+    redditImageUrl({
+      url: "https://i.imgur.com/abc.jpg",
+      preview: {
+        images: [{ source: { url: "https://i.imgur.com/preview.jpg", width: 800, height: 600 } }],
+      },
+    }),
+    undefined
+  );
+  assert.equal(redditImageUrl({ url: "https://i.imgur.com/abc.jpg" }), undefined);
 });
