@@ -8,7 +8,7 @@ import {
   type AnimatedResult,
   type DataPoint,
   type LoadSource,
-} from "../lib/statsEvent";
+} from "../lib/statsEvent.ts";
 
 export const buildName = () => (__BUILD_VERSION__ ?? "dev").slice(0, 32);
 

@@ -1,6 +1,6 @@
-import { checkCredentials } from "../lib/credentialRules";
-import { sha256Hex } from "./authCore";
-import { APP_VERSION, UpstreamError } from "./upstream";
+import { checkCredentials } from "../lib/credentialRules.ts";
+import { sha256Hex } from "./authCore.ts";
+import { APP_VERSION, UpstreamError } from "./upstream.ts";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
 // request, are used to get a token, and are never stored or logged here; only

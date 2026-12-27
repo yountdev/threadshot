@@ -1,4 +1,5 @@
-import { redditFetch, type RedditCredentials } from "./reddit";
+import { explainStatus, redditFetch, type RedditCredentials } from "./reddit.ts";
+import { UpstreamError } from "./upstream.ts";
 
 const POST = /\/r\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
 
@@ -17,6 +18,9 @@ export const resolveShareLink = async (
   const upstream = await redditFetch(`/r/${sub}/s/${code}`, credentials, {
     redirect: "manual",
   });
+  if (upstream.status === 429 || upstream.status >= 500) {
+    throw new UpstreamError(upstream.status, explainStatus(upstream.status));
+  }
   const location = upstream.headers.get("location");
   const target =
     location && POST.exec(new URL(location, "https://www.reddit.com").pathname);
