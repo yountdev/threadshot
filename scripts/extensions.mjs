@@ -90,6 +90,10 @@ export const extensionFiles = (browser, version, iconFiles) => [
   ...ICON_SIZES.map((size) => ({ name: `icons/icon-${size}.png`, data: iconFiles[size] })),
 ];
 
+/**
+ * @param {string} browser
+ * @param {string} version
+ */
 export const zipName = (browser, version) => `threadshot-${browser}-extension-v${version}.zip`;
 
 /**

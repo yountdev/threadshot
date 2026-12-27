@@ -42,7 +42,7 @@ test("collapses skipped runs into counted gaps", () => {
   assert.deepEqual(shape(pickEntries(tree, kept, false)), [
     { a: ["+2", { a2: [] }] },
     "+3",
-    { d: [] },
+    { "d": [] },
   ]);
 });
 

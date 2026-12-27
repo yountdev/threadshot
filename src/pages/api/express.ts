@@ -71,7 +71,7 @@ export const POST: APIRoute = async (context) => {
     return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
   }
   const db = database();
-  const store = env.LIMITS as QuotaStore | undefined;
+  const store: QuotaStore | undefined = env.LIMITS;
   if (!db || !store || !env.BROWSER) {
     return say(503, "Express Mode is unavailable right now. Turn it off in the shortcut to use the editor.");
   }

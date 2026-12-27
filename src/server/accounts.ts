@@ -16,7 +16,7 @@ import {
 } from "./authCore";
 import { limitVisitor } from "./edge";
 import { fail } from "./http";
-import { isSameOrigin } from "./sameOrigin";
+import { isSameOriginRequest } from "./sameOrigin";
 
 export const nowMs = () => Date.now();
 
@@ -28,30 +28,8 @@ export const unavailable = () =>
 export const database = () => (env.DB as D1Database | undefined) ?? null;
 
 // Authenticated routes only accept same-origin requests, never sibling subdomains.
-export const isAllowedRequest = (context: APIContext): boolean => {
-  if (context.request.method !== "GET") {
-    return isSameOrigin(context.request, context.url);
-  }
-  const site = context.request.headers.get("sec-fetch-site");
-  if (site === "cross-site" || site === "same-site") {
-    return false;
-  }
-  if (site === "same-origin") {
-    return true;
-  }
-  if (isSameOrigin(context.request, context.url)) {
-    return true;
-  }
-  const referer = context.request.headers.get("referer");
-  if (!referer) {
-    return false;
-  }
-  try {
-    return new URL(referer).origin === context.url.origin;
-  } catch {
-    return false;
-  }
-};
+export const isAllowedRequest = (context: APIContext): boolean =>
+  isSameOriginRequest(context.request, context.url);
 
 export const authLimited = async (context: APIContext) =>
   (await limitVisitor("AUTH_LIMIT", context)) > 0;

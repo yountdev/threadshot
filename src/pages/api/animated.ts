@@ -26,7 +26,7 @@ const unavailable: QuotaResult = { available: false, reason: "site", retryAfter:
 const signIn: QuotaResult = { available: false, reason: "signin", retryAfter: 0 };
 
 const quota = async (context: APIContext, userId: string, spend: boolean) => {
-  const store = env.LIMITS as QuotaStore | undefined;
+  const store: QuotaStore | undefined = env.LIMITS;
   if (!store) {
     return unavailable;
   }

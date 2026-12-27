@@ -29,37 +29,16 @@ import {
   unsatisfiableResponse,
 } from "../../server/mediaCache";
 import { USER_AGENT } from "../../server/reddit";
+import { isSameOriginGet } from "../../server/sameOrigin";
 
 const TIMEOUT_MS = 10_000;
 // Whole videos take longer to download.
 const VIDEO_TIMEOUT_MS = 60_000;
 const NOT_CACHED = { "Cache-Control": "no-store" };
 
-const isAllowedImageClient = (request: Request, url: URL): boolean => {
-  const site = request.headers.get("sec-fetch-site");
-  if (site === "cross-site" || site === "same-site") {
-    return false;
-  }
-  if (site === "same-origin") {
-    return true;
-  }
-  if (request.headers.get("origin") === url.origin) {
-    return true;
-  }
-  const referer = request.headers.get("referer");
-  if (!referer) {
-    return false;
-  }
-  try {
-    return new URL(referer).origin === url.origin;
-  } catch {
-    return false;
-  }
-};
-
 export const GET: APIRoute = async (context) => {
   const { request, url } = context;
-  if (!isAllowedImageClient(request, url)) {
+  if (!isSameOriginGet(request, url)) {
     return new Response("This endpoint is only for the Threadshot page.", {
       status: 403,
       headers: NOT_CACHED,

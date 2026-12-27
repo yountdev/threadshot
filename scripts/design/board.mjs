@@ -35,11 +35,13 @@ for (const { name, hex, bordered } of TOKENS) {
   writeFileSync(join(swatchDir, `${name}.svg`), svg);
 }
 
+/** @param {string} rel */
 const fontUri = (rel) => {
   const full = join(root, "node_modules", rel);
   return `data:font/woff2;base64,${readFileSync(full).toString("base64")}`;
 };
 
+/** @param {string} name */
 const logoUri = (name) => {
   const svg = readFileSync(join(root, "design", "logo", "svg", name), "utf8");
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
@@ -156,12 +158,12 @@ h1{font:800 38px/1 Archivo,sans-serif;letter-spacing:-.02em}
 <div class="section-label">Color tokens</div>
 <div class="swatches">
   ${TOKENS.map(
-    (t) => `<div class="swatch">
-      <div class="swatch-fill${t.bordered ? " bordered" : ""}" style="background:${t.hex}"></div>
+    (token) => `<div class="swatch">
+      <div class="swatch-fill${token.bordered ? " bordered" : ""}" style="background:${token.hex}"></div>
       <div class="swatch-info">
-        <div class="swatch-name">${t.name}</div>
-        <div class="swatch-hex">${t.hex}</div>
-        <div class="swatch-note">${t.note}</div>
+        <div class="swatch-name">${token.name}</div>
+        <div class="swatch-hex">${token.hex}</div>
+        <div class="swatch-note">${token.note}</div>
       </div>
     </div>`
   ).join("")}

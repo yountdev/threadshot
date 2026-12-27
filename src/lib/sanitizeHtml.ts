@@ -37,4 +37,4 @@ const ALLOWED_TAGS = [
 
 // Needs a DOM, so this only runs in the browser.
 export const sanitizeHtml = (html: string): string =>
-  DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR: [] });
+  DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false });

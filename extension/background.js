@@ -42,11 +42,13 @@ browser.action.onClicked.addListener(async (tab) => {
           .then((data) => {
             // Profile pictures are optional, so a failed lookup still sends the thread.
             const ids = new Set();
+            /** @param {unknown} node */
             const walk = (node) => {
               if (Array.isArray(node)) node.forEach(walk);
               else if (node && typeof node === "object") {
-                if (typeof node.author_fullname === "string") ids.add(node.author_fullname);
-                Object.values(node).forEach(walk);
+                const record = /** @type {Record<string, unknown>} */ (node);
+                if (typeof record.author_fullname === "string") ids.add(record.author_fullname);
+                Object.values(record).forEach(walk);
               }
             };
             walk(data);
@@ -58,6 +60,7 @@ browser.action.onClicked.addListener(async (tab) => {
                 .then((response) => (response.ok ? response.json() : {}))
                 .catch(() => ({}))
             )).then((parts) => {
+              /** @type {Record<string, string>} */
               const users = {};
               parts.forEach((part) => Object.entries(part || {}).forEach(([id, user]) => {
                 const picture = user && (user.profile_img || user.icon_img);
