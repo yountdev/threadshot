@@ -291,7 +291,7 @@
               type="button"
             >
               <span class="truncate">{tag.name}</span>
-              <span class="font-normal tabular-nums opacity-75">{tag.count}</span>
+              <span class="font-normal tabular-nums">{tag.count}</span>
             </button>
           {/each}
         </div>

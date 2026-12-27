@@ -58,7 +58,7 @@
           <span
             class={[
               "flex aspect-[4/3] items-center justify-center overflow-hidden rounded-ui border-2 transition-colors duration-150",
-              isChecked ? "border-accent" : "border-line group-hover:border-ink-2",
+              isChecked ? "border-accent" : "border-control-border group-hover:border-ink-2",
             ]}
             style:background={style.swatch.background}
             aria-hidden="true"
