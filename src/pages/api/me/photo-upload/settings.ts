@@ -8,8 +8,8 @@ import { validateUploadKey, validateUploadUrl } from "../../../../server/photoUp
 
 export const prerender = false;
 
-const view = (settings: Awaited<ReturnType<typeof loadPhotoSettings>>, userId: string) => {
-  const config = photoConfig(settings, userId);
+const view = (settings: Awaited<ReturnType<typeof loadPhotoSettings>>, userId: string, ownHost: string) => {
+  const config = photoConfig(settings, userId, ownHost);
   return {
     url: config.url,
     usingDefaultUrl: config.usingDefaultUrl,
@@ -25,7 +25,7 @@ export const GET: APIRoute = async (context) => {
     return auth;
   }
   try {
-    return json(view(await loadPhotoSettings(auth.db, auth.userId), auth.userId));
+    return json(view(await loadPhotoSettings(auth.db, auth.userId), auth.userId, context.url.hostname));
   } catch {
     return unavailable();
   }
@@ -47,7 +47,10 @@ export const PUT: APIRoute = async (context) => {
     if (body.url === null || (typeof body.url === "string" && !body.url.trim())) {
       values.push(null);
     } else {
-      const checked = validateUploadUrl(body.url);
+      const checked = validateUploadUrl(body.url, {
+        allowLocal: import.meta.env.DEV,
+        ownHost: context.url.hostname,
+      });
       if (!checked.ok) {
         return fail(400, checked.error);
       }
@@ -75,7 +78,7 @@ export const PUT: APIRoute = async (context) => {
       .prepare(`UPDATE users SET ${changes.join(", ")} WHERE id = ?`)
       .bind(...values, auth.userId)
       .run();
-    return json(view(await loadPhotoSettings(auth.db, auth.userId), auth.userId));
+    return json(view(await loadPhotoSettings(auth.db, auth.userId), auth.userId, context.url.hostname));
   } catch {
     return unavailable();
   }

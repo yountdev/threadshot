@@ -17,10 +17,25 @@ test("validateUploadUrl takes https on a public host", () => {
   });
 });
 
-test("validateUploadUrl allows http only for this machine", () => {
-  assert.equal(validateUploadUrl("http://localhost:8787/upload").ok, true);
-  assert.equal(validateUploadUrl("http://127.0.0.1:8787/upload").ok, true);
+test("validateUploadUrl allows http loopback only when allowLocal is enabled", () => {
+  assert.equal(validateUploadUrl("http://localhost:8787/upload").ok, false);
+  assert.equal(validateUploadUrl("http://127.0.0.1:8787/upload").ok, false);
+  assert.equal(validateUploadUrl("http://localhost:8787/upload", { allowLocal: true }).ok, true);
+  assert.equal(validateUploadUrl("http://127.0.0.1:8787/upload", { allowLocal: true }).ok, true);
   assert.equal(validateUploadUrl("http://photos.example.com/upload").ok, false);
+  assert.equal(validateUploadUrl("http://photos.example.com/upload", { allowLocal: true }).ok, false);
+});
+
+test("validateUploadUrl enforces default HTTPS port and ownHost", () => {
+  assert.deepEqual(validateUploadUrl("https://photos.example.com:443/upload"), {
+    ok: true,
+    url: "https://photos.example.com/upload",
+  });
+  assert.equal(validateUploadUrl("https://photos.example.com:8443/upload").ok, false);
+  assert.equal(validateUploadUrl("https://photos.example.com:8443/upload", { allowLocal: true }).ok, false);
+  assert.equal(validateUploadUrl("https://photos.example.com/upload", { ownHost: "photos.example.com" }).ok, false);
+  assert.equal(validateUploadUrl("https://sub.myhost.org/upload", { ownHost: "myhost.org" }).ok, false);
+  assert.equal(validateUploadUrl("https://photos.example.com/upload", { ownHost: "myhost.org" }).ok, true);
 });
 
 test("validateUploadUrl refuses private hosts, odd input and long URLs", () => {
@@ -148,4 +163,17 @@ test("resolveConfig keeps the server default from accounts that aren't allowed i
   assert.equal(admin.url, "https://photos.example.com/up");
   assert.equal(admin.key, "server-key");
   assert.equal(admin.defaultUrl, "https://photos.example.com/up");
+});
+
+test("resolveConfig forwards allowLocal and ownHost validation options", () => {
+  const localUser = { url: "http://localhost:8787/upload", key: "dev" };
+  assert.equal(resolveConfig(localUser, {}, false).url, null);
+  assert.equal(resolveConfig(localUser, {}, false, { allowLocal: true }).url, "http://localhost:8787/upload");
+
+  const customPortUser = { url: "https://photos.example.com:8443/upload", key: "mine" };
+  assert.equal(resolveConfig(customPortUser, {}, false).url, null);
+
+  const selfUser = { url: "https://myhost.org/upload", key: "mine" };
+  assert.equal(resolveConfig(selfUser, {}, false, { ownHost: "myhost.org" }).url, null);
+  assert.equal(resolveConfig(selfUser, {}, false, { ownHost: "other.org" }).url, "https://myhost.org/upload");
 });

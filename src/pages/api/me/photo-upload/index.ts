@@ -35,7 +35,7 @@ export const POST: APIRoute = async (context) => {
     if (!settings.enabled) {
       return fail(403, "Photo upload is off. Turn it on in your settings first.");
     }
-    config = photoConfig(settings, auth.userId);
+    config = photoConfig(settings, auth.userId, context.url.hostname);
   } catch {
     return unavailable();
   }

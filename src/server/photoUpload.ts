@@ -19,5 +19,8 @@ export const loadPhotoSettings = async (db: D1Database, userId: string): Promise
   };
 };
 
-export const photoConfig = (settings: PhotoUploadSettings, userId: string) =>
-  resolveConfig(settings, env, isAdmin(userId, env.ADMIN_USER_IDS));
+export const photoConfig = (settings: PhotoUploadSettings, userId: string, ownHost?: string) =>
+  resolveConfig(settings, env, isAdmin(userId, env.ADMIN_USER_IDS), {
+    allowLocal: import.meta.env.DEV,
+    ownHost,
+  });
