@@ -1,18 +1,28 @@
 import { escapeHtml } from "../lib/escapeHtml.ts";
 import type { BskyThread } from "../types/bsky";
 import type { XAuthor, XLinkCard, XMedia, XPost } from "../types/x";
-import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
+import { JSON_HEADERS, readUpstreamJson, UpstreamError } from "./upstream.ts";
 
 // Bluesky's public AppView answers without an account. One request reads the
 // post, the posts above it and its replies.
 const API_URL = "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread";
 const TIMEOUT_MS = 5000;
 const PARENT_HEIGHT = 3;
+const MAX_BSKY_JSON_BYTES = 4 * 1024 * 1024;
+const MAX_BSKY_ERROR_BYTES = 64 * 1024;
 export const MAX_REPLIES = 100;
 
 // A handle (alice.bsky.social) or a DID, then the post's record key.
 export const BSKY_ACTOR = /^(?:did:(?:plc|web):[a-zA-Z0-9._:%-]{1,200}|[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,10})$/;
 export const BSKY_RKEY = /^[a-zA-Z0-9._~-]{1,64}$/;
+
+export const parseBskyParams = (params: URLSearchParams) => {
+  const actor = params.get("actor") ?? "";
+  const rkey = params.get("rkey") ?? "";
+  return BSKY_ACTOR.test(actor) && BSKY_RKEY.test(rkey)
+    ? { actor: actor.toLowerCase(), rkey }
+    : null;
+};
 
 // Accounts that asked to be hidden from people who aren't signed in.
 const LOGGED_OUT_HIDDEN = "!no-unauthenticated";
@@ -20,6 +30,7 @@ const LOGGED_OUT_HIDDEN = "!no-unauthenticated";
 const NOT_FOUND = "That Bluesky post doesn't exist or was deleted.";
 const NO_ANSWER = "Bluesky did not answer. Try again in a moment.";
 const SIGNED_IN_ONLY = "That account only shows its posts to people signed in to Bluesky.";
+const BLOCKED = "That Bluesky post is blocked and can't be loaded.";
 
 interface Label {
   val?: string;
@@ -79,7 +90,7 @@ interface EmbedView {
 export interface PostView {
   uri: string;
   author: ProfileView;
-  record: PostRecord;
+  record?: PostRecord;
   embed?: EmbedView;
   indexedAt?: string;
   likeCount?: number;
@@ -110,47 +121,75 @@ const LINK_FEATURES = new Set([
   "app.bsky.richtext.facet#tag",
 ]);
 
+const isUtf8Boundary = (bytes: Uint8Array, index: number) =>
+  index === bytes.length || (bytes[index] & 0xc0) !== 0x80;
+
 // Facets count UTF-8 bytes. Links, mentions and tags are drawn as links.
-export const bskyHtml = (text: string | undefined, facets: Facet[] = []): string => {
-  if (!text) {
+export const bskyHtml = (
+  text: string | undefined,
+  facets: Facet[] | null | undefined = []
+): string => {
+  if (!text || !text.trim()) {
     return "";
   }
   const bytes = new TextEncoder().encode(text);
   const decoder = new TextDecoder();
-  const spans = facets
+  const list = Array.isArray(facets) ? facets : [];
+  const spans = list
     .flatMap((facet) => {
-      const start = facet.index?.byteStart;
-      const end = facet.index?.byteEnd;
-      const isLink = facet.features?.some((feature) => LINK_FEATURES.has(feature.$type ?? ""));
+      const start = facet?.index?.byteStart;
+      const end = facet?.index?.byteEnd;
+      const isLink =
+        Array.isArray(facet?.features) &&
+        facet.features.some((feature) => LINK_FEATURES.has(feature?.$type ?? ""));
       return isLink &&
         Number.isInteger(start) &&
         Number.isInteger(end) &&
         (start as number) >= 0 &&
         (end as number) > (start as number) &&
-        (end as number) <= bytes.length
+        (end as number) <= bytes.length &&
+        isUtf8Boundary(bytes, start as number) &&
+        isUtf8Boundary(bytes, end as number)
         ? [{ start: start as number, end: end as number }]
         : [];
     })
     .sort((a, b) => a.start - b.start);
 
-  let html = "";
+  const paragraphs: string[] = [];
+  let current = "";
+  const append = (chunk: string, isLink: boolean) => {
+    const parts = chunk.split(/\n{2,}/);
+    for (let index = 0; index < parts.length; index += 1) {
+      if (index > 0) {
+        paragraphs.push(current);
+        current = "";
+      }
+      const escaped = escapeHtml(parts[index]).replace(/\n/g, "<br>");
+      if (escaped) {
+        current += isLink ? `<a>${escaped}</a>` : escaped;
+      }
+    }
+  };
+
   let at = 0;
   for (const span of spans) {
     if (span.start < at) {
       continue;
     }
-    html += escapeHtml(decoder.decode(bytes.subarray(at, span.start)));
-    html += `<a>${escapeHtml(decoder.decode(bytes.subarray(span.start, span.end)))}</a>`;
+    append(decoder.decode(bytes.subarray(at, span.start)), false);
+    append(decoder.decode(bytes.subarray(span.start, span.end)), true);
     at = span.end;
   }
-  html += escapeHtml(decoder.decode(bytes.subarray(at)));
-  const trimmed = html.trim();
-  return trimmed
-    ? trimmed
-        .split(/\n{2,}/)
-        .map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`)
-        .join("")
-    : "";
+  append(decoder.decode(bytes.subarray(at)), false);
+  paragraphs.push(current);
+
+  const nonEmpty = paragraphs.filter((paragraph) => paragraph.trim().length > 0);
+  if (!nonEmpty.length) {
+    return "";
+  }
+  nonEmpty[0] = nonEmpty[0].trimStart();
+  nonEmpty[nonEmpty.length - 1] = nonEmpty[nonEmpty.length - 1].trimEnd();
+  return nonEmpty.map((paragraph) => `<p>${paragraph}</p>`).join("");
 };
 
 const httpsUrl = (url: string | undefined) => (url?.startsWith("https://") ? url : undefined);
@@ -263,7 +302,7 @@ export const postOf = (view: PostView): XPost => {
     id: rkeyOf(view.uri),
     author: authorOf(view.author),
     createdUtc: timeOf(view.record, view.indexedAt),
-    html: bskyHtml(view.record.text, view.record.facets),
+    html: bskyHtml(view.record?.text, view.record?.facets),
     likes: view.likeCount ?? 0,
     replies: view.replyCount ?? 0,
     reposts: view.repostCount ?? 0,
@@ -286,6 +325,9 @@ const withParents = (post: XPost, node: ThreadNode | undefined, height = PARENT_
 
 export const threadOf = (response: ThreadResponse): BskyThread => {
   const root = response.thread;
+  if (root?.$type === "app.bsky.feed.defs#blockedPost" || root?.blocked) {
+    throw new UpstreamError(403, BLOCKED);
+  }
   if (!isPostNode(root)) {
     throw new UpstreamError(404, NOT_FOUND);
   }
@@ -322,13 +364,23 @@ export const fetchBskyThread = async (actor: string, rkey: string): Promise<Bsky
     throw new UpstreamError(502, NO_ANSWER);
   }
   if (res.status === 400) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    const body = await readUpstreamJson<{ error?: string }>(res, {
+      maxBytes: MAX_BSKY_ERROR_BYTES,
+      message: NO_ANSWER,
+    }).catch(() => null);
     if (body?.error === "NotFound" || body?.error === "InvalidRequest") {
       throw new UpstreamError(404, NOT_FOUND);
     }
-  }
-  if (!res.ok) {
     throw new UpstreamError(502, NO_ANSWER);
   }
-  return threadOf((await res.json()) as ThreadResponse);
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new UpstreamError(502, NO_ANSWER);
+  }
+  return threadOf(
+    await readUpstreamJson<ThreadResponse>(res, {
+      maxBytes: MAX_BSKY_JSON_BYTES,
+      message: NO_ANSWER,
+    })
+  );
 };

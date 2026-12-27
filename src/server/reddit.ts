@@ -1,6 +1,6 @@
-import { checkCredentials } from "../lib/credentialRules";
-import { sha256Hex } from "./authCore";
-import { APP_VERSION, UpstreamError } from "./upstream";
+import { checkCredentials } from "../lib/credentialRules.ts";
+import { sha256Hex } from "./authCore.ts";
+import { APP_VERSION, readUpstreamJson, UpstreamError } from "./upstream.ts";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
 // request, are used to get a token, and are never stored or logged here; only
@@ -36,6 +36,7 @@ const tokenKey = ({ clientId, clientSecret }: RedditCredentials) =>
   sha256Hex(`${clientId}:${clientSecret ?? ""}`);
 
 const REDDIT_TIMEOUT_MS = 10_000;
+const MAX_TOKEN_RESPONSE_BYTES = 64 * 1024;
 
 // An app with a secret (script or web) uses the standard app login. An
 // installed app has no secret, so it uses Reddit's installed-client login.
@@ -56,22 +57,27 @@ const requestToken = async (credentials: RedditCredentials) => {
   });
 
   if (res.status === 401 || res.status === 403) {
+    await res.body?.cancel().catch(() => {});
     throw new CredentialsError(
       "Reddit rejected that client ID or secret. Check them at reddit.com/prefs/apps."
     );
   }
   if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
     throw new UpstreamError(res.status, `Reddit's login returned ${res.status}.`);
   }
 
-  const json = (await res.json()) as {
+  const json = await readUpstreamJson<{
     access_token?: string;
     expires_in?: number;
     error?: string;
-  };
-  if (!json.access_token) {
+  }>(res, {
+    maxBytes: MAX_TOKEN_RESPONSE_BYTES,
+    message: "Reddit's login returned an unreadable response.",
+  });
+  if (!json || typeof json !== "object" || !json.access_token) {
     throw new CredentialsError(
-      `Reddit did not accept those credentials${json.error ? ` (${json.error})` : ""}.`
+      `Reddit did not accept those credentials${json?.error ? ` (${json.error})` : ""}.`
     );
   }
   return { token: json.access_token, expiresIn: json.expires_in ?? 3600 };

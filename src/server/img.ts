@@ -105,6 +105,7 @@ export const readLimitedBody = async (
   if (declared) {
     const length = Number(declared);
     if (Number.isFinite(length) && length > maxBytes) {
+      await upstream.body?.cancel().catch(() => {});
       return null;
     }
   }

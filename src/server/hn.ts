@@ -1,5 +1,5 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
+import { JSON_HEADERS, readUpstreamJson, UpstreamError } from "./upstream.ts";
 
 // Hacker News's own API has every item in its ranked order, one item per
 // request. Workers Free allows 50 requests out per visit, so a big thread's
@@ -45,24 +45,30 @@ interface AlgoliaItem {
   children?: AlgoliaItem[];
 }
 
-const getJson = async <T>(url: string): Promise<T | null> => {
+const MAX_FIREBASE_ITEM_BYTES = 1 * 1024 * 1024;
+const MAX_ALGOLIA_TREE_BYTES = 8 * 1024 * 1024;
+const NO_ANSWER = "Hacker News did not answer. Try again in a moment.";
+
+const getJson = async <T>(url: string, maxBytes: number): Promise<T | null> => {
   let res: Response;
   try {
     res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
+    throw new UpstreamError(502, NO_ANSWER);
   }
   if (res.status === 404) {
+    await res.body?.cancel().catch(() => {});
     return null;
   }
   if (!res.ok) {
-    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
+    await res.body?.cancel().catch(() => {});
+    throw new UpstreamError(502, NO_ANSWER);
   }
-  return (await res.json()) as T | null;
+  return readUpstreamJson<T | null>(res, { maxBytes, message: NO_ANSWER });
 };
 
 const algoliaItem = (id: number) =>
-  getJson<AlgoliaItem>(`${ALGOLIA_URL}${id}`).catch(() => null);
+  getJson<AlgoliaItem>(`${ALGOLIA_URL}${id}`, MAX_ALGOLIA_TREE_BYTES).catch(() => null);
 
 // HN separates paragraphs with a bare <p> and leaves the first unwrapped. Its
 // italics are <i>, which the browser's cleaner doesn't keep.
@@ -91,7 +97,10 @@ class ItemReader {
       return null;
     }
     this.left -= 1;
-    const item = await getJson<FirebaseItem>(`${FIREBASE_URL}${id}.json`);
+    const item = await getJson<FirebaseItem>(
+      `${FIREBASE_URL}${id}.json`,
+      MAX_FIREBASE_ITEM_BYTES
+    );
     if (item && typeof item.id === "number") {
       this.items.set(id, item);
       return item;
