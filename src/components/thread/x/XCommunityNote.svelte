@@ -24,7 +24,7 @@
     <span class="text-ap-link"><UsersThree size={18} weight="fill" /></span>
     Readers added context
   </header>
-  <div class="md px-3 py-2.5 text-[15px] leading-5">
+  <div dir="auto" class="md px-3 py-2.5 text-[15px] leading-5">
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchXPost -->
     {@html body}
   </div>

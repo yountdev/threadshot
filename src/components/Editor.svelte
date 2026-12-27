@@ -361,6 +361,7 @@
   // is turned on. Each post is asked for once; one X can't translate keeps its
   // own text.
   const translateTo = translateTarget(navigator.languages);
+  editor.translationTarget = translateTo;
   const toTranslate = $derived(
     isX && !isXSample
       ? allXPosts(xPost, shownReplies, editor.showParentPost).filter((post) =>

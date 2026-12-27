@@ -42,7 +42,7 @@
     <button class="btn-text" aria-expanded={isOpen} onclick={() => (isOpen = !isOpen)} type="button">
       {isOpen ? "Show less" : "Show all"}
     </button>
-    <span class="text-sm text-ink-2" role="status">
+    <span class="text-sm text-accent" role="status">
       {copyState === "failed" ? "Couldn't copy. Select the text instead." : ""}
     </span>
   </div>

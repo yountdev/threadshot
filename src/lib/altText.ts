@@ -383,6 +383,7 @@ const hnText = (html: string, options: AltOptions) =>
     applyCensoring(html, {
       usernames: options.isCensorUsernames,
       subreddits: false,
+      handles: options.isCensorUsernames,
       style: "box",
     }),
   );
@@ -413,7 +414,8 @@ export const hnAltText = (
       : story.type === "poll"
         ? `${capitalize(who)} posted a poll on Hacker News`
         : `${capitalize(who)} posted ${site ? `a link to ${site} ` : ""}on Hacker News`;
-  sentences.push(withWords(lead, story.title, SIDE_TEXT_MAX));
+  const title = hnText(escapeHtml(story.title), options);
+  sentences.push(withWords(lead, title, SIDE_TEXT_MAX));
 
   const bodyHtml =
     options.postBody === "off"
@@ -440,7 +442,7 @@ export const hnAltText = (
     sentences.push(withWords(capitalize(`${commenter} commented`), text, SIDE_TEXT_MAX));
   }
 
-  return { text: fit(sentences), slug: slugify(story.title) };
+  return { text: fit(sentences), slug: slugify(title) };
 };
 
 // Whole sentences while they fit; the last one is clipped if it would not.

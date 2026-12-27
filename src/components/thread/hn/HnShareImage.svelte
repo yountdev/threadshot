@@ -4,6 +4,7 @@
   import Clock from "phosphor-svelte/lib/Clock";
 
   import { applyCensoring } from "../../../lib/censorText";
+  import { escapeHtml } from "../../../lib/escapeHtml";
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
   import { CARD_WIDTH } from "../../../lib/frame";
@@ -34,6 +35,20 @@
   );
   const isPostLast = $derived((picks ?? shownComments).length === 0);
 
+  const titleHtml = $derived(
+    editor.isCensorUsernames
+      ? applyCensoring(escapeHtml(story.title), {
+          usernames: true,
+          subreddits: false,
+          handles: true,
+          style: editor.redactStyle,
+        })
+      : ""
+  );
+  const isAuthorHidden = $derived(
+    editor.isCensorUsernames && editor.redactStyle === "hide"
+  );
+
   // Anything but "full" leaves the whole body showing until a snippet is chosen.
   const bodyHtml = $derived.by(() => {
     if (editor.postBody === "off") {
@@ -44,6 +59,7 @@
       ? applyCensoring(html, {
           subreddits: false,
           usernames: editor.isCensorUsernames,
+          handles: editor.isCensorUsernames,
           style: editor.redactStyle,
         })
       : "";
@@ -53,7 +69,7 @@
 <!-- A share card, like a Reddit thread, laid out like a story on HN. -->
 <div
   {id}
-  class="ap relative bg-ap-bg font-export text-left text-ap-text"
+  class="ap relative bg-ap-bg font-export text-start text-ap-text"
   style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
 >
@@ -62,21 +78,29 @@
   {/if}
 
   <article class={["border-ap-line px-4 pt-5 pb-4", isPostLast ? "" : "border-b"]}>
-    <h1 class={["text-[22px] leading-[1.2] font-bold", editor.showLogo && "pr-9"]}>
-      {story.title}
+    <h1
+      dir="auto"
+      class={["text-[22px] leading-[1.2] font-bold wrap-anywhere", editor.showLogo && "pr-9"]}
+    >
+      {#if titleHtml}
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped and redacted -->
+        {@html titleHtml}
+      {:else}
+        {story.title}
+      {/if}
     </h1>
 
     <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
       {#if site}
         <span class="font-semibold text-ap-link">{site}</span>
       {/if}
-      {#if story.by}
+      {#if story.by && !isAuthorHidden}
         <span class="text-ap-muted">by <Username name={story.by} prefix="" /></span>
       {/if}
     </div>
 
     {#if bodyHtml}
-      <div class="md mt-3 text-base leading-[22px]" data-post-body>
+      <div dir="auto" class="md mt-3 text-base leading-[22px]" data-post-body>
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchHnThread and snippetFromSelection -->
         {@html bodyHtml}
       </div>

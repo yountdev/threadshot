@@ -13,9 +13,11 @@ import {
 import {
   allXPosts,
   needsTranslation,
+  normalizeLang,
   translatedNote,
   translateTarget,
   xPostHtml,
+  xPostLang,
 } from "../src/lib/xTranslate.ts";
 import type { XPost } from "../src/types/x.ts";
 
@@ -605,6 +607,38 @@ test("translates only posts in another language with words in them", () => {
   assert.equal(needsTranslation(post("1", "in"), "id"), false);
   assert.equal(needsTranslation(post("1", "qme"), "en"), false);
   assert.equal(needsTranslation(post("1"), "en"), false);
+});
+
+test("normalizes BCP-47 lang tags and switches to translation target when translated", () => {
+  assert.equal(normalizeLang("ja"), "ja");
+  assert.equal(normalizeLang("zh-TW"), "zh-tw");
+  assert.equal(normalizeLang("iw"), "he");
+  assert.equal(normalizeLang("in"), "id");
+  assert.equal(normalizeLang("und"), undefined);
+  assert.equal(normalizeLang("zxx"), undefined);
+  assert.equal(normalizeLang("art"), undefined);
+  assert.equal(normalizeLang("qme"), undefined);
+  assert.equal(normalizeLang("qht"), undefined);
+  assert.equal(normalizeLang(undefined), undefined);
+
+  const jaPost = post("1", "ja");
+  const translations = new Map([["1", "<p>Hello</p>"]]);
+  assert.equal(
+    xPostLang(jaPost, { showTranslation: false, translations, translationTarget: "en" }),
+    "ja",
+  );
+  assert.equal(
+    xPostLang(jaPost, { showTranslation: true, translations, translationTarget: "en" }),
+    "en",
+  );
+  assert.equal(
+    xPostLang(post("2", "iw"), { showTranslation: true, translations, translationTarget: "en" }),
+    "he",
+  );
+  assert.equal(
+    xPostLang(post("3", "und"), { showTranslation: false, translations, translationTarget: "en" }),
+    undefined,
+  );
 });
 
 test("shows a translation in place of the text only when switched on", () => {

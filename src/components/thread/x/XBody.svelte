@@ -1,7 +1,7 @@
 <script lang="ts">
   import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
-  import { xPostHtml } from "../../../lib/xTranslate";
+  import { xPostHtml, xPostLang } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Username from "../Username.svelte";
   import XCard from "./XCard.svelte";
@@ -27,6 +27,10 @@
     }
     return xPostHtml(post, editor);
   });
+  const lang = $derived(xPostLang(post, editor));
+  const isAuthorHidden = $derived(
+    editor.isCensorUsernames && editor.redactStyle === "hide"
+  );
   const body = $derived(
     applyCensoring(html, {
       usernames: false,
@@ -37,7 +41,7 @@
   );
 </script>
 
-{#if showReplyingTo && post.replyingTo}
+{#if showReplyingTo && post.replyingTo && !isAuthorHidden}
   <p class="mt-1 text-[15px] text-ap-muted">
     Replying to <span class="text-ap-link"
       ><Username name={post.replyingTo} prefix="@" /></span
@@ -46,6 +50,8 @@
 {/if}
 {#if body}
   <div
+    dir="auto"
+    {lang}
     class={[
       "md",
       isLarge ? "mt-3 text-[17px] leading-6" : "mt-0.5 text-[15px] leading-5",

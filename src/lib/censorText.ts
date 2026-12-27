@@ -74,7 +74,7 @@ const MENTION = (prefix: string) =>
 
 // A handle: "@name" on X, "@name.bsky.social" on Bluesky, "@name" or
 // "@name@server" on Mastodon, but not the middle of an email address.
-const HANDLE = /(?<![\w@])(@)(\w{1,30}@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[a-z\d-]+)+|\w{1,30})/gi;
+const HANDLE = /(?<![\w@])(@)([\w][\w.-]*@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[a-z\d-]+)+|\w{1,30})/gi;
 
 const TAG = /(<(?:[^<>"']|"[^"]*"|'[^']*')*>)/;
 const SVG_NS = "http://www.w3.org/2000/svg";

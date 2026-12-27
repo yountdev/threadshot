@@ -263,6 +263,7 @@
 
 {#if bodyHtml}
   <div
+    dir="auto"
     class={["md text-base leading-[22px]", submission.linkType !== "self" && "mt-3"]}
     data-post-body
   >

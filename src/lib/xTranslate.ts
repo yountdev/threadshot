@@ -34,15 +34,39 @@ const baseLanguage = (code: string) => {
 
 // X marks posts with no words to translate with "und", "zxx" or a "q" code
 // (only hashtags, only links, only media).
-export const needsTranslation = (post: XPost, target: string) => {
-  const lang = post.lang?.toLowerCase();
-  if (!lang || !/^[a-z]{2,3}(-[a-z]+)?$/.test(lang) || lang.startsWith("q")) {
-    return false;
+const PLACEHOLDER_LANGS = new Set(["und", "zxx", "art"]);
+
+export const normalizeLang = (code: string | undefined): string | undefined => {
+  const lang = code?.trim().toLowerCase();
+  if (!lang || !/^[a-z]{2,3}(-[a-z0-9]+)*$/.test(lang) || lang.startsWith("q")) {
+    return undefined;
   }
-  if (["und", "zxx", "art"].includes(lang)) {
+  if (PLACEHOLDER_LANGS.has(lang)) {
+    return undefined;
+  }
+  const [base, ...rest] = lang.split("-");
+  const normalizedBase = OLD_CODES[base] ?? base;
+  return [normalizedBase, ...rest].join("-");
+};
+
+export const needsTranslation = (post: XPost, target: string) => {
+  const lang = normalizeLang(post.lang);
+  if (!lang) {
     return false;
   }
   return baseLanguage(lang) !== baseLanguage(target);
+};
+
+export const xPostLang = (
+  post: XPost,
+  options: Pick<XTextOptions, "showTranslation" | "translations"> & {
+    translationTarget?: string;
+  }
+): string | undefined => {
+  if (options.showTranslation && options.translations?.has(post.id)) {
+    return normalizeLang(options.translationTarget);
+  }
+  return normalizeLang(post.lang);
 };
 
 // "Japanese" for "ja", in the reader's language.

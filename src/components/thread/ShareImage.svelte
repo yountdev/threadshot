@@ -37,7 +37,7 @@
 <!-- A share card, phone width, exported at 3x for crisp type. -->
 <div
   {id}
-  class="ap relative bg-ap-bg font-export text-left text-ap-text"
+  class="ap relative bg-ap-bg font-export text-start text-ap-text"
   style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
 >

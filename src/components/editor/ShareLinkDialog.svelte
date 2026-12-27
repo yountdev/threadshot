@@ -72,7 +72,7 @@
 {#if link}
   <dialog
     {@attach (dialog) => dialog.showModal()}
-    class="m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none rounded-ui bg-white p-5 backdrop:bg-black/60"
+    class="panel m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none overscroll-contain p-5 backdrop:bg-black/60"
     aria-labelledby="share-link-title"
     onclose={close}
   >
@@ -97,9 +97,11 @@
           {/if}
         </button>
       </div>
-      <p class="text-sm text-ink-2" role="status">
-        {copyState === "failed" ? "Couldn't copy. Select the link instead." : ""}
-      </p>
+      {#if copyState === "failed"}
+        <p class="text-sm text-accent" role="alert">
+          Couldn't copy. Select the link instead.
+        </p>
+      {/if}
       <p class="text-sm leading-relaxed text-ink-2">
         Anyone with the link can see {link.parts > 1 ? `all ${link.parts} images` : "the image"} and the alt text. {expires}. You can
         delete it sooner from your history. It won't show up in search engines.

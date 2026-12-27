@@ -62,8 +62,8 @@
   <div
     class={level === 0
       ? "border-b border-ap-line px-4 py-3"
-      : "mt-3 border-l-[3px] pl-3"}
-    style:border-left-color={level > 0
+      : "mt-3 border-s-[3px] ps-3"}
+    style:border-inline-start-color={level > 0
       ? `var(--ap-t${((level - 1) % 6) + 1})`
       : undefined}
   >
@@ -108,7 +108,7 @@
       {/if}
     </div>
 
-    <div class={["md mt-1 text-base leading-[22px]", !isKept && "opacity-40"]}>
+    <div dir="auto" class={["md mt-1 text-base leading-[22px]", !isKept && "opacity-40"]}>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by parseThread -->
       {@html body}
     </div>

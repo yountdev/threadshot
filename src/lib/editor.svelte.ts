@@ -151,6 +151,7 @@ class EditorState {
   // new post (only when X can translate it), so it is not a saved default.
   showTranslation = $state(true);
   showTranslatedNote = $state(true);
+  translationTarget = $state("en");
   readonly translations = new SvelteMap<string, string>();
   // The language each translated post was written in, as X detected it.
   readonly translatedFrom = new SvelteMap<string, string>();
