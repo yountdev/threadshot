@@ -7,9 +7,10 @@
     min: number;
     max: number;
     label: string;
+    step?: number;
   }
 
-  let { value = $bindable(), min, max, label }: Props = $props();
+  let { value = $bindable(), min, max, label, step = 1 }: Props = $props();
 
   const uid = $props.id();
 
@@ -29,7 +30,7 @@
   <button
     class="flex w-7 cursor-pointer items-center justify-center text-ink transition-colors duration-150 -outline-offset-2 enabled:hover:bg-canvas enabled:active:bg-line disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:w-11"
     aria-label="{name} {label.toLowerCase()}"
-    disabled={value + amount < min || value + amount > max}
+    disabled={amount < 0 ? value <= min : value >= max}
     onclick={() => set(value + amount)}
     type="button"
   >
@@ -44,16 +45,17 @@
   <div
     class="option-control flex shrink-0 overflow-hidden rounded-ui border border-line bg-white transition-colors duration-150 hover:border-ink-2 focus-within:border-ink"
   >
-    {@render stepper(-1, "Decrease", Minus)}
+    {@render stepper(-step, "Decrease", Minus)}
     <input
       id={uid}
-      class="w-7 text-center text-sm font-medium text-ink tabular-nums -outline-offset-2 [appearance:textfield] pointer-coarse:w-9 pointer-coarse:text-base [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      class="w-10 text-center text-sm font-medium text-ink tabular-nums -outline-offset-2 [appearance:textfield] pointer-coarse:w-12 pointer-coarse:text-base [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       {max}
       {min}
       oninput={handleInput}
+      {step}
       type="number"
       {value}
     />
-    {@render stepper(1, "Increase", Plus)}
+    {@render stepper(step, "Increase", Plus)}
   </div>
 </div>

@@ -4,6 +4,7 @@ import Card from "../../components/admin/Card.astro";
 import Bars from "../../components/admin/Bars.astro";
 import DailyBars from "../../components/admin/DailyBars.astro";
 import { env } from "cloudflare:workers";
+import { ANIMATED_SERIES, EXPORT_FORMAT_SERIES } from "../../lib/adminCharts";
 import { PLATFORM_NAMES } from "../../lib/platforms";
 import { FRAME_PRESETS } from "../../lib/frame";
 import { BUILT_IN_STYLES } from "../../lib/stylePresets";
@@ -74,8 +75,6 @@ if (mock) {
 const nf = new Intl.NumberFormat("en-US");
 const num = (events: number) => nf.format(Math.round(events));
 const SOURCE_NAMES: Record<string, string> = { ...PLATFORM_NAMES, sample: "Sample" };
-const FORMAT_COLORS = { png: "#0f1419", gif: "#bf3b0f", mp4: "#3a444d", "gif-video": "#d3d9df" };
-const FORMAT_NAMES = { png: "PNG", gif: "GIF", mp4: "MP4", "gif-video": "GIF from video" };
 const STYLE_NAMES: Record<string, string> = {
   ...Object.fromEntries(BUILT_IN_STYLES.map((style) => [style.id, style.name])),
   saved: "Saved style",
@@ -214,7 +213,7 @@ const tiles = [
           <DailyBars
             label="Exports"
             days={view.daily}
-            series={formats.map((format) => ({ key: format, label: FORMAT_NAMES[format], color: FORMAT_COLORS[format] }))}
+            series={EXPORT_FORMAT_SERIES}
             height={200}
           />
         </Card>
@@ -256,10 +255,7 @@ const tiles = [
             <DailyBars
               label="Animated requests"
               days={view.animated}
-              series={[
-                { key: "granted", label: "Granted", color: "#0f1419" },
-                { key: "refused", label: "Refused", color: "#bf3b0f" },
-              ]}
+              series={ANIMATED_SERIES}
               height={110}
             />
             {view.refusals.length > 0 && (
@@ -279,7 +275,8 @@ const tiles = [
             <div class="setting-row !px-0"><span>Thumbnails on</span><b class="tabular-nums">{num(accounts.thumbnailsOn)} · {percent(accounts.thumbnailsOn, accounts.total)}</b></div>
           </div>
           <DailyBars
-            label="New accounts per week"
+            label="New accounts"
+            period="week"
             days={accounts.weeks.map((events, i) => ({ day: new Date(Date.now() - (7 - i) * 7 * 864e5).toISOString().slice(0, 10), values: { events } }))}
             series={[{ key: "events", label: "New accounts per week, last 8 weeks", color: "#0f1419" }]}
             height={110}

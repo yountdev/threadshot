@@ -202,8 +202,11 @@ const tiles = [
             <button
               type="button"
               class="reveal max-h-96 w-full max-w-[240px] shrink-0 self-start overflow-hidden rounded-ui border border-line"
-              aria-label="Show the image"
+              aria-label="Load blurred image"
+              aria-pressed="false"
+              data-alt={row.alt_text}
               data-src={`/api/admin/shares/${row.id}/image`}
+              data-title={row.title}
             >
               <span class="flex h-24 items-center justify-center p-3 text-sm text-ink-2">Click to show the image</span>
             </button>
@@ -302,14 +305,20 @@ const tiles = [
     button.addEventListener("click", () => {
       const image = button.querySelector("img");
       if (image) {
-        image.classList.toggle("blur-xl");
+        const isBlurred = image.classList.toggle("blur-xl");
+        button.setAttribute("aria-pressed", String(!isBlurred));
+        button.setAttribute("aria-label", isBlurred ? "Unblur image" : "Blur image");
         return;
       }
       const img = document.createElement("img");
       img.className = "h-auto w-full blur-xl transition-[filter]";
-      img.alt = "";
+      const altText = (button.dataset.alt || "").trim();
+      const titleText = (button.dataset.title || "").trim();
+      img.alt = altText || titleText || "Reported share image";
       img.src = button.dataset.src ?? "";
       button.replaceChildren(img);
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", "Unblur image");
     });
   });
   document.querySelectorAll<HTMLButtonElement>("button[data-action]").forEach((button) => {

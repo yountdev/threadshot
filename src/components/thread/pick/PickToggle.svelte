@@ -19,5 +19,5 @@
   ]}
   onclick={() => editor.togglePick(id)}
 >
-  <Check size={12} weight="bold" />
+  <Check size={12} weight="bold" aria-hidden="true" />
 </button>

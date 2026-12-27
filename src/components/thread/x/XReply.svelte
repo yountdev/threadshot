@@ -56,14 +56,14 @@
     <XBody post={reply} />
     <div class="mt-2 flex items-center gap-5 text-[13px] font-medium text-ap-muted">
       <span class="inline-flex items-center gap-1">
-        <ChatCircle size={15} weight="bold" />
+        <ChatCircle size={15} weight="bold" aria-hidden="true" />
         {formatCount(reply.replies)}
       </span>
       <span class="inline-flex items-center gap-1">
         {#if site === "mastodon"}
-          <Star size={15} weight="bold" />
+          <Star size={15} weight="bold" aria-hidden="true" />
         {:else}
-          <Heart size={15} weight="bold" />
+          <Heart size={15} weight="bold" aria-hidden="true" />
         {/if}
         {formatCount(reply.likes)}
       </span>
