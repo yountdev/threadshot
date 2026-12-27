@@ -36,7 +36,11 @@
   } from "../lib/redditData";
   import { decodeStyle } from "../lib/styleCode";
   import { thumbnailFromBlob } from "../lib/thumbnail";
-  import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
+  import {
+    clearThreadFragment,
+    decodeThread,
+    THREAD_FRAGMENT,
+  } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
@@ -168,12 +172,16 @@
       return;
     }
     decodeThread(hash.slice(THREAD_FRAGMENT.length))
-      .then((thread) => {
+      .then(({ data: thread, users }) => {
+        receivedIcons = users;
         received = thread;
       })
       .catch(() => {
         errorMessage = "That link did not contain a Reddit thread this app can read.";
         isLoading = false;
+      })
+      .finally(() => {
+        clearThreadFragment(hash);
       });
   });
 

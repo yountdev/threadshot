@@ -33,22 +33,27 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const origin = process.argv[2] ?? "https://threadshot.app";
-const outputPath = process.argv[3] ?? "public/threadshot.shortcut";
+const isMain =
+  Boolean(process.argv[1]) &&
+  fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 
-const SHORTCUT_VERSION = 6;
+const origin = isMain ? (process.argv[2] ?? "https://threadshot.app") : "https://threadshot.app";
+const outputPath = isMain ? (process.argv[3] ?? "public/threadshot.shortcut") : "public/threadshot.shortcut";
+
+export const SHORTCUT_VERSION = 7;
 
 // The shape of the fragment must match decodeThread in src/lib/threadLink.ts.
 // CompressionStream has thrown on input in the shortcut's script environment, so
 // a thread that can't be compressed is sent as it is rather than not at all.
 // In Express Mode it answers with what to send to /api/express instead of
 // opening the editor; THREAD_PREFIX matches src/server/expressCore.ts.
-const THREAD_PREFIX = "threadshot-thread:";
-const LINK_PREFIX = "threadshot-link ";
-const pageScript = (isExpress) => `
-const origin = ${JSON.stringify(origin)};
+export const THREAD_PREFIX = "threadshot-thread:";
+export const LINK_PREFIX = "threadshot-link ";
+export const pageScript = (isExpress, appOrigin = origin) => `
+const origin = ${JSON.stringify(appOrigin)};
 const isExpress = ${isExpress};
 const compress = async (bytes) => {
   try {
@@ -60,6 +65,14 @@ const compress = async (bytes) => {
   } catch {
     return bytes;
   }
+};
+const encode = async (payload) => {
+  const bytes = await compress(new TextEncoder().encode(JSON.stringify(payload)));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 32768) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  }
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
 };
 const read = async () => {
   if (/(^|\\.)(x|twitter)\\.com$/.test(location.hostname)) {
@@ -74,27 +87,52 @@ const read = async () => {
     return;
   }
   if (!/(^|\\.)reddit\\.com$/.test(location.hostname) || !/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
-    // Express Mode lets the site decide: Hacker News, Bluesky and Mastodon
-    // pages only need their link.
-    if (isExpress) {
-      return location.protocol === "https:"
-        ? ${JSON.stringify(LINK_PREFIX)} + location.href
-        : "Open a post on X, Reddit, Hacker News, Bluesky or Mastodon first, then run this shortcut again.";
+    // Let the site decide: Hacker News, Bluesky and Mastodon pages only need their link.
+    if (location.protocol !== "https:") {
+      return "Open a post on X, Reddit, Hacker News, Bluesky or Mastodon first, then run this shortcut again.";
     }
-    return "Open a post on X or Reddit first, then run this shortcut again.";
+    if (isExpress) {
+      return ${JSON.stringify(LINK_PREFIX)} + location.href;
+    }
+    location.href = origin + "/open?url=" + encodeURIComponent(location.href);
+    return;
   }
   const path = location.pathname.replace(/\\/$/, "");
-  const response = await fetch(path + ".json?raw_json=1&context=10000&limit=500");
+  const response = await fetch(path + ".json?raw_json=1&context=10000&limit=500&sr_detail=1");
   if (!response.ok) {
     return "Reddit answered " + response.status + ".";
   }
-  const bytes = await compress(new TextEncoder().encode(await response.text()));
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 32768) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  }
-  const encoded = btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+  const data = await response.json();
+  // Profile pictures are optional, so failed lookups still send the thread.
+  const ids = new Set();
+  const walk = (node) => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object") {
+      if (typeof node.author_fullname === "string") ids.add(node.author_fullname);
+      Object.values(node).forEach(walk);
+    }
+  };
+  walk(data);
+  const list = [...ids].slice(0, 500);
+  const batches = [];
+  for (let i = 0; i < list.length; i += 100) batches.push(list.slice(i, i + 100));
+  const parts = await Promise.all(batches.map((batch) =>
+    fetch("/api/user_data_by_account_ids.json?ids=" + batch.join(","))
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({}))
+  ));
+  const users = {};
+  parts.forEach((part) => Object.entries(part || {}).forEach(([id, user]) => {
+    const picture = user && (user.profile_img || user.icon_img);
+    if (typeof picture === "string" && picture.startsWith("https://")) {
+      users[id] = picture.replaceAll("&amp;", "&");
+    }
+  }));
+  let encoded = await encode({ data, users });
   // Safari loaded 1.9 MB URLs in testing and showed a blank page at 3.4 MB.
+  if (encoded.length > 1900000 && Object.keys(users).length > 0) {
+    encoded = await encode({ data });
+  }
   if (encoded.length > 1900000) {
     return "This thread is too long to send.";
   }
@@ -171,6 +209,8 @@ const hasExpressUrl = id();
 const nonExpressExtracted = id();
 const nonExpressUrl = id();
 const nonExpressExpanded = id();
+const nonExpressEncodedExpanded = id();
+const nonExpressEncodedOriginal = id();
 const hasOpenUrl = id();
 const inputType = id();
 const result = id();
@@ -208,9 +248,9 @@ const REDDIT_IN_SAFARI = [
   "Use Safari's Share button",
   "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose Threadshot.",
 ];
-const NO_POST_LINK = [
+export const NO_POST_LINK = [
   "No link to a post",
-  "Share a post from X or Reddit, or copy a post's link and run Threadshot again.",
+  "Share a post from X, Reddit, Hacker News, Bluesky or Mastodon, or copy a post's link and run Threadshot again.",
 ];
 
 const variable = (reference) => ({ Type: "Variable", Variable: attachment(reference) });
@@ -279,7 +319,7 @@ const alert = (title, message) =>
     WFAlertActionCancelButtonShown: false,
   });
 
-const workflow = {
+export const workflow = {
   WFWorkflowClientVersion: "2607.0.5",
   WFWorkflowMinimumClientVersion: 900,
   WFWorkflowMinimumClientVersionString: "900",
@@ -507,7 +547,26 @@ const workflow = {
     alert(...REDDIT_IN_SAFARI),
     action("openurl", { WFInput: attachment(output(safariUrl, "Updated Text")), Show: true }),
     conditional(isReddit, OTHERWISE),
-    alert(...NO_POST_LINK),
+    // Pass both expanded and original URLs to /open in case a redirect hits a login wall.
+    action("urlencode", {
+      UUID: nonExpressEncodedExpanded,
+      WFEncodeMode: "Encode",
+      WFInput: text(output(nonExpressExpanded, "Expanded URL")),
+    }),
+    action("urlencode", {
+      UUID: nonExpressEncodedOriginal,
+      WFEncodeMode: "Encode",
+      WFInput: text(output(nonExpressUrl, "Updated Text")),
+    }),
+    action("openurl", {
+      WFInput: textOf(
+        `${origin}/open?url=`,
+        output(nonExpressEncodedExpanded, "URL Encoded Text"),
+        "&text=",
+        output(nonExpressEncodedOriginal, "URL Encoded Text")
+      ),
+      Show: true,
+    }),
     conditional(isReddit, END_IF),
 
     conditional(isDirectX, END_IF),
@@ -519,19 +578,21 @@ const workflow = {
   ],
 };
 
-const scratch = mkdtempSync(join(tmpdir(), "threadshot-shortcut-"));
-try {
-  const json = join(scratch, "workflow.json");
-  const unsigned = join(scratch, "unsigned.shortcut");
-  writeFileSync(json, JSON.stringify(workflow));
-  execFileSync("plutil", ["-convert", "binary1", "-o", unsigned, json]);
-  execFileSync("shortcuts", ["sign", "--mode", "anyone", "--input", unsigned, "--output", outputPath]);
-  writeFileSync(
-    join(dirname(outputPath), "shortcut.json"),
-    // A string, as the shortcut matches it in text.
-    JSON.stringify({ version: String(SHORTCUT_VERSION) }) + "\n"
-  );
-} finally {
-  rmSync(scratch, { recursive: true });
+if (isMain) {
+  const scratch = mkdtempSync(join(tmpdir(), "threadshot-shortcut-"));
+  try {
+    const json = join(scratch, "workflow.json");
+    const unsigned = join(scratch, "unsigned.shortcut");
+    writeFileSync(json, JSON.stringify(workflow));
+    execFileSync("plutil", ["-convert", "binary1", "-o", unsigned, json]);
+    execFileSync("shortcuts", ["sign", "--mode", "anyone", "--input", unsigned, "--output", outputPath]);
+    writeFileSync(
+      join(dirname(outputPath), "shortcut.json"),
+      // A string, as the shortcut matches it in text.
+      JSON.stringify({ version: String(SHORTCUT_VERSION) }) + "\n"
+    );
+  } finally {
+    rmSync(scratch, { recursive: true });
+  }
+  console.log(`Wrote ${outputPath} for ${origin}`);
 }
-console.log(`Wrote ${outputPath} for ${origin}`);

@@ -1,16 +1,22 @@
 import type {
   CommentSort,
-  ListedRawComment,
-  ListedRawSubmission,
-  Listing,
   MoreChildren,
   RedditComment,
   RedditSubmission,
 } from "../types/reddit";
 import type { Credentials } from "./credentials.svelte";
+import {
+  isImageUrl,
+  isRawThread,
+  isUserIcons,
+  type RawThread,
+  type UserIcons,
+} from "./redditGuards";
 import { parseComments, parseSubmission } from "./redditParse";
 import { sampleRedditResponse } from "./sampleThread";
 import { sanitizeHtml } from "./sanitizeHtml";
+
+export { isRawThread, isUserIcons, type RawThread, type UserIcons };
 
 export type RedditData = [
   RedditSubmission,
@@ -49,9 +55,6 @@ const sortComments = (list: Comments, sort: CommentSort): Comments => {
     : sorted;
 };
 
-// Profile pictures by account fullname (t2_...).
-export type UserIcons = Record<string, string>;
-
 const prepareComments = (list: Comments, icons: UserIcons): Comments =>
   list.map((item) =>
     item.type === "comment"
@@ -66,16 +69,6 @@ const prepareComments = (list: Comments, icons: UserIcons): Comments =>
 
 const iconFor = (fullname: string | undefined, icons: UserIcons) =>
   (fullname && Object.hasOwn(icons, fullname) ? icons[fullname] : undefined);
-
-// Only https images; the image proxy narrows them further to Reddit's hosts.
-const isImageUrl = (value: unknown): value is string =>
-  typeof value === "string" && value.startsWith("https://");
-
-export const isUserIcons = (value: unknown): value is UserIcons =>
-  typeof value === "object" &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.values(value).every(isImageUrl);
 
 const MAX_ICON_USERS = 500;
 
@@ -134,29 +127,6 @@ export const loadSampleData = (sort: CommentSort = "best"): RedditData => {
   const [submission, comments] = parseThread(sampleRedditResponse(), sort);
   return [{ ...submission, subredditIcon: "/sample/woodworking.svg" }, comments];
 };
-
-// Guards data that arrives from outside (a window message) before it is parsed.
-export const isRawThread = (value: unknown): value is RawThread => {
-  if (!Array.isArray(value) || value.length < 2) {
-    return false;
-  }
-  const [post, comments] = value as Array<{
-    kind?: string;
-    data?: { children?: Array<{ kind?: string }> };
-  }>;
-  return (
-    post?.kind === "Listing" &&
-    Array.isArray(post.data?.children) &&
-    post.data.children[0]?.kind === "t3" &&
-    comments?.kind === "Listing" &&
-    Array.isArray(comments.data?.children)
-  );
-};
-
-export type RawThread = [
-  Listing<ListedRawSubmission>,
-  Listing<ListedRawComment>,
-];
 
 // A failure that came with an explanation from our own server. `code` is
 // "credentials" when the visitor's Reddit credentials were the problem.
