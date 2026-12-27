@@ -10,9 +10,9 @@ The extension adds a toolbar button that sends the post you are reading to
 [threadshot.app](https://threadshot.app). It does what the bookmark does, but
 you don't need a bookmarks bar.
 
-- [Safari](#safari) on a Mac, for Reddit and X posts
-- [Chrome and Edge](#chrome-and-edge-beta) (Beta), for Reddit, X, Hacker News and
-  Bluesky posts
+- [Safari](#safari) on a Mac, for Reddit, X, Hacker News, Bluesky and Mastodon
+  posts
+- [Chrome and Edge](#chrome-and-edge-beta) (Beta), for the same sites
 - [Firefox](#firefox-beta) (Beta), for the same sites
 
 ## Chrome and Edge (Beta)
@@ -48,9 +48,9 @@ zip from the gear menu in `about:addons` with Install Add-on From File.
 
 ## Use it in Chrome, Edge or Firefox
 
-Open a post on Reddit, X, Hacker News or Bluesky and click the Threadshot
-button in the toolbar. If the browser blocks the new window, allow pop-ups for
-that site and click again.
+Open a post on Reddit, X, Hacker News, Bluesky or Mastodon and click the
+Threadshot button in the toolbar. If the browser blocks the new window, allow
+pop-ups for that site and click again.
 
 ## Safari
 
@@ -67,13 +67,13 @@ update can break it.
 3. Run either of these:
 
    ```sh
-   # curl: fetches only this folder, and needs no git
+   # curl: unpacks the built Safari extension and runs install.sh
    curl -fsSL https://threadshot.app/extension.sh | sh
    ```
 
    ```sh
    # git clone
-   git clone REPO_CLONE_URL && threadshot/extension/install.sh
+   git clone REPO_CLONE_URL && cd threadshot && npm run build:extensions && build/extensions/safari/install.sh
    ```
 
 4. Open Safari, go to Safari → Settings → Extensions, and turn on Threadshot.
@@ -84,9 +84,10 @@ copy of the database in a folder on your Desktop.
 
 ### Use it in Safari
 
-Open a post on Reddit or X and click the Threadshot button in the toolbar. If
-Safari blocks the new window, allow pop-ups for reddit.com or x.com.
+Open a post on Reddit, X, Hacker News, Bluesky or Mastodon and click the
+Threadshot button in the toolbar. If Safari blocks the new window, allow pop-ups
+for that site and click again.
 
-Installed it before X was supported? Run the install script again to update it.
+Installed an older version? Run the install script again to update it.
 
 If a Safari update removes the extension, run the install script again.

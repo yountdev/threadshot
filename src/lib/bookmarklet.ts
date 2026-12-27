@@ -14,16 +14,11 @@
 
 export const BOOKMARK_MESSAGE = "threadshot:thread";
 export const BOOKMARK_ACK = "threadshot:ack";
+export const BOOKMARK_HANDOFF_TIMEOUT_MS = 20_000;
 
 // Pages that may send a thread to the editor.
-export const REDDIT_ORIGINS = new Set([
-  "https://www.reddit.com",
-  "https://old.reddit.com",
-  "https://sh.reddit.com",
-  "https://new.reddit.com",
-  "https://np.reddit.com",
-  "https://reddit.com",
-]);
+export const isRedditOrigin = (origin: string): boolean =>
+  /^https:\/\/([a-z0-9-]+\.)?reddit\.com$/.test(origin);
 
 // The script the bookmark runs. The browser extensions run it too, with
 // `control` naming their toolbar button in the hints.
@@ -59,8 +54,53 @@ export const bookmarkSource = (appOrigin: string, control = "this bookmark"): st
     if (!window.open(url, "threadshot")) location.href = url;
     return;
   }
-  if (!/(^|\\.)reddit\\.com$/.test(location.hostname) || !/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
-    alert("Open a post on Reddit, X, Hacker News or Bluesky first, then click ${control} again.");
+  const host = location.hostname.toLowerCase();
+  if (!/(^|\\.)reddit\\.com$/.test(host) || !/^\\/r\\/[\\w-]+\\/comments\\/\\w+/.test(location.pathname)) {
+    const appHost = new URL(origin).hostname.toLowerCase();
+    const isPublic =
+      location.protocol === "https:" &&
+      !location.port &&
+      !/^https:\\/\\/[^/?#]*@/.test(location.href) &&
+      /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host) &&
+      !/(?:^|\\.)(?:localhost|local|internal|intranet|lan|home|corp|private|arpa|onion|test|example|invalid|threadshot\\.app|workers\\.dev)$/.test(host) &&
+      host !== appHost &&
+      !host.endsWith("." + appHost);
+    const doc = typeof document === "object" && document;
+    const isMastodon =
+      isPublic &&
+      Boolean(
+        doc &&
+          typeof doc.querySelector === "function" &&
+          (doc.querySelector('#mastodon,script#initial-state,link[rel~="alternate"][type*="application/activity+json"]') ||
+            /mastodon|pleroma|akkoma|gotosocial|fediverse/i.test(
+              doc.querySelector('meta[name="generator"]')?.getAttribute("content") || ""
+            ))
+      );
+    if (isMastodon) {
+      const patterns = [
+        /^\\/(?:web\\/)?@[\\w.-]+(?:@[\\w.-]+)?\\/(\\d{1,40})\\/?$/,
+        /^\\/web\\/statuses\\/(\\d{1,40})\\/?$/,
+        /^\\/users\\/[\\w.-]+\\/statuses\\/([0-9A-Za-z]{1,40})\\/?$/,
+        /^\\/@[\\w.-]+(?:@[\\w.-]+)?\\/statuses\\/([0-9A-Za-z]{1,40})\\/?$/,
+        /^\\/notice\\/([0-9A-Za-z]{1,40})\\/?$/,
+      ];
+      let id = null;
+      for (const pattern of patterns) {
+        const match = pattern.exec(location.pathname);
+        if (match) {
+          id = match[1];
+          break;
+        }
+      }
+      if (!id) {
+        alert("Open a post on Mastodon first, then click ${control} again.");
+        return;
+      }
+      const url = origin + "/generate?mastodon=" + encodeURIComponent(host + "/" + id);
+      if (!window.open(url, "threadshot")) location.href = url;
+      return;
+    }
+    alert("Open a post on Reddit, X, Hacker News, Bluesky or Mastodon first, then click ${control} again.");
     return;
   }
   const nonce = Math.random().toString(36).slice(2);
@@ -103,13 +143,28 @@ export const bookmarkSource = (appOrigin: string, control = "this bookmark"): st
       });
     })
     .then(({ data, users }) => {
-      const send = () => target.postMessage({ type: ${JSON.stringify(BOOKMARK_MESSAGE)}, nonce, data, users }, origin);
-      send();
+      const stop = () => {
+        clearInterval(timer);
+        clearTimeout(timeout);
+        removeEventListener("message", onAck);
+      };
+      const onAck = (event) => {
+        if (event.origin === origin && event.data && event.data.type === ${JSON.stringify(BOOKMARK_ACK)} && event.data.nonce === nonce) stop();
+      };
+      const send = () => {
+        if (target.closed) {
+          stop();
+          return;
+        }
+        target.postMessage({ type: ${JSON.stringify(BOOKMARK_MESSAGE)}, nonce, data, users }, origin);
+      };
+      addEventListener("message", onAck);
       const timer = setInterval(send, 400);
-      addEventListener("message", (event) => {
-        if (event.origin === origin && event.data === ${JSON.stringify(BOOKMARK_ACK)}) clearInterval(timer);
-      });
-      setTimeout(() => clearInterval(timer), 20000);
+      const timeout = setTimeout(() => {
+        stop();
+        alert("Threadshot did not respond in time. Try clicking ${control} again.");
+      }, ${BOOKMARK_HANDOFF_TIMEOUT_MS});
+      send();
     })
     .catch((error) => {
       target.close();

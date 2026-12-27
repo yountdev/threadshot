@@ -19,8 +19,8 @@ That writes to `build/extensions/`:
   and `threadshot-firefox-extension-v<version>.zip`, with `manifest.json` at the
   root, plus an unpacked folder for each (`chrome/`, `edge/`, `firefox/`) to load
   while developing
-- `threadshot-safari-extension-v<version>.zip`, the `extension/` folder for the
-  Safari release asset
+- `threadshot-safari-extension-v<version>.zip` and `safari/`, generated from
+  the same pipeline alongside `extension/install.sh` and `extension/README.md`
 
 Chrome and Edge run the background script as a service worker; Firefox, which
 has no MV3 service workers, as an event page, with a fixed add-on id and

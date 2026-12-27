@@ -5,7 +5,7 @@
 
   const INSTALL_COMMANDS = {
     curl: "curl -fsSL https://threadshot.app/extension.sh | sh",
-    git: `git clone ${__REPOSITORY__.cloneUrl} && threadshot/extension/install.sh`,
+    git: `git clone ${__REPOSITORY__.cloneUrl} && cd threadshot && npm run build:extensions && build/extensions/safari/install.sh`,
   };
 </script>
 
