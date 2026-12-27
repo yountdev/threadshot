@@ -4,14 +4,22 @@
   import Export from "phosphor-svelte/lib/Export";
 
   import { account, errorMessage } from "../../lib/account.svelte";
+  import { createAnnouncer } from "../../lib/announcer.svelte";
   import { editor } from "../../lib/editor.svelte";
   import { expiresIn } from "../../lib/expiry";
+  import { modalDialog, restoreFocus } from "../../lib/focus";
+  import LiveRegion from "../ui/LiveRegion.svelte";
+
+  const announcer = createAnnouncer();
 
   let copyState = $state<"idle" | "copied" | "failed">("idle");
   let isConfirmingDelete = $state(false);
   let isDeleting = $state(false);
   let error = $state("");
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let dialogEl = $state<HTMLDialogElement>();
+  let deleteTrigger = $state<HTMLButtonElement>();
+  let keepButton = $state<HTMLButtonElement>();
 
   const link = $derived(editor.shareLink);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
@@ -25,8 +33,10 @@
     try {
       await navigator.clipboard.writeText(link.url);
       copyState = "copied";
+      announcer.announce("Copied");
     } catch {
       copyState = "failed";
+      announcer.announce("Couldn't copy. Select the link instead.");
     }
     timer = setTimeout(() => (copyState = "idle"), 2500);
   };
@@ -42,6 +52,16 @@
     }
   };
 
+  const startDeleteConfirm = () => {
+    isConfirmingDelete = true;
+    void restoreFocus([() => keepButton]);
+  };
+
+  const cancelDeleteConfirm = () => {
+    isConfirmingDelete = false;
+    void restoreFocus([() => deleteTrigger]);
+  };
+
   const remove = async () => {
     if (!link) {
       return;
@@ -50,7 +70,7 @@
     error = "";
     try {
       await account.deleteShare(link.id);
-      close();
+      requestClose();
     } catch (problem) {
       error = errorMessage(problem);
     } finally {
@@ -63,7 +83,16 @@
     copyState = "idle";
     isConfirmingDelete = false;
     error = "";
+    announcer.clear();
     editor.closeShareLink();
+  };
+
+  const requestClose = () => {
+    if (dialogEl?.open) {
+      dialogEl.close();
+    } else {
+      close();
+    }
   };
 
   $effect(() => () => clearTimeout(timer));
@@ -71,7 +100,8 @@
 
 {#if link}
   <dialog
-    {@attach (dialog) => dialog.showModal()}
+    bind:this={dialogEl}
+    {@attach modalDialog()}
     class="m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none rounded-ui bg-white p-5 backdrop:bg-black/60"
     aria-labelledby="share-link-title"
     onclose={close}
@@ -97,9 +127,10 @@
           {/if}
         </button>
       </div>
-      <p class="text-sm text-ink-2" role="status">
+      <p class="text-sm text-ink-2">
         {copyState === "failed" ? "Couldn't copy. Select the link instead." : ""}
       </p>
+      <LiveRegion message={announcer.message} />
       <p class="text-sm leading-relaxed text-ink-2">
         Anyone with the link can see {link.parts > 1 ? `all ${link.parts} images` : "the image"} and the alt text. {expires}. You can
         delete it sooner from your history. It won't show up in search engines.
@@ -112,7 +143,7 @@
           </button>
         {/if}
         <a class="btn btn-secondary" href={link.url} target="_blank" rel="noopener">Open page</a>
-        <button class="btn btn-secondary" onclick={close} type="button">Done</button>
+        <button class="btn btn-secondary" onclick={requestClose} type="button">Done</button>
       </div>
       <div class="border-t border-line pt-3">
         {#if isConfirmingDelete}
@@ -121,12 +152,17 @@
             <button class="btn btn-primary btn-sm" disabled={isDeleting} onclick={remove} type="button">
               Delete link
             </button>
-            <button class="btn btn-secondary btn-sm" onclick={() => (isConfirmingDelete = false)} type="button">
+            <button
+              bind:this={keepButton}
+              class="btn btn-secondary btn-sm"
+              onclick={cancelDeleteConfirm}
+              type="button"
+            >
               Keep it
             </button>
           </div>
         {:else}
-          <button class="btn-text" onclick={() => (isConfirmingDelete = true)} type="button">
+          <button bind:this={deleteTrigger} class="btn-text" onclick={startDeleteConfirm} type="button">
             Delete this link
           </button>
         {/if}

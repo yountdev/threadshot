@@ -1,68 +1,31 @@
-const UNDO_DELAY_MS = 6000;
-
 type Commit = (id: string, keepalive: boolean) => Promise<void>;
 
-interface Timers {
-  set: (run: () => void, ms: number) => unknown;
-  clear: (handle: unknown) => void;
-}
-
-const realTimers: Timers = {
-  set: (run, ms) => setTimeout(run, ms),
-  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-};
-
-// Holds deletes back so they can be undone. Only one waits at a time: a new
-// delete sends the one before it right away.
+// Holds a delete back so it can be undone until dismissed, replaced by another
+// delete, or flushed on page leave. Only one waits at a time: a new delete
+// sends the one before it right away.
 export class DelayedDeletes {
-  #pending: { id: string; handle: unknown } | null = null;
+  #pending: string | null = null;
   #commit: Commit;
   #onError: (id: string, problem: unknown) => void;
-  #delay: number;
-  #timers: Timers;
 
-  constructor(
-    commit: Commit,
-    onError: (id: string, problem: unknown) => void,
-    delay = UNDO_DELAY_MS,
-    timers: Timers = realTimers
-  ) {
+  constructor(commit: Commit, onError: (id: string, problem: unknown) => void) {
     this.#commit = commit;
     this.#onError = onError;
-    this.#delay = delay;
-    this.#timers = timers;
   }
 
   get pendingId() {
-    return this.#pending?.id ?? null;
+    return this.#pending;
   }
 
   schedule(id: string) {
     this.flush();
-    this.#pending = { id, handle: this.#timers.set(() => this.flush(), this.#delay) };
-  }
-
-  // Stops the clock while someone is reading or reaching for Undo.
-  hold() {
-    if (this.#pending) {
-      this.#timers.clear(this.#pending.handle);
-      this.#pending.handle = null;
-    }
-  }
-
-  release() {
-    if (this.#pending && this.#pending.handle === null) {
-      this.#pending.handle = this.#timers.set(() => this.flush(), this.#delay);
-    }
+    this.#pending = id;
   }
 
   cancel() {
     const pending = this.#pending;
-    if (pending) {
-      this.#timers.clear(pending.handle);
-      this.#pending = null;
-    }
-    return pending?.id ?? null;
+    this.#pending = null;
+    return pending;
   }
 
   // keepalive lets the request finish after the page is gone.

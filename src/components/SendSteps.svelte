@@ -18,9 +18,11 @@
 
   import type { Snippet } from "svelte";
 
+  import { createAnnouncer } from "../lib/announcer.svelte";
   import { bookmarkletHref } from "../lib/bookmarklet";
   import type { Device, SendMethod } from "../lib/device";
   import { PLATFORM_NAMES, type Platform } from "../lib/platforms";
+  import LiveRegion from "./ui/LiveRegion.svelte";
   import Segmented from "./ui/Segmented.svelte";
 
   interface BetaExtension {
@@ -58,7 +60,14 @@
   const installCommand = $derived(INSTALL_COMMANDS[installTool]);
   const bookmark = bookmarkletHref(window.location.origin);
 
+  const announcer = createAnnouncer();
   const copyResult = (what: CopyTarget) => (copyState?.what === what ? copyState.result : null);
+
+  $effect(() => {
+    if (copyState) {
+      announcer.announce(copyState.result === "copied" ? "Copied" : "Couldn't copy");
+    }
+  });
 </script>
 
 {#snippet step(number: number, content: Snippet)}
@@ -167,11 +176,7 @@
       </code>
       <button
         class="btn-icon"
-        aria-label={copyResult("command") === "copied"
-          ? "Copied"
-          : copyResult("command") === "failed"
-            ? "Couldn't copy"
-            : "Copy command"}
+        aria-label="Copy command"
         onclick={() => oncopy("command", installCommand)}
         type="button"
       >
@@ -266,3 +271,4 @@
 {:else}
   {@render bookmarkSteps()}
 {/if}
+<LiveRegion message={announcer.message} />

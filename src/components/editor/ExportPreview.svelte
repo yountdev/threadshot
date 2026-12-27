@@ -3,15 +3,27 @@
 
   import { editor } from "../../lib/editor.svelte";
   import { canShareFile } from "../../lib/exportFile";
+  import { modalDialog } from "../../lib/focus";
   import AltText from "./AltText.svelte";
+
+  let dialogEl = $state<HTMLDialogElement>();
 
   const isVideo = $derived(editor.exported?.files[0].type.startsWith("video/") ?? false);
   const count = $derived(editor.exported?.files.length ?? 0);
+
+  const requestClose = () => {
+    if (dialogEl?.open) {
+      dialogEl.close();
+    } else {
+      editor.closeExported();
+    }
+  };
 </script>
 
 {#if editor.exported}
   <dialog
-    {@attach (dialog) => dialog.showModal()}
+    bind:this={dialogEl}
+    {@attach modalDialog()}
     class="m-0 h-dvh max-h-none w-dvw max-w-none overscroll-contain bg-white p-4"
     aria-label={isVideo ? "Your video" : count > 1 ? "Your images" : "Your image"}
     onclose={editor.closeExported}
@@ -61,7 +73,7 @@
           {isVideo ? "Share video" : count > 1 ? `Share ${count} images` : "Share image"}
         </button>
       {/if}
-      <button class="btn btn-secondary" onclick={editor.closeExported} type="button">
+      <button class="btn btn-secondary" onclick={requestClose} type="button">
         Close
       </button>
     </div>

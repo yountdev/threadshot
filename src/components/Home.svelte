@@ -232,11 +232,15 @@
 
   <section class="flex min-w-0 flex-col gap-6" aria-labelledby="home-history">
     <div class="flex items-baseline justify-between gap-4">
-      <h2 id="home-history" class="heading text-4xl leading-[1.02] sm:text-5xl">History</h2>
+      <h2 id="home-history" tabindex="-1" class="heading text-4xl leading-[1.02] focus:outline-none sm:text-5xl">
+        History
+      </h2>
       {#if hasMore}
         <a class="link shrink-0" href="/history">See all</a>
       {/if}
     </div>
+
+    <UndoToast {removal} />
 
     {#if !historyEnabled}
       <p class="panel p-4 sm:p-5" role="status">
@@ -268,8 +272,6 @@
         {/each}
       </ul>
     {/if}
-
-    <UndoToast {removal} />
 
     {#if error && !loadFailed}
       <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>

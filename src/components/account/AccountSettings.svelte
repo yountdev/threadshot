@@ -3,6 +3,7 @@
 
   import { account, errorMessage, type Passkey } from "../../lib/account.svelte";
   import { passkeyRemovalBlock, passkeyRemovalWarning } from "../../lib/passkeyRemoval";
+  import FormField from "../ui/FormField.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
   import PhotoUpload from "./PhotoUpload.svelte";
@@ -13,6 +14,7 @@
   import StyleRows from "./StyleRows.svelte";
 
   let error = $state("");
+  let renameError = $state("");
   let isBusy = $state(false);
   let renaming = $state<string | null>(null);
   let newName = $state("");
@@ -78,21 +80,35 @@
 
   const startRename = (passkey: Passkey) => {
     removing = null;
+    renameError = "";
     renaming = passkey.id;
     newName = passkey.name;
   };
 
-  const saveRename = (event: SubmitEvent, id: string) => {
+  const saveRename = async (event: SubmitEvent, id: string) => {
     event.preventDefault();
-    return run(async () => {
-      await account.renamePasskey(id, newName);
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      renameError = "Enter a name for this passkey.";
+      return;
+    }
+    renameError = "";
+    isBusy = true;
+    error = "";
+    try {
+      await account.renamePasskey(id, trimmed);
       renaming = null;
       refocus(() => document.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`));
-    });
+    } catch (problem) {
+      renameError = errorMessage(problem);
+    } finally {
+      isBusy = false;
+    }
   };
 
   const cancelRename = (id: string) => {
     renaming = null;
+    renameError = "";
     refocus(() => document.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`));
   };
 
@@ -235,18 +251,28 @@
             {#each user.passkeys as passkey (passkey.id)}
               <div class="setting-row flex-wrap items-center">
                 {#if renaming === passkey.id}
-                  <form class="flex flex-1 flex-wrap gap-2" onsubmit={(event) => saveRename(event, passkey.id)}>
-                    <input
-                      class="field min-w-0 flex-1 basis-48"
-                      name="passkey-name"
-                      aria-label="Passkey name"
-                      autocomplete="off"
-                      maxlength="60"
-                      required
-                      spellcheck="false"
-                      bind:value={newName}
-                      use:focusOnMount
-                    />
+                  <form class="flex flex-1 flex-wrap items-end gap-2" onsubmit={(event) => saveRename(event, passkey.id)} novalidate>
+                    <FormField
+                      label="Passkey name"
+                      error={renameError || undefined}
+                      class="flex min-w-0 flex-1 basis-48 flex-col gap-1"
+                    >
+                      {#snippet children({ id, describedBy, invalid })}
+                        <input
+                          {id}
+                          class="field w-full"
+                          name="passkey-name"
+                          aria-describedby={describedBy}
+                          aria-invalid={invalid}
+                          autocomplete="off"
+                          maxlength="60"
+                          required
+                          spellcheck="false"
+                          bind:value={newName}
+                          use:focusOnMount
+                        />
+                      {/snippet}
+                    </FormField>
                     <div class="flex gap-2">
                       <button class="btn btn-primary btn-sm h-11" disabled={isBusy} type="submit">Save</button>
                       <button class="btn btn-secondary btn-sm h-11" onclick={() => cancelRename(passkey.id)} type="button">
