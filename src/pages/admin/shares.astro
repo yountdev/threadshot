@@ -203,7 +203,6 @@ const tiles = [
               type="button"
               class="reveal max-h-96 w-full max-w-[240px] shrink-0 self-start overflow-hidden rounded-ui border border-line"
               aria-label="Load blurred image"
-              aria-pressed="false"
               data-alt={row.alt_text}
               data-src={`/api/admin/shares/${row.id}/image`}
               data-title={row.title}
@@ -307,7 +306,6 @@ const tiles = [
       if (image) {
         const isBlurred = image.classList.toggle("blur-xl");
         button.setAttribute("aria-pressed", String(!isBlurred));
-        button.setAttribute("aria-label", isBlurred ? "Unblur image" : "Blur image");
         return;
       }
       const img = document.createElement("img");
