@@ -62,6 +62,6 @@
 {:else if post.card}
   <div class="mt-3"><XCard card={post.card} /></div>
 {/if}
-{#if post.quoted}
+{#if post.quoted && editor.showQuotedPost}
   <div class="mt-3"><XQuoted isEditable={isLarge} post={post.quoted} quotedBy={post} /></div>
 {/if}

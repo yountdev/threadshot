@@ -9,7 +9,8 @@ import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated"
 import { captureOptions } from "./capture";
 import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
-import { canShareFile, fitShareImage, isTouchDevice } from "./exportFile";
+import { zipFiles } from "./zip";
+import { canShareFile, fitShareImage, isTouchDevice, shareScale } from "./exportFile";
 import {
   formatCommentTimestamp,
   formatTimestamp,
@@ -17,14 +18,7 @@ import {
   type TimeDisplay,
   type TimeFormat,
 } from "./format";
-import {
-  CARD_WIDTHS,
-  FIT_WIDTHS,
-  cardSize as sizeFor,
-  nextFitStep,
-  type CardWidth,
-} from "./cardWidth";
-import { exportScale, presetById, type FrameBackground } from "./frame";
+import { CARD_WIDTH, exportScale, presetById, type FrameBackground } from "./frame";
 import { countShownIds, togglePick, type CountLimits, type PickNode } from "./pickComments";
 import {
   DEFAULTS_KEY,
@@ -41,8 +35,9 @@ import type {
   ExportReason,
   LoadSource,
 } from "./statsEvent";
-import { countBodyBlocks, planSplit, showPart } from "./splitCapture";
-import { partFileName, splitPartCount } from "./splitPost";
+import { imagesLoaded } from "./imagesLoaded";
+import { planSplit, showPart } from "./splitCapture";
+import { partFileName, partHeightLimit } from "./splitPost";
 import { isValidStyleOption, STYLE_DEFAULTS } from "./styleCode";
 import {
   BUILT_IN_STYLES,
@@ -112,10 +107,15 @@ class ExportError extends Error {
 }
 
 type Delivery = Exclude<ExportDelivery, "none">;
+// Picks the capture scale from the preview's size and the export's own scale.
+type Fit = (width: number, height: number, scale: number) => number;
 
 // Start values come from the style defaults, which style links and the
 // built-in styles also use.
 const initial = <T>(key: SavedOption) => STYLE_DEFAULTS[key] as T;
+
+// More images than this download as one ZIP.
+const ZIP_FROM = 3;
 
 // Shared editor state. The editor is a single client-only island, so one
 // module-level instance is enough.
@@ -146,6 +146,7 @@ class EditorState {
   showParentPost = $state<boolean>(initial("showParentPost"));
   showFullText = $state<boolean>(initial("showFullText"));
   showCommunityNote = $state<boolean>(initial("showCommunityNote"));
+  showQuotedPost = $state<boolean>(initial("showQuotedPost"));
   // X's own translations, shown in place of each post's text. On for every
   // new post (only when X can translate it), so it is not a saved default.
   showTranslation = $state(true);
@@ -184,65 +185,77 @@ class EditorState {
   frameShadow = $state<boolean>(initial("frameShadow"));
   frameBlur = $state<number>(initial("frameBlur"));
   frameDim = $state<number>(initial("frameDim"));
-  cardWidth = $state<CardWidth>(initial("cardWidth"));
-  // How much text the card shows, set by the page, for the Auto width.
-  textLength = $state(0);
-  // The main post's own text, without quoted or parent posts, for splitting.
-  bodyLength = $state(0);
-  cardSize = $derived(
-    sizeFor(
-      this.cardWidth,
-      this.textLength,
+  // A long post goes out as several images, split between paragraphs, so its
+  // text keeps its size instead of shrinking into one tall image.
+  splitText = $state<boolean>(initial("splitText"));
+  // The images the post needs, measured from the preview by the page.
+  splitParts = $state(1);
+  isSplitting = $derived(this.splitText && this.splitParts > 1);
+  // While parts are captured the preview shows one at a time, so it isn't measured.
+  isCapturingParts = $state(false);
+  // The tallest a part of the card can be before its frame, or a phone
+  // screen, has to shrink it.
+  splitLimit = $derived(
+    partHeightLimit(
+      CARD_WIDTH,
+      this.framePadding,
       this.frameEnabled ? presetById(this.framePreset).ratio : undefined
     )
   );
-  // How far past Wide Auto has gone to fill a framed shape; see nextFitStep.
-  fitStep = $state(0);
-  // The step the card just moved from, which its next measurement can't go back to.
-  private fitFrom = -1;
-  // Every part of a split export keeps the width the whole post settled at.
-  private capturingParts = false;
-  fitsFrame = $derived(
-    this.cardWidth === "auto" &&
-      this.frameEnabled &&
-      Boolean(presetById(this.framePreset).ratio) &&
-      this.cardSize === "wide"
+  canSplit = $derived(this.postBody === "full");
+  // A post with several pictures can go out as one image per picture.
+  splitPhotos = $state<boolean>(initial("splitPhotos"));
+  // The post's own pictures in order, not a quoted post's, set by the page.
+  postMedia = $state<string[]>([]);
+  // How many pictures fit in one image: X-style cards show at most 4.
+  mediaCap = $state<number | null>(null);
+  shownPostMedia = $derived(this.postMedia.filter((key) => !this.hiddenMedia.includes(key)));
+  // While parts are captured one picture shows at a time, so the count is held.
+  private capturingPhotos = $state(0);
+  photoParts = $derived(this.capturingPhotos || this.shownPostMedia.length);
+  // The picture being captured; the preview shows the first.
+  photoPart = $state(0);
+  isSplittingPhotos = $derived(this.splitPhotos && this.photoParts > 1);
+  // How many images the PNG export makes.
+  exportParts = $derived(
+    this.isSplittingPhotos ? this.photoParts : this.isSplitting ? this.splitParts : 1
   );
-  cardPixels = $derived(this.fitsFrame ? FIT_WIDTHS[this.fitStep] : CARD_WIDTHS[this.cardSize]);
+  // False while the export area is set to GIF or MP4, which are never split.
+  isImageFormat = $state(true);
+  // The image of a split export the preview shows, picked under the preview.
+  previewPart = $state(0);
+  shownPart = $derived(Math.min(this.previewPart, this.exportParts - 1));
+  // A captured picture is the only one left shown, so the preview's pick is skipped.
+  photoOffset = $derived(this.isCapturingParts ? 0 : this.shownPart);
+  photoNumber = $derived((this.isCapturingParts ? this.photoPart : this.shownPart) + 1);
+  // Set by the page while the preview shows one part of the text.
+  restoreSplitPreview: (() => void) | null = null;
+  // More pictures than fit, so some are left out of a single image.
+  isOverCap = $derived(this.mediaCap !== null && this.postMedia.length > this.mediaCap);
+  isMediaCapped = $derived(this.mediaCap !== null && !this.splitPhotos);
 
-  // Called with each new measurement of the card. Steps go by the width the
-  // card was measured at, so a stale size can't move it twice.
-  fitCard(cardWidth: number, cardHeight: number) {
-    const { ratio } = presetById(this.framePreset);
-    // A size measured before a reset or another step is stale and ignored.
-    const step = this.fitStep;
-    if (this.fitsFrame && !this.capturingParts && ratio && cardWidth === FIT_WIDTHS[step] && cardHeight > 0) {
-      const next = nextFitStep(step, cardHeight, this.framePadding, ratio);
-      // Text can rewrap so that a step looks wrong once taken; it stays rather than
-      // flipping back and forth.
-      if (next === this.fitFrom) {
-        this.fitFrom = -1;
-        return;
+  // Pictures left out only because they didn't fit, brought back when the
+  // post goes out one picture per image.
+  private cappedMedia: string[] = [];
+
+  // Leaves out the pictures past the cap, so the picker matches the image.
+  capMedia = () => {
+    if (!this.isMediaCapped) {
+      const capped = this.cappedMedia;
+      this.cappedMedia = [];
+      if (capped.length) {
+        this.hiddenMedia = this.hiddenMedia.filter((key) => !capped.includes(key));
       }
-      this.fitFrom = next === step ? -1 : step;
-      this.fitStep = next;
+    } else if (this.mediaCap !== null && this.shownPostMedia.length > this.mediaCap) {
+      const extra = this.shownPostMedia.slice(this.mediaCap);
+      this.cappedMedia = [...this.cappedMedia, ...extra];
+      this.hiddenMedia = [...this.hiddenMedia, ...extra];
     }
-  }
-  // A new post or frame starts fitting again from Wide.
-  resetFit() {
-    this.fitStep = 0;
-    this.fitFrom = -1;
-  }
-  // A long post can go out as two or three images, split between paragraphs.
-  splitLongPosts = $state<boolean>(initial("splitLongPosts"));
-  // Paragraphs in the post's text, counted from the preview by the page.
-  bodyBlocks = $state(0);
-  splitParts = $derived(this.partsFor(this.bodyBlocks));
-  isSplitting = $derived(this.splitLongPosts && this.splitParts > 1);
+  };
 
-  private partsFor(blocks: number) {
-    return this.postBody === "full" ? Math.min(splitPartCount(this.bodyLength), blocks) : 1;
-  }
+  showAllMedia = () => {
+    this.hiddenMedia = this.hiddenMedia.filter((key) => !this.postMedia.includes(key));
+  };
   isDownloading = $state(false);
   // How far an animated export has got, from 0 to 1, while one is running.
   animatedProgress = $state<number | null>(null);
@@ -257,7 +270,7 @@ class EditorState {
   // Alt text for the card on screen, and the start of the export's file name.
   alt = $state<AltResult | null>(null);
   // The public link just made with "Get a link", shown in its own dialog.
-  shareLink = $state<{ id: string; url: string; expiresAt: number } | null>(null);
+  shareLink = $state<{ id: string; url: string; expiresAt: number; parts: number } | null>(null);
   isSharing = $state(false);
   // The link from "Upload to photo service", kept until the next upload.
   photoLink = $state<string | null>(null);
@@ -333,7 +346,14 @@ class EditorState {
     this.hiddenMedia = keys.filter((other) => other !== key);
   };
 
+  canShowMore = $derived(
+    !this.isMediaCapped || this.mediaCap === null || this.shownPostMedia.length < this.mediaCap
+  );
+
   toggleMedia = (key: string) => {
+    if (this.isDownloading || (!this.isMediaShown(key) && this.postMedia.includes(key) && !this.canShowMore)) {
+      return;
+    }
     this.hiddenMedia = this.isMediaShown(key)
       ? [...this.hiddenMedia, key]
       : this.hiddenMedia.filter((hidden) => hidden !== key);
@@ -511,7 +531,17 @@ class EditorState {
   };
 
   // Browsers can drop downloads started in the same instant, so they're spaced.
+  // Past a few, they ask before letting a site save more, or quietly stop,
+  // so a longer set comes as one ZIP.
   private saveFiles = async (blobs: Blob[], names: string[]) => {
+    if (blobs.length > ZIP_FROM) {
+      const entries = await Promise.all(
+        blobs.map(async (blob, index) => ({ name: names[index], data: new Uint8Array(await blob.arrayBuffer()) }))
+      );
+      const zipName = names[0].replace(/-1\.[^.]+$/, ".zip");
+      downloadBlob(new Blob([zipFiles(entries)], { type: "application/zip" }), zipName);
+      return "download" as const;
+    }
     for (const [index, blob] of blobs.entries()) {
       if (index) {
         await new Promise((resolve) => setTimeout(resolve, 400));
@@ -522,15 +552,33 @@ class EditorState {
   };
 
   // A frame asks for its network's width in pixels.
-  private capturePng = () => {
+  private capturePng = (fit?: Fit) => {
     const node = this.findPreview();
+    const scale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
     return domToBlob(
       node,
-      captureOptions(node, exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined))
+      captureOptions(node, fit ? fit(node.offsetWidth, node.offsetHeight, scale) : scale)
     );
   };
 
   renderPng = () => this.capturePng();
+
+  // Puts the whole post back in the preview before it's captured.
+  private holdPreview = async () => {
+    this.isCapturingParts = true;
+    this.restoreSplitPreview?.();
+    await this.settle();
+  };
+
+  // The photo service takes one image of the whole post.
+  private captureWhole = async () => {
+    try {
+      await this.holdPreview();
+      return await this.capturePng();
+    } finally {
+      this.isCapturingParts = false;
+    }
+  };
 
   // Layout, and the frame sized from it, settle before each part is captured.
   private settle = async () => {
@@ -539,29 +587,57 @@ class EditorState {
     await tick();
   };
 
-  private captureParts = async (): Promise<Blob[]> => {
+  // Each picture gets an image of its own, with the rest of the post around it.
+  private capturePhotoParts = async (fit?: Fit): Promise<Blob[]> => {
     const node = this.findPreview();
-    // Counted again from the preview as it is now, in case it changed since.
-    this.bodyBlocks = countBodyBlocks(node);
-    const plan = this.isSplitting ? planSplit(node, this.splitParts) : null;
-    if (!plan) {
-      return [await this.capturePng()];
-    }
+    const keys = this.shownPostMedia;
+    const hidden = this.hiddenMedia;
     const blobs: Blob[] = [];
-    this.capturingParts = true;
+    this.capturingPhotos = keys.length;
+    await this.holdPreview();
     try {
+      for (const [index, key] of keys.entries()) {
+        this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
+        this.photoPart = index;
+        await this.settle();
+        await imagesLoaded(node);
+        blobs.push(await this.capturePng(fit));
+      }
+    } finally {
+      this.hiddenMedia = hidden;
+      this.photoPart = 0;
+      await this.settle();
+      this.isCapturingParts = false;
+      this.capturingPhotos = 0;
+    }
+    return blobs;
+  };
+
+  private captureParts = async (fit?: Fit): Promise<Blob[]> => {
+    if (this.isSplittingPhotos) {
+      return this.capturePhotoParts(fit);
+    }
+    const node = this.findPreview();
+    await this.holdPreview();
+    const blobs: Blob[] = [];
+    try {
+      // Planned again from the preview as it is now, in case it changed since.
+      const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
+      if (!plan) {
+        return [await this.capturePng(fit)];
+      }
       for (const index of plan.groups.keys()) {
         const restore = showPart(node, plan, index);
         try {
           await this.settle();
-          blobs.push(await this.capturePng());
+          blobs.push(await this.capturePng(fit));
         } finally {
           restore();
         }
       }
     } finally {
       await this.settle();
-      this.capturingParts = false;
+      this.isCapturingParts = false;
     }
     return blobs;
   };
@@ -584,8 +660,8 @@ class EditorState {
     }
   };
 
-  // Uploads the PNG and makes a public page for it, recorded in history like
-  // a download.
+  // Uploads the images, split like the download, and makes a public page
+  // for them, recorded in history like a download.
   getLink = async () => {
     if (!account.isSignedIn) {
       account.openSheet("Public links need an account. It's free.");
@@ -599,12 +675,15 @@ class EditorState {
     try {
       const post = this.post;
       const altText = this.alt.text;
-      const image = await fitShareImage(await this.capturePng());
+      const images: Blob[] = [];
+      for (const blob of await this.captureParts(shareScale)) {
+        images.push(await fitShareImage(blob));
+      }
       const exportId = await account.recordExport(
         { ...post, kind: "png", settings: this.defaultsSnapshot() },
-        wantsThumbnail() ? () => thumbnailFromBlob(image) : undefined
+        wantsThumbnail() ? () => thumbnailFromBlob(images[0]) : undefined
       );
-      this.shareLink = await account.createShare({ ...post, altText, exportId }, image);
+      this.shareLink = await account.createShare({ ...post, altText, exportId }, images);
     } catch (error) {
       alertError(error);
     } finally {
@@ -621,7 +700,7 @@ class EditorState {
     this.photoLink = null;
     this.photoCopied = false;
     try {
-      this.photoLink = await account.uploadToPhotoService(await this.capturePng());
+      this.photoLink = await account.uploadToPhotoService(await this.captureWhole());
       this.photoCopied = await this.copyPhotoLink();
     } catch (error) {
       alertError(error);

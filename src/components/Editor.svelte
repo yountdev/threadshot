@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
+  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
+  import CaretRight from "phosphor-svelte/lib/CaretRight";
   import { SvelteMap } from "svelte/reactivity";
 
   import {
@@ -36,12 +38,12 @@
   import { thumbnailFromBlob } from "../lib/thumbnail";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
-  import { textLength } from "../lib/cardWidth";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
   import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
   import { parseMastodonParam } from "../lib/mastodon";
   import { fetchMastodonThread } from "../lib/mastodonData";
+  import { CARD_WIDTH } from "../lib/frame";
   import { sampleMastodonThread } from "../lib/sampleMastodonThread";
   import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
   import {
@@ -49,12 +51,14 @@
     languageName,
     needsTranslation,
     translateTarget,
-    xPostHtml,
   } from "../lib/xTranslate";
   import type { XPost } from "../types/x";
   import Connect from "./Connect.svelte";
   import Controls from "./editor/Controls.svelte";
   import { redditMedia, xMedia } from "./editor/media";
+  import { albumItems } from "./thread/media/album";
+  import { proxiedImageSrc, xImageSrc } from "./thread/media/proxy";
+  import { imagesLoaded } from "../lib/imagesLoaded";
   import Frame from "./thread/Frame.svelte";
   import PasteHint from "./PasteHint.svelte";
   import ShareImage from "./thread/ShareImage.svelte";
@@ -109,12 +113,11 @@
     hasTarget && !isSample && !isFromBookmark && credentials.value === null
   );
 
-  // The card has a fixed width (phone width, or wider for long text) so exports
-  // are identical everywhere; on narrow screens it is only scaled down for viewing.
+  // The card has a fixed width (phone width) so exports are identical everywhere; on narrow screens it is only scaled down for viewing.
   let frameWidth = $state(390);
   // A frame around the card makes the image wider than the card alone.
   let framedWidth = $state(390);
-  const imageWidth = $derived(editor.frameEnabled ? framedWidth : editor.cardPixels);
+  const imageWidth = $derived(editor.frameEnabled ? framedWidth : CARD_WIDTH);
   const zoom = $derived(Math.min(1, frameWidth / imageWidth));
   // Scaled with a transform, not CSS zoom: zoom changes how text wraps, which
   // changes the card's height, the frame's width and so the zoom again.
@@ -133,39 +136,27 @@
   let isCredentialError = $state(false);
   let received = $state<RawThread>();
 
-  const media = $derived(xPost ? xMedia(xPost) : redditMedia(data?.[0]));
+  const media = $derived(xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0]));
   // The frame's blurred background is the first picture still shown, or the
   // frame picked from it when it is a video.
   const blurSrc = $derived.by(() => {
     const item = media.find((entry) => editor.isMediaShown(entry.key)) ?? media[0];
     return item && (editor.mediaFrames[item.key]?.src || item.src);
   });
-  // How much text the post shows, which picks the card's width on Auto.
+  // The post's own pictures, which can each go out as an image of their own.
   $effect(() => {
-    const body = (html?: string) =>
-      editor.postBody === "off"
-        ? 0
-        : textLength((editor.postBody === "snippet" && editor.bodySnippet) || html || "");
-    const full = (post?: XPost) => (post ? textLength(xPostHtml(post, editor)) : 0);
-    let parents = 0;
-    for (let above = editor.showParentPost ? xPost?.parent : undefined; above; above = above.parent) {
-      parents += full(above);
-    }
-    const own = xPost
-      ? body(xPostHtml(xPost, editor))
-      : hnThread
-        ? body(hnThread.story.html)
-        : data
-          ? body(data[0].selftext_html ?? "")
-          : 0;
-    editor.bodyLength = own;
-    editor.textLength = own + (xPost ? full(xPost.quoted) + parents : 0);
+    // Only pictures the card can draw, like the picker.
+    const keys = xPost
+      ? xPost.media.filter((item) => xImageSrc(item.url)).map((item) => item.url)
+      : data?.[0].linkType === "album"
+        ? albumItems(data[0]).filter((item) => proxiedImageSrc(item.url)).map((item) => item.url)
+        : [];
+    editor.postMedia = keys;
+    editor.mediaCap = xPost ? 4 : null;
   });
-  // A new post or frame fits from Wide again instead of the last post's width.
-  const postKey = $derived(xPost?.id ?? hnThread?.story.id ?? data?.[0].id);
   $effect(() => {
-    void [postKey, editor.frameEnabled, editor.framePreset, editor.cardWidth];
-    untrack(() => editor.resetFit());
+    void [editor.postMedia, editor.isMediaCapped];
+    untrack(() => editor.capMedia());
   });
   let receivedIcons = $state<UserIcons>({});
 
@@ -522,37 +513,6 @@
     (window as unknown as { __threadshotRender?: unknown }).__threadshotRender = result;
   };
 
-  const IMAGE_WAIT_MS = 10_000;
-  const SETTLE_MS = 400;
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const pictures = (node: HTMLElement) => [...node.querySelectorAll("img")];
-  const loaded = (images: HTMLImageElement[]) =>
-    Promise.all(
-      images
-        .filter((img) => !img.complete)
-        .map(
-          (img) =>
-            new Promise((resolve) => {
-              img.addEventListener("load", resolve, { once: true });
-              img.addEventListener("error", resolve, { once: true });
-            })
-        )
-    );
-  // Some pictures arrive late, such as a video's first frame swapped in for a
-  // black thumbnail, so this waits until none have changed for a moment.
-  const imagesLoaded = async (node: HTMLElement) => {
-    const deadline = performance.now() + IMAGE_WAIT_MS;
-    const sources = () => pictures(node).map((img) => img.currentSrc || img.src).join("\n");
-    while (performance.now() < deadline) {
-      await Promise.race([loaded(pictures(node)), wait(deadline - performance.now())]);
-      const before = sources();
-      await wait(SETTLE_MS);
-      if (sources() === before && pictures(node).every((img) => img.complete)) {
-        return;
-      }
-    }
-  };
-
   const dataUrl = (blob: Blob) =>
     new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -682,8 +642,11 @@
           canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
           {platform}
           hasParent={Boolean(xPost?.parent)}
-          hasLongText={[xPost, xPost?.parent, xPost?.quoted].some((post) => post?.fullHtml)}
+          hasLongText={[xPost, xPost?.parent, editor.showQuotedPost ? xPost?.quoted : undefined].some(
+            (post) => post?.fullHtml
+          )}
           hasCommunityNote={Boolean(xPost?.communityNote)}
+          hasQuoted={Boolean(xPost?.quoted || (editor.showParentPost && xPost?.parent?.quoted))}
           {translateLabel}
           {translateNote}
           botCount={data ? countBotComments(data[1]) : 0}
@@ -717,6 +680,32 @@
             </div>
           </div>
         </div>
+        {#if !isRender && editor.isImageFormat && editor.exportParts > 1}
+          <!-- Steps through the images a split export makes. -->
+          <div class="mt-2 flex items-center justify-center gap-1">
+            <button
+              class="btn-icon"
+              aria-label="Previous image"
+              disabled={editor.shownPart === 0 || editor.isCapturingParts}
+              onclick={() => (editor.previewPart = editor.shownPart - 1)}
+              type="button"
+            >
+              <CaretLeft size={18} weight="bold" aria-hidden="true" />
+            </button>
+            <span class="min-w-24 text-center text-sm text-ink-2 tabular-nums" aria-live="polite">
+              Image {editor.shownPart + 1} of {editor.exportParts}
+            </span>
+            <button
+              class="btn-icon"
+              aria-label="Next image"
+              disabled={editor.shownPart === editor.exportParts - 1 || editor.isCapturingParts}
+              onclick={() => (editor.previewPart = editor.shownPart + 1)}
+              type="button"
+            >
+              <CaretRight size={18} weight="bold" aria-hidden="true" />
+            </button>
+          </div>
+        {/if}
       {:else if isLoading}
         <div class="flex min-h-52 items-center justify-center gap-3 text-center text-ink-2" role="status">
           <Spinner />

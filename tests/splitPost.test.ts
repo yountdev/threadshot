@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupParagraphs, partFileName, splitPartCount } from "../src/lib/splitPost.ts";
+import { groupParagraphs, partFileName, partHeightLimit, partsNeeded } from "../src/lib/splitPost.ts";
 
-test("only long posts split, into two or three parts", () => {
-  assert.equal(splitPartCount(400), 1);
-  assert.equal(splitPartCount(1200), 2);
-  assert.equal(splitPartCount(2400), 3);
+test("a part is as tall as its frame holds at the card's own width", () => {
+  // 4:5 frame, 32px padding around a 390px card: 454 x 567.5.
+  assert.equal(partHeightLimit(390, 32, 4 / 5), 503);
+  // A wide frame holds little, so parts keep a floor.
+  assert.equal(partHeightLimit(390, 32, 16 / 9), 320);
+  // No frame shape: a phone screen's height at full width.
+  assert.equal(partHeightLimit(390, 32), 693);
+});
+
+test("as few parts as keep each within the budget", () => {
+  assert.equal(partsNeeded([], 500), 0);
+  assert.equal(partsNeeded([100, 200, 150], 500), 1);
+  assert.equal(partsNeeded([300, 300, 300], 500), 3);
+  assert.equal(partsNeeded([200, 200, 200, 200, 200], 500), 3);
+  // A paragraph taller than the budget is a part of its own.
+  assert.equal(partsNeeded([100, 900, 100], 500), 3);
 });
 
 test("paragraphs group into runs of close height, in order", () => {

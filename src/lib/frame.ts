@@ -59,6 +59,9 @@ export const isFrameSwatch = (color: string) =>
 
 // The smallest frame of the preset's shape that fits the card with at least
 // the padding on every side. Sizes are in CSS pixels and whole.
+// Every card is phone width; a long post splits into images instead of widening.
+export const CARD_WIDTH = 390;
+
 export const frameSize = (
   card: { width: number; height: number },
   padding: number,

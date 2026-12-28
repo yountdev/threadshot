@@ -6,7 +6,7 @@ import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
 import type { QuotaStore } from "../../../../server/exportQuota";
 import { fail, json, readJson } from "../../../../server/http";
-import { deleteShareImages, deleteSharesSql, shareStore } from "../../../../server/shares";
+import { deleteShareImages, deleteSharesSql, type ShareImages, shareStore } from "../../../../server/shares";
 import {
   cleanShareEntry,
   newShareId,
@@ -147,7 +147,8 @@ export const POST: APIRoute = async (context) => {
         entry.sourceUrl,
         entry.title,
         entry.altText,
-        dayStart
+        dayStart,
+        entry.parts
       )
       .run();
     if (inserted.meta.changes === 0) {
@@ -161,7 +162,7 @@ export const POST: APIRoute = async (context) => {
       statsKey,
       {
         site_today: site.site_today + 1,
-        stored: site.stored + SHARE_MAX_BYTES,
+        stored: site.stored + SHARE_MAX_BYTES * entry.parts,
         expiresAt: site.expiresAt,
       },
       now
@@ -182,8 +183,8 @@ export const DELETE: APIRoute = async (context) => {
     const { results } = await auth.db
       .prepare(deleteSharesSql("user_id = ?"))
       .bind(auth.userId)
-      .all<{ id: string }>();
-    context.locals.cfContext.waitUntil(deleteShareImages(results.map((row) => row.id)).catch(() => undefined));
+      .all<ShareImages>();
+    context.locals.cfContext.waitUntil(deleteShareImages(results).catch(() => undefined));
     return json({ deleted: results.length });
   } catch {
     return unavailable();

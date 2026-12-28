@@ -361,6 +361,7 @@ test("alt text names Mastodon and the authors' picture descriptions", () => {
     showFullText: true,
     showParentPost: true,
     showCommunityNote: true,
+    showQuotedPost: true,
     hiddenMedia: [],
   };
   const { text, slug } = xAltText(

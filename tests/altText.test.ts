@@ -23,6 +23,7 @@ const options: AltOptions = {
   showFullText: true,
   showParentPost: true,
   showCommunityNote: true,
+  showQuotedPost: true,
   hiddenMedia: [],
 };
 
@@ -303,6 +304,19 @@ test("a post that is one quotation reads naturally, with a quoted post named in 
     text,
     "James Lucas (@JamesLucasIT) posted a 42-second video on X: “7 years ago today.” It quotes COVID-19 (@COVID19_disease): “7 years ago today: A man in Wuhan, China starts feeling ill, becoming the first confirmed case of COVID-19.”",
   );
+});
+
+test("a hidden quoted post is left out", () => {
+  const { text } = xAltText(
+    xPost({
+      html: "<p>Look at this</p>",
+      quoted: xPost({ id: "q", html: "<p>Quoted words</p>" }),
+    }),
+    [],
+    { ...options, showQuotedPost: false },
+  );
+  assert.ok(!text.includes("quotes"));
+  assert.ok(!text.includes("Quoted words"));
 });
 
 test("replies, parents, notes and the author's own picture descriptions", () => {

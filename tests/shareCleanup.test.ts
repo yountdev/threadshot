@@ -14,7 +14,9 @@ import { DELETED_KEEP_MS, REMOVED_KEEP_MS, SHARE_TTL_MS, SHARE_UPLOAD_WINDOW_MS 
 
 const NOW = Date.UTC(2026, 11, 1, 4, 17);
 const OLD = new Date(NOW - 2 * SWEEP_GRACE_MS);
-const MIGRATION = readFileSync(new URL("../migrations/0007_share_pages.sql", import.meta.url), "utf8");
+const MIGRATION = ["0007_share_pages.sql", "0012_share_parts.sql"]
+  .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
+  .join("\n");
 
 interface Seed {
   id: string;
@@ -23,14 +25,15 @@ interface Seed {
   expires_at?: number;
   removed_at?: number | null;
   preserved?: number;
+  parts?: number;
 }
 
 const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(MIGRATION);
   const insert = sqlite.prepare(
-    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved)
-     VALUES (?, 'u1', ?, ?, ?, 'x', 'https://x.com/a/status/1', 't', 'alt', ?, ?)`
+    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved, parts)
+     VALUES (?, 'u1', ?, ?, ?, 'x', 'https://x.com/a/status/1', 't', 'alt', ?, ?, ?)`
   );
   for (const seed of seeds) {
     insert.run(
@@ -39,7 +42,8 @@ const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
       seed.expires_at ?? NOW + SHARE_TTL_MS,
       seed.status ?? "live",
       seed.removed_at ?? null,
-      seed.preserved ?? 0
+      seed.preserved ?? 0,
+      seed.parts ?? 1
     );
   }
   const db = {
@@ -278,4 +282,35 @@ test("a live link with an open child-safety report keeps its image past expiry a
   assert.equal(result.orphans, 0);
   assert.equal(harness.status(A), "live");
   assert.ok(harness.objects.has(`shares/${A}`));
+});
+
+test("every image of a split link goes when it expires", async () => {
+  const t = setup(
+    [
+      { id: A, status: "live", expires_at: NOW - 1, parts: 3 },
+      { id: B, status: "live", parts: 2 },
+    ],
+    {
+      [`shares/${A}`]: new Date(NOW),
+      [`shares/${A}/2`]: new Date(NOW),
+      [`shares/${A}/3`]: new Date(NOW),
+      [`shares/${B}`]: new Date(NOW),
+      [`shares/${B}/2`]: new Date(NOW),
+    }
+  );
+  await cleanupShares(t.bucket, t.db, t.cursor, NOW);
+  assert.deepEqual([...t.objects.keys()].sort(), [`shares/${B}`, `shares/${B}/2`]);
+});
+
+test("the sweep removes leftover parts of links that aren't up", async () => {
+  const t = setup([{ id: A, status: "live", parts: 2 }], {
+    [`shares/${A}`]: undefined,
+    [`shares/${A}/2`]: undefined,
+    [`shares/${B}/2`]: undefined,
+    [`shares/${B}/3`]: undefined,
+    [`shares/${C}/99`]: undefined,
+  });
+  const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
+  assert.equal(result.orphans, 2);
+  assert.deepEqual([...t.objects.keys()].sort(), [`shares/${A}`, `shares/${A}/2`, `shares/${C}/99`].sort());
 });

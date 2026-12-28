@@ -1,11 +1,38 @@
-// A long post can go out as a set of images, one part of its text on each,
-// for a carousel on X or Instagram. Parts break only between paragraphs.
-export const SPLIT_FROM = 1000;
-const THREE_FROM = 2000;
+// A long post goes out as a set of images, one part of its text on each, for
+// a carousel on X or Instagram. Parts break only between paragraphs, and are
+// cut short enough that the text keeps its size.
 
-// How many images a post of this many characters splits into.
-export const splitPartCount = (length: number) =>
-  length >= THREE_FROM ? 3 : length >= SPLIT_FROM ? 2 : 1;
+// Instagram's carousel limit.
+export const MAX_PARTS = 20;
+
+// With no frame shape, a part is at most as tall as a phone screen shows an
+// image at full width.
+const SCREEN_RATIO = 9 / 16;
+// A wide frame can't hold much of a phone-width card; parts stay at least this
+// tall so the text isn't cut into slivers.
+const MIN_PART_HEIGHT = 320;
+
+// The tallest a card can be before its frame, or a phone screen, has to show
+// it smaller than its own width.
+export const partHeightLimit = (cardWidth: number, padding: number, ratio?: number) =>
+  ratio
+    ? Math.max(MIN_PART_HEIGHT, Math.floor((cardWidth + padding * 2) / ratio - padding * 2))
+    : Math.round(cardWidth / SCREEN_RATIO);
+
+// The fewest runs, in order, that keep each within `budget`. A paragraph
+// taller than the budget gets a run of its own.
+export const partsNeeded = (heights: number[], budget: number) => {
+  let parts = heights.length ? 1 : 0;
+  let run = 0;
+  for (const height of heights) {
+    if (run > 0 && run + height > budget) {
+      parts++;
+      run = 0;
+    }
+    run += height;
+  }
+  return parts;
+};
 
 // Groups paragraphs, in order, into at most `parts` runs whose tallest is as
 // short as it can be, so the images come out close in height.

@@ -17,6 +17,7 @@ export const SAVED_OPTIONS = [
   "showParentPost",
   "showFullText",
   "showCommunityNote",
+  "showQuotedPost",
   "showXReplies",
   "xReplyCount",
   "xReplySort",
@@ -40,8 +41,8 @@ export const SAVED_OPTIONS = [
   "frameShadow",
   "frameBlur",
   "frameDim",
-  "cardWidth",
-  "splitLongPosts",
+  "splitText",
+  "splitPhotos",
 ] as const;
 export type SavedOption = (typeof SAVED_OPTIONS)[number];
 

@@ -27,6 +27,7 @@ export interface AltOptions extends XTextOptions {
   bodySnippet: string | null;
   showParentPost: boolean;
   showCommunityNote: boolean;
+  showQuotedPost: boolean;
   hiddenMedia: string[];
 }
 
@@ -250,7 +251,7 @@ export const xAltText = (
     sentences.push(`The link preview reads ${said(card.title, SIDE_TEXT_MAX)}`);
   }
 
-  if (post.quoted) {
+  if (options.showQuotedPost && post.quoted) {
     const quotedMedia = xMedia(post.quoted.media, options.hiddenMedia);
     const quotedShown = mediaWords(quotedMedia);
     sentences.push(
@@ -279,7 +280,7 @@ export const xAltText = (
     );
   }
 
-  const quotedText = post.quoted
+  const quotedText = options.showQuotedPost && post.quoted
     ? xText(xBodyHtml(post.quoted, options, false), options)
     : "";
   // Leading mentions on a reply say nothing about the post.

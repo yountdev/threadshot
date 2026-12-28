@@ -1,5 +1,6 @@
 <script lang="ts">
   import { editor } from "../../lib/editor.svelte";
+  import { CARD_WIDTH } from "../../lib/frame";
   import { pickEntries, type PickNode } from "../../lib/pickComments";
   import { shownComments as pickComments } from "../../lib/shownThread";
   import type {
@@ -33,13 +34,12 @@
   const isPostLast = $derived((picks ?? shownComments).length === 0);
 </script>
 
-<!-- A share card, phone width unless the text is long, exported at 3x for crisp type. -->
+<!-- A share card, phone width, exported at 3x for crisp type. -->
 <div
   {id}
   class="ap relative bg-ap-bg font-export text-left text-ap-text"
-  style:width="{editor.cardPixels}px"
+  style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
-  data-width={editor.cardSize}
 >
   {#if editor.showLogo}
     <SiteLogo site="reddit" class="absolute top-5 right-4" />

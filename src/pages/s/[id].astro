@@ -5,7 +5,7 @@ import { expiresIn } from "../../lib/expiry";
 import { database, nowMs } from "../../server/accounts";
 import { shareStore } from "../../server/shares";
 import { PLATFORM_NAMES, type Platform } from "../../lib/platforms";
-import { isShareId, SHARE_DAYS, shareView, type ShareView } from "../../server/sharesCore";
+import { isShareId, partCount, SHARE_DAYS, shareView, type ShareView } from "../../server/sharesCore";
 
 interface Row {
   id: string;
@@ -19,6 +19,7 @@ interface Row {
   content_type: string | null;
   width: number | null;
   height: number | null;
+  parts: number;
 }
 
 const id = Astro.params.id;
@@ -30,7 +31,7 @@ if (isShareId(id) && db && shareStore()) {
   try {
     row = await db
       .prepare(
-        `SELECT id, status, created_at, expires_at, platform, source_url, title, alt_text, content_type, width, height
+        `SELECT id, status, created_at, expires_at, platform, source_url, title, alt_text, content_type, width, height, parts
          FROM shares WHERE id = ?`
       )
       .bind(id)
@@ -55,6 +56,7 @@ const live = view.state === "live" && row ? row : null;
 const site = live ? (PLATFORM_NAMES[live.platform as Platform] ?? "the web") : "";
 const sourceHost = live ? new URL(live.source_url).hostname.replace(/^www\./, "") : "";
 const imageUrl = live ? new URL(`/s/${live.id}/image`, Astro.url).href : undefined;
+const parts = live ? partCount(live.parts) : 1;
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 const pageTitle = live ? `${live.title} | Post on ${site} | Threadshot` : "Link not available | Threadshot";
 const description = live
@@ -107,7 +109,9 @@ const message = broken
         <article class="flex max-w-2xl flex-col gap-5">
           <header class="flex flex-col gap-2">
             <h1 class="heading text-2xl break-words sm:text-3xl">{live.title}</h1>
-            <p class="text-ink-2">A post on {site}, shared with Threadshot.</p>
+            <p class="text-ink-2">
+              A post on {site}, shared with Threadshot{parts > 1 ? ` in ${parts} images` : ""}.
+            </p>
           </header>
           <figure class="flex flex-col gap-3">
             <img
@@ -118,6 +122,16 @@ const message = broken
               height={live.height ?? undefined}
               decoding="async"
             />
+            {Array.from({ length: parts - 1 }, (_, index) => (
+              <img
+                class="h-auto w-full max-w-[480px] rounded-ui border border-line bg-canvas"
+                src={`/s/${live.id}/image?part=${index + 2}`}
+                alt={`Image ${index + 2} of ${parts}, continued.`}
+                width={live.width ?? undefined}
+                loading="lazy"
+                decoding="async"
+              />
+            ))}
           </figure>
           <div class="flex flex-wrap gap-3">
             <a class="btn btn-primary" href={live.source_url} rel="noopener noreferrer nofollow ugc">

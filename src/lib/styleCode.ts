@@ -38,6 +38,7 @@ const STYLE_RULES: Record<SavedOption, Rule> = {
   showParentPost: flag(true),
   showFullText: flag(true),
   showCommunityNote: flag(true),
+  showQuotedPost: flag(true),
   showXReplies: flag(false),
   xReplyCount: int(2, 1, 20),
   xReplySort: choice("top", ["top", "likes", "new"]),
@@ -64,8 +65,8 @@ const STYLE_RULES: Record<SavedOption, Rule> = {
   frameShadow: flag(true),
   frameBlur: int(24, 4, 60),
   frameDim: int(20, 0, 80),
-  cardWidth: choice("auto", ["auto", "narrow", "medium", "wide"]),
-  splitLongPosts: flag(false),
+  splitText: flag(true),
+  splitPhotos: flag(false),
 };
 
 export type Style = Record<SavedOption, string | number | boolean>;

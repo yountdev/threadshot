@@ -6,6 +6,7 @@
   import { applyCensoring } from "../../../lib/censorText";
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
+  import { CARD_WIDTH } from "../../../lib/frame";
   import { hnSite, shownHnComments } from "../../../lib/hnData";
   import { pickEntries, type PickNode } from "../../../lib/pickComments";
   import { wrapLeadText } from "../../../lib/splitPost";
@@ -53,9 +54,8 @@
 <div
   {id}
   class="ap relative bg-ap-bg font-export text-left text-ap-text"
-  style:width="{editor.cardPixels}px"
+  style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
-  data-width={editor.cardSize}
 >
   {#if editor.showLogo}
     <SiteLogo site="hn" class="absolute top-5 right-4" />

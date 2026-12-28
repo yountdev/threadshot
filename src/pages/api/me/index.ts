@@ -14,7 +14,7 @@ import { canExportLongVideos, isAdmin } from "../../../server/adminStats";
 import { limitVisitor } from "../../../server/edge";
 import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
-import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL } from "../../../server/shares";
+import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL, type ShareImages } from "../../../server/shares";
 
 interface PasskeyRow {
   id: string;
@@ -167,8 +167,7 @@ export const DELETE: APIRoute = async (context) => {
       auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId),
     ]);
     await deleteAllThumbnails(auth.userId).catch(() => undefined);
-    const shareIds = [...erased.results, ...closed.results].map((share) => (share as { id: string }).id);
-    await deleteShareImages(shareIds).catch(() => undefined);
+    await deleteShareImages([...erased.results, ...closed.results] as ShareImages[]).catch(() => undefined);
     clearSessionCookies(context.cookies, context.url);
     return json({ deleted: true });
   } catch {

@@ -32,6 +32,7 @@
     hasParent = false,
     hasLongText = false,
     hasCommunityNote = false,
+    hasQuoted = false,
     translateLabel = "",
     translateNote = "",
     replyStatus = "ready",
@@ -46,6 +47,7 @@
     hasParent?: boolean;
     hasLongText?: boolean;
     hasCommunityNote?: boolean;
+    hasQuoted?: boolean;
     // Set when X can translate a post on the card.
     translateLabel?: string;
     translateNote?: string;
@@ -89,13 +91,6 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => (saveResult = null), 2500);
   };
-
-  const cardWidths = [
-    { value: "auto", text: "Auto" },
-    { value: "narrow", text: "Narrow" },
-    { value: "medium", text: "Medium" },
-    { value: "wide", text: "Wide" },
-  ] as const;
 
   const themes = [
     { value: "light", text: "Light" },
@@ -202,14 +197,7 @@
   const privacySummary = $derived(
     editor.isCensorUsernames || (isReddit && editor.isCensorSubreddits) ? "Redacted" : "Off"
   );
-  const appearanceSummary = $derived(
-    [
-      editor.theme === "dark" ? "Dark" : "Light",
-      editor.cardWidth !== "auto" && editor.cardWidth,
-    ]
-      .filter(Boolean)
-      .join(", ")
-  );
+  const appearanceSummary = $derived(editor.theme === "dark" ? "Dark" : "Light");
 
   // A tap on the button can clear the highlight on touch screens, so the last
   // one is kept until it is used.
@@ -248,7 +236,7 @@
 <div class="box mt-4 flex flex-col">
   <div class="divide-y divide-line">
     <!-- Only shown for posts these apply to. -->
-    {#if hasBody || (usesXCard && (hasParent || hasLongText || hasCommunityNote || translateLabel))}
+    {#if hasBody || (usesXCard && (hasParent || hasLongText || hasCommunityNote || hasQuoted || translateLabel))}
       <SettingsSection title="Post" summary={postSummary}>
         {#if usesXCard && hasParent}
           <Switch
@@ -267,6 +255,9 @@
           {#if translateNote}
             <p class="pb-2 text-sm text-ink-2" role="status">{translateNote}</p>
           {/if}
+        {/if}
+        {#if usesXCard && hasQuoted}
+          <Switch label="Quoted post" bind:checked={editor.showQuotedPost} />
         {/if}
         {#if usesXCard && hasCommunityNote}
           <Switch label="Community Note" bind:checked={editor.showCommunityNote} />
@@ -309,18 +300,32 @@
     {#if media.length}
       <SettingsSection title={media.length > 1 ? "Pictures" : "Picture"} summary={pictureSummary}>
         {#if media.length > 1}
-          <p class="text-sm text-ink-2" aria-live="polite">
+          <p id="picture-count" class="text-sm text-ink-2" aria-live="polite">
             {shownCount} of {media.length} shown. {isTouch ? "Tap" : "Click"} one to leave it out.
+            {#if !editor.canShowMore && editor.isOverCap}
+              Only {editor.mediaCap} fit in one image. Turn on One image per picture to use them all.
+            {/if}
           </p>
+          {#if editor.splitPhotos && editor.shownPostMedia.length < editor.postMedia.length}
+            <button class="btn-text self-start text-sm" onclick={editor.showAllMedia} type="button">
+              Show all {editor.postMedia.length}
+            </button>
+          {/if}
           <div class="grid grid-cols-4 gap-2 py-2">
             {#each media as item, index (item.key)}
               {@const isShown = editor.isMediaShown(item.key)}
+              {@const isFull = !isShown && !editor.canShowMore && editor.postMedia.includes(item.key)}
               <button
                 class={[
-                  "relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
-                  isShown ? "border-accent hover:border-accent-hover" : "border-line hover:border-ink-2",
+                  "relative aspect-square overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
+                  isFull ? "cursor-not-allowed" : "cursor-pointer",
+                  isShown ? "border-accent hover:border-accent-hover" : "border-line",
+                  !isShown && !isFull && "hover:border-ink-2",
+                  isFull && "opacity-50",
                 ]}
                 aria-label="Picture {index + 1}"
+                aria-describedby={isFull ? "picture-count" : undefined}
+                aria-disabled={isFull || undefined}
                 aria-pressed={isShown}
                 onclick={() => editor.toggleMedia(item.key)}
                 type="button"
@@ -531,7 +536,6 @@
 
     <SettingsSection title="Appearance" summary={appearanceSummary}>
       <Segmented label="Theme" options={themes} bind:value={editor.theme} />
-      <Segmented label="Width" options={cardWidths} bind:value={editor.cardWidth} />
       <Switch label="Hide watermark" bind:checked={editor.hideWatermark} />
       <Switch label={`${PLATFORM_NAMES[platform]} logo`} bind:checked={editor.showLogo} />
       {#if usesXCard}

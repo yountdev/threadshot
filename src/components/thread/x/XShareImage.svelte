@@ -6,6 +6,7 @@
 
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
+  import { CARD_WIDTH } from "../../../lib/frame";
   import { pickEntries, type PickNode } from "../../../lib/pickComments";
   import { shownXReplies } from "../../../lib/shownThread";
   import type { XPost } from "../../../types/x";
@@ -72,9 +73,8 @@
 <div
   {id}
   class="ap relative bg-ap-bg font-export text-left text-[15px] text-ap-text"
-  style:width="{editor.cardPixels}px"
+  style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
-  data-width={editor.cardSize}
 >
   {#if editor.showLogo}
     <SiteLogo {site} size={20} class="absolute top-4 right-4" />
