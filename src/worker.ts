@@ -1,5 +1,6 @@
 import { handle } from "@astrojs/cloudflare/handler";
 
+import { pruneDailyQuotas } from "./server/exportQuota.ts";
 import { cleanupShares } from "./server/shareCleanup.ts";
 import {
   cleanupThumbnails,
@@ -38,6 +39,12 @@ export default {
       } catch (error) {
         console.error("thumbnail cleanup failed", error);
       }
+    }
+    try {
+      const pruned = await pruneDailyQuotas(env.DB, new Date());
+      console.log("daily quota cleanup", JSON.stringify({ pruned }));
+    } catch (error) {
+      console.error("daily quota cleanup failed", error);
     }
   },
 };
