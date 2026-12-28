@@ -4,6 +4,11 @@
   import Export from "../icons/Export.svelte";
 
   import { editor } from "../../lib/editor.svelte";
+  import {
+    clampSlideIndex,
+    createCarouselScrollController,
+    slideIndexFromScroll,
+  } from "../../lib/exportCarousel";
   import { canShareFile } from "../../lib/exportFile";
   import AltText from "./AltText.svelte";
 
@@ -12,25 +17,47 @@
 
   let track = $state<HTMLDivElement | null>(null);
   let currentIndex = $state(0);
+  const scrollGuard = createCarouselScrollController();
 
   $effect(() => {
     void editor.exported;
     currentIndex = 0;
+    scrollGuard.reset();
+    return () => {
+      scrollGuard.reset();
+    };
   });
+
+  const syncIndexFromScroll = () => {
+    if (!track || count < 2) {
+      return;
+    }
+    const first = track.children[0] as HTMLElement | undefined;
+    const second = track.children[1] as HTMLElement | undefined;
+    const step = first && second ? second.offsetLeft - first.offsetLeft : track.clientWidth;
+    const next = slideIndexFromScroll(track.scrollLeft, step, count);
+    if (next !== null) {
+      currentIndex = next;
+    }
+  };
 
   const goTo = (nextIndex: number) => {
     if (count < 2) {
       return;
     }
-    const clamped = Math.max(0, Math.min(count - 1, nextIndex));
+    const clamped = clampSlideIndex(nextIndex, count);
     currentIndex = clamped;
     const target = track?.children[clamped] as HTMLElement | undefined;
     if (track && target) {
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
+      scrollGuard.startProgrammaticScroll(track.scrollLeft, target.offsetLeft, behavior);
       track.scrollTo({
         left: target.offsetLeft,
-        behavior: reducedMotion ? "auto" : "smooth",
+        behavior,
       });
+    } else {
+      scrollGuard.reset();
     }
   };
 
@@ -38,12 +65,17 @@
     if (!track || count < 2) {
       return;
     }
-    const first = track.children[0] as HTMLElement | undefined;
-    const second = track.children[1] as HTMLElement | undefined;
-    const step = first && second ? second.offsetLeft - first.offsetLeft : track.clientWidth;
-    if (step > 0) {
-      currentIndex = Math.max(0, Math.min(count - 1, Math.round(track.scrollLeft / step)));
+    if (!scrollGuard.shouldSyncOnScroll(track.scrollLeft)) {
+      return;
     }
+    syncIndexFromScroll();
+  };
+
+  const handleScrollEnd = () => {
+    if (!scrollGuard.finishProgrammaticScroll()) {
+      return;
+    }
+    syncIndexFromScroll();
   };
 
   const handleTrackKeydown = (event: KeyboardEvent) => {
@@ -91,6 +123,7 @@
           aria-label="Exported images"
           onkeydown={handleTrackKeydown}
           onscroll={handleScroll}
+          onscrollend={handleScrollEnd}
           role="region"
           tabindex="0"
         >
