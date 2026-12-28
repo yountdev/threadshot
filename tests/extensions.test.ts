@@ -47,6 +47,9 @@ test("Chrome and Edge use a service worker; Firefox an event page with its own i
   }
   const firefox = manifestFor("firefox", "3.2.0");
   assert.deepEqual(firefox.background, { scripts: ["background.js"] });
+  if (!("browser_specific_settings" in firefox)) {
+    assert.fail("Expected Firefox manifest to include browser_specific_settings");
+  }
   assert.equal(firefox.browser_specific_settings.gecko.id, FIREFOX_ID);
   assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, "128.0");
   assert.throws(() => manifestFor("opera", "1.0"));

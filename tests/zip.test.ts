@@ -11,7 +11,7 @@ test("crc32 matches the standard check value", () => {
   assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
 });
 
-test("zipFiles stores files that unzip unchanged", (t) => {
+test("zipFiles stores files that unzip unchanged", (context) => {
   const python = (() => {
     try {
       execFileSync("python3", ["--version"]);
@@ -27,7 +27,7 @@ test("zipFiles stores files that unzip unchanged", (t) => {
   const zip = zipFiles(entries, new Date(2026, 11, 16, 12, 30, 0));
   assert.equal(new DataView(zip.buffer).getUint32(0, true), 0x04034b50);
   if (!python) {
-    t.skip("python3 is not installed");
+    context.skip("python3 is not installed");
     return;
   }
   const dir = mkdtempSync(join(tmpdir(), "zip-test-"));

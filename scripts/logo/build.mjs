@@ -16,15 +16,15 @@ const out = join(here, "..", "..", "design", "logo", "svg");
 const word = JSON.parse(readFileSync(join(here, "wordmark.json"), "utf8"));
 mkdirSync(out, { recursive: true });
 
-const n = (value) => String(Math.round(value * 100) / 100);
-const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-labelledby="title">
+const num = (value) => String(Math.round(value * 100) / 100);
+const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(width)} ${num(height)}" width="${num(width)}" height="${num(height)}" role="img" aria-labelledby="title">
   <title id="title">threadshot</title>
   ${body}
 </svg>
 `;
 // Scaled so the word's ascenders stand `height` units tall.
 const wordmark = (color, x, baseline, height) =>
-  `<path fill="${color}" transform="translate(${n(x)} ${n(baseline)}) scale(${(height / word.ascender).toFixed(5)})" d="${word.d}"/>`;
+  `<path fill="${color}" transform="translate(${num(x)} ${num(baseline)}) scale(${(height / word.ascender).toFixed(5)})" d="${word.d}"/>`;
 const wordWidth = (height) => (word.width * height) / word.ascender;
 
 const schemes = {
@@ -47,7 +47,7 @@ for (const [name, [frame, lines, text]] of Object.entries(schemes)) {
   const stackedWidth = wordWidth(76) + 64;
   write(
     `threadshot-stacked-${name}.svg`,
-    svg(stackedWidth, 368, `${markPaths(symbol, frame, lines, `translate(${n(stackedWidth / 2 - 128)} 0)`)}\n  ${wordmark(text, 32, 344, 76)}`)
+    svg(stackedWidth, 368, `${markPaths(symbol, frame, lines, `translate(${num(stackedWidth / 2 - 128)} 0)`)}\n  ${wordmark(text, 32, 344, 76)}`)
   );
   write(`threadshot-wordmark-${name}.svg`, svg(wordWidth(120) + 32, 152, wordmark(text, 16, 136, 120)));
 }

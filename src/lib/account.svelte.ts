@@ -410,27 +410,30 @@ class AccountStore {
   // if the server says it will keep it.
   // Resolves to the new entry's id (null when history skipped it), as soon
   // as it's recorded; the thumbnail follows on its own.
-  recordExport = (record: ExportRecord, makeThumbnail?: () => Promise<Blob | null>): Promise<string | null> => {
+  recordExport = async (record: ExportRecord, makeThumbnail?: () => Promise<Blob | null>): Promise<string | null> => {
     if (!this.user?.historyEnabled) {
-      return Promise.resolve(null);
+      return null;
     }
     const wantsThumbnail = this.user.thumbnailsEnabled && makeThumbnail;
-    const recorded = (async () => {
+    let recorded: { id: string | null; thumbnail?: boolean } = { id: null, thumbnail: false };
+    try {
       const res = await fetch("/api/me/exports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(record),
         keepalive: !wantsThumbnail,
       });
-      if (!res.ok) {
-        return { id: null, thumbnail: false };
+      if (res.ok) {
+        recorded = (await res.json()) as { id: string | null; thumbnail?: boolean };
       }
-      return (await res.json()) as { id: string | null; thumbnail?: boolean };
-    })().catch(() => ({ id: null, thumbnail: false }));
-    recorded
-      .then(async ({ id, thumbnail }) => {
-        const blob = wantsThumbnail && id && thumbnail ? await makeThumbnail() : null;
-        if (id && blob) {
+    } catch {
+      // Fire and forget: a failure never gets in the way of the download.
+    }
+    const { id, thumbnail } = recorded;
+    if (wantsThumbnail && id && thumbnail) {
+      void (async () => {
+        const blob = await makeThumbnail();
+        if (blob) {
           await fetch(`/api/me/exports/${encodeURIComponent(id)}/thumbnail`, {
             method: "PUT",
             headers: { "Content-Type": "image/jpeg" },
@@ -438,9 +441,9 @@ class AccountStore {
             keepalive: true,
           });
         }
-      })
-      .catch(() => undefined);
-    return recorded.then(({ id }) => id);
+      })().catch(() => undefined);
+    }
+    return id;
   };
 
   // Makes a public link in steps: the link, the images after the first,

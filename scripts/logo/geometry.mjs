@@ -4,27 +4,27 @@ export const INK = "#0f1419";
 export const VERMILION = "#bf3b0f";
 export const WHITE = "#ffffff";
 
-const n = (value) => String(Math.round(value * 100) / 100);
+const num = (value) => String(Math.round(value * 100) / 100);
 
 // Four corners around a gap; the bottom-left one is square and runs out into a
 // 45° tail, which is what makes the frame read as a bubble.
-const frame = ({ x0, y0, x1, y1, stroke: s, radius: R, gap, middle }) => {
-  const r = R - s;
+const frame = ({ x0, y0, x1, y1, stroke, radius, gap, middle }) => {
+  const inner = radius - stroke;
   const left = (x0 + x1) / 2 - gap / 2;
   const right = (x0 + x1) / 2 + gap / 2;
   const top = middle - gap / 2;
   const bottom = middle + gap / 2;
   return [
-    `M${n(x0)} ${n(top)}V${n(y0 + R)}A${R} ${R} 0 0 1 ${n(x0 + R)} ${n(y0)}H${n(left)}V${n(y0 + s)}H${n(x0 + R)}A${r} ${r} 0 0 0 ${n(x0 + s)} ${n(y0 + R)}V${n(top)}Z`,
-    `M${n(right)} ${n(y0)}H${n(x1 - R)}A${R} ${R} 0 0 1 ${n(x1)} ${n(y0 + R)}V${n(top)}H${n(x1 - s)}V${n(y0 + R)}A${r} ${r} 0 0 0 ${n(x1 - R)} ${n(y0 + s)}H${n(right)}Z`,
-    `M${n(x1)} ${n(bottom)}V${n(y1 - R)}A${R} ${R} 0 0 1 ${n(x1 - R)} ${n(y1)}H${n(right)}V${n(y1 - s)}H${n(x1 - R)}A${r} ${r} 0 0 0 ${n(x1 - s)} ${n(y1 - R)}V${n(bottom)}Z`,
-    `M${n(x0)} ${n(bottom)}H${n(x0 + s)}V${n(y1 - s)}H${n(left)}V${n(y1)}H${n(x0 + s)}L${n(x0)} ${n(y1 + s)}Z`,
+    `M${num(x0)} ${num(top)}V${num(y0 + radius)}A${radius} ${radius} 0 0 1 ${num(x0 + radius)} ${num(y0)}H${num(left)}V${num(y0 + stroke)}H${num(x0 + radius)}A${inner} ${inner} 0 0 0 ${num(x0 + stroke)} ${num(y0 + radius)}V${num(top)}Z`,
+    `M${num(right)} ${num(y0)}H${num(x1 - radius)}A${radius} ${radius} 0 0 1 ${num(x1)} ${num(y0 + radius)}V${num(top)}H${num(x1 - stroke)}V${num(y0 + radius)}A${inner} ${inner} 0 0 0 ${num(x1 - radius)} ${num(y0 + stroke)}H${num(right)}Z`,
+    `M${num(x1)} ${num(bottom)}V${num(y1 - radius)}A${radius} ${radius} 0 0 1 ${num(x1 - radius)} ${num(y1)}H${num(right)}V${num(y1 - stroke)}H${num(x1 - radius)}A${inner} ${inner} 0 0 0 ${num(x1 - stroke)} ${num(y1 - radius)}V${num(bottom)}Z`,
+    `M${num(x0)} ${num(bottom)}H${num(x0 + stroke)}V${num(y1 - stroke)}H${num(left)}V${num(y1)}H${num(x0 + stroke)}L${num(x0)} ${num(y1 + stroke)}Z`,
   ].join(" ");
 };
 
 const pill = (x, y, width, height) => {
-  const r = height / 2;
-  return `M${n(x + r)} ${n(y)}H${n(x + width - r)}A${n(r)} ${n(r)} 0 0 1 ${n(x + width - r)} ${n(y + height)}H${n(x + r)}A${n(r)} ${n(r)} 0 0 1 ${n(x + r)} ${n(y)}Z`;
+  const radius = height / 2;
+  return `M${num(x + radius)} ${num(y)}H${num(x + width - radius)}A${num(radius)} ${num(radius)} 0 0 1 ${num(x + width - radius)} ${num(y + height)}H${num(x + radius)}A${num(radius)} ${num(radius)} 0 0 1 ${num(x + radius)} ${num(y)}Z`;
 };
 
 export const symbol = {
@@ -49,7 +49,7 @@ export const markPaths = (shape, frameColor, linesColor, transform = "") => {
 // The app icon: the mark in white on a vermilion tile.
 export const tile = ({ shape = symbol, corner = 56, scale = 0.72 } = {}) => {
   const offset = 128 - 128 * scale;
-  const transform = `translate(${n(offset)} ${n(offset + 6 * scale)}) scale(${scale})`;
+  const transform = `translate(${num(offset)} ${num(offset + 6 * scale)}) scale(${scale})`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <rect width="256" height="256"${corner ? ` rx="${corner}"` : ""} fill="${VERMILION}"/>
   ${markPaths(shape, WHITE, WHITE, transform)}
