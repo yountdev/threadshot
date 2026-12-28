@@ -1,11 +1,12 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOut";
-  import Play from "phosphor-svelte/lib/Play";
+  import ArrowSquareOut from "../../icons/ArrowSquareOut.svelte";
+  import Play from "../../icons/Play.svelte";
 
-  import { applyCensoring } from "../../../lib/censorText";
+  import { censorSafeHtml } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import { trackPendingImage } from "../../../lib/imagesLoaded";
+  import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
   import type { RedditSubmission } from "../../../types/reddit";
   import CroppedImage from "./CroppedImage.svelte";
   import MediaTag from "./MediaTag.svelte";
@@ -16,20 +17,20 @@
   let { submission }: { submission: RedditSubmission } = $props();
 
   // Anything but "full" leaves the whole body showing until a snippet is chosen.
-  const bodyHtml = $derived.by(() => {
+  const bodyHtml: SanitizedHtml = $derived.by(() => {
     if (editor.postBody === "off") {
-      return "";
+      return sanitizeHtml("");
     }
     const html =
       (editor.postBody === "snippet" && editor.bodySnippet) ||
       submission.selftext_html;
     return html
-      ? applyCensoring(html, {
+      ? censorSafeHtml(sanitizeHtml(html), {
           subreddits: editor.isCensorSubreddits,
           usernames: editor.isCensorUsernames,
           style: editor.redactStyle,
         })
-      : "";
+      : sanitizeHtml("");
   });
   // A lone picture takes the shape it was cropped to.
   const imageCrop = $derived(
@@ -252,7 +253,7 @@
           class="flex size-14 items-center justify-center rounded-full bg-black/60 text-white"
           data-keep-size
         >
-          <Play size={26} weight="fill" aria-hidden="true" />
+          <Play size={26} aria-hidden="true" />
         </span>
       </span>
     {/if}
@@ -269,7 +270,7 @@
       class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-black/60 px-3 py-1.5 text-xs font-semibold text-white"
     >
       {host}
-      <ArrowSquareOut size={14} weight="bold" aria-hidden="true" />
+      <ArrowSquareOut size={14} aria-hidden="true" />
     </span>
   </div>
 {:else if isLinkCard && host}
@@ -281,7 +282,7 @@
     class={["md text-base leading-[22px]", submission.linkType !== "self" && "mt-3"]}
     data-post-body
   >
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by parseThread and snippetFromSelection -->
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
     {@html bodyHtml}
   </div>
 {/if}

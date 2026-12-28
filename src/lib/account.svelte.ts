@@ -6,6 +6,7 @@ import type {
 import type { ExportKind } from "./animated";
 import { downloadBlob } from "./download";
 import type { Platform } from "./platforms";
+import { uploadShareParts } from "./shareUpload";
 
 export interface Passkey {
   id: string;
@@ -450,18 +451,14 @@ class AccountStore {
       ...share,
       ...(images.length > 1 ? { parts: images.length } : {}),
     });
-    const put = (image: Blob, part: number) =>
+    const put = (image: Blob, part: number, signal?: AbortSignal) =>
       request(`/api/me/shares/${encodeURIComponent(id)}/image${part > 1 ? `?part=${part}` : ""}`, {
         method: "PUT",
         headers: { "Content-Type": image.type },
         body: image,
+        signal,
       });
-    for (const [index, image] of images.entries()) {
-      if (index) {
-        await put(image, index + 1);
-      }
-    }
-    const res = await put(images[0], 1);
+    const res = await uploadShareParts(images, put);
     const data: { expiresAt?: number } = await res.json().catch(() => ({}));
     return {
       id,

@@ -10,7 +10,7 @@ import {
   sortedHnComments,
 } from "../src/lib/hnData.ts";
 import { fetchMastodonThread } from "../src/lib/mastodonData.ts";
-import { setSanitizerForTest } from "../src/lib/sanitizeHtml.ts";
+import { sanitizeHtml, setSanitizerForTest } from "../src/lib/sanitizeHtml.ts";
 import {
   hnPickTree,
   redditPickTree,
@@ -20,7 +20,6 @@ import {
   xPickTree,
 } from "../src/lib/shownThread.ts";
 import {
-  cleanedXPost,
   fetchXPost,
   fetchXReplies,
   fetchXTranslation,
@@ -95,28 +94,16 @@ test("xData validates depth < 5, HTTPS URLs, and cleans HTML across nested posts
     false
   );
 
-  // cleanedXPost sanitizes html, fullHtml, communityNote, quoted, and parent
-  const cleaned = cleanedXPost(
-    makeXPost({
-      html: "<p>Main</p><script>x</script>",
-      fullHtml: "<p>Full</p><script>x</script>",
-      communityNote: "<p>Note</p><script>x</script>",
-      quoted: makeXPost({ html: "<p>Quoted</p><script>x</script>" }),
-      parent: makeXPost({ html: "<p>Parent</p><script>x</script>" }),
-    })
-  );
-  assert.equal(cleaned.html, "<p>Main</p>");
-  assert.equal(cleaned.fullHtml, "<p>Full</p>");
-  assert.equal(cleaned.communityNote, "<p>Note</p>");
-  assert.equal(cleaned.quoted?.html, "<p>Quoted</p>");
-  assert.equal(cleaned.parent?.html, "<p>Parent</p>");
+  // sanitizeHtml strips scripts lazily at render time
+  assert.equal(sanitizeHtml("<p>Main</p><script>x</script>"), "<p>Main</p>");
+  assert.equal(sanitizeHtml("<p>Note</p><script>x</script>"), "<p>Note</p>");
 });
 
 test("fetchXPost, fetchXReplies, and fetchXTranslation handle valid and error responses", async () => {
   globalThis.fetch = async () =>
     Response.json(makeXPost({ html: "<p>Hi</p><script>bad()</script>" }));
   const post = await fetchXPost("100");
-  assert.equal(post.html, "<p>Hi</p>");
+  assert.equal(sanitizeHtml(post.html), "<p>Hi</p>");
 
   globalThis.fetch = async () =>
     Response.json({ error: "Not found" }, { status: 404 });
@@ -129,14 +116,17 @@ test("fetchXPost, fetchXReplies, and fetchXTranslation handle valid and error re
     ]);
   const replies = await fetchXReplies("100");
   assert.equal(replies.length, 1);
-  assert.equal(replies[0].html, "<p>Good</p>");
+  assert.equal(sanitizeHtml(replies[0].html), "<p>Good</p>");
 
   globalThis.fetch = async () => new Response("", { status: 500 });
   await assert.rejects(() => fetchXReplies("100"), /Could not load the replies/);
 
   globalThis.fetch = async () =>
     Response.json({ html: "<p>Bonjour</p><script>x</script>", from: "fr" });
-  assert.deepEqual(await fetchXTranslation("100", "en"), { html: "<p>Bonjour</p>", from: "fr" });
+  const translated = await fetchXTranslation("100", "en");
+  assert.ok(translated);
+  assert.equal(sanitizeHtml(translated.html), "<p>Bonjour</p>");
+  assert.equal(translated.from, "fr");
 
   globalThis.fetch = async () => Response.json({ html: null });
   assert.equal(await fetchXTranslation("100", "en"), null);
@@ -161,8 +151,8 @@ test("bskyData builds URLs, validates refs, and sanitizes fetched threads", asyn
     });
   };
   const thread = await fetchBskyThread("Alice.Bsky.Social/3kxyz");
-  assert.equal(thread.post.html, "<p>Bsky</p>");
-  assert.equal(thread.replies[0].html, "<p>Reply</p>");
+  assert.equal(sanitizeHtml(thread.post.html), "<p>Bsky</p>");
+  assert.equal(sanitizeHtml(thread.replies[0].html), "<p>Reply</p>");
 
   globalThis.fetch = async () => Response.json({ post: { bad: true }, replies: [] });
   await assert.rejects(() => fetchBskyThread("alice.bsky.social/3kxyz"), /can't read/);
@@ -178,7 +168,7 @@ test("mastodonData validates https sourceUrl and sanitizes threads", async () =>
       sourceUrl: "https://mastodon.social/@alice/123",
     });
   const thread = await fetchMastodonThread({ host: "mastodon.social", id: "123" });
-  assert.equal(thread.post.html, "<p>Toot</p>");
+  assert.equal(sanitizeHtml(thread.post.html), "<p>Toot</p>");
 
   globalThis.fetch = async () =>
     Response.json({
@@ -220,8 +210,8 @@ test("hnData validates MAX_DEPTH = 100, story URLs, sorting, and shown comments"
 
   globalThis.fetch = async () => Response.json(validThread);
   const fetched = await fetchHnThread("1");
-  assert.equal(fetched.story.html, "<p>Story</p>");
-  assert.equal(fetched.comments[0].html, "<p>Newer</p>");
+  assert.equal(sanitizeHtml(fetched.story.html ?? ""), "<p>Story</p>");
+  assert.equal(sanitizeHtml(fetched.comments[0].html), "<p>Newer</p>");
 
   // Sorting & shownHnComments
   const oldest = sortedHnComments(fetched.comments, true);

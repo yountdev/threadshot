@@ -1,13 +1,12 @@
 <script lang="ts">
-  import ClockCounterClockwise from "phosphor-svelte/lib/ClockCounterClockwise";
-  import GearSix from "phosphor-svelte/lib/GearSix";
-  import List from "phosphor-svelte/lib/List";
-  import SignIn from "phosphor-svelte/lib/SignIn";
-  import Close from "phosphor-svelte/lib/X";
+  import ClockCounterClockwise from "./icons/ClockCounterClockwise.svelte";
+  import GearSix from "./icons/GearSix.svelte";
+  import List from "./icons/List.svelte";
+  import SignIn from "./icons/SignIn.svelte";
+  import Close from "./icons/Close.svelte";
   import { onMount } from "svelte";
 
   import { account } from "../lib/account.svelte";
-  import SignInSheet from "./account/SignInSheet.svelte";
 
   let isMenuOpen = $state(false);
   let menuButton = $state<HTMLButtonElement>();
@@ -57,11 +56,11 @@
 {#snippet links(className: string, withIcons: boolean)}
   {#if account.isAvailable && account.user}
     <a class={className} aria-current={current("/history")} href="/history">
-      {#if withIcons}<ClockCounterClockwise class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
+      {#if withIcons}<ClockCounterClockwise class="shrink-0" size={22} aria-hidden="true" />{/if}
       History
     </a>
     <a class={className} aria-current={current("/account")} href="/account">
-      {#if withIcons}<GearSix class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
+      {#if withIcons}<GearSix class="shrink-0" size={22} aria-hidden="true" />{/if}
       Settings
     </a>
   {/if}
@@ -73,7 +72,7 @@
   </div>
   {#if account.isAvailable && !account.user}
     <button class="btn btn-secondary btn-sm whitespace-nowrap sm:ml-2" onclick={signIn} type="button">
-      <SignIn class="shrink-0 max-sm:hidden" size={18} weight="bold" aria-hidden="true" />
+      <SignIn class="shrink-0 max-sm:hidden" size={18} aria-hidden="true" />
       Sign in
     </button>
   {/if}
@@ -102,5 +101,7 @@
 </nav>
 
 {#if account.isSheetOpen}
-  <SignInSheet />
+  {#await import("./account/SignInSheet.svelte") then { default: SignInSheet }}
+    <SignInSheet />
+  {/await}
 {/if}

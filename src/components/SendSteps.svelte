@@ -10,11 +10,11 @@
 </script>
 
 <script lang="ts">
-  import BookmarkSimple from "phosphor-svelte/lib/BookmarkSimple";
-  import Check from "phosphor-svelte/lib/Check";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
-  import Export from "phosphor-svelte/lib/Export";
+  import BookmarkSimple from "./icons/BookmarkSimple.svelte";
+  import Check from "./icons/Check.svelte";
+  import Copy from "./icons/Copy.svelte";
+  import DownloadSimple from "./icons/DownloadSimple.svelte";
+  import Export from "./icons/Export.svelte";
 
   import type { Snippet } from "svelte";
 
@@ -71,7 +71,7 @@
 {#snippet shortcutSteps()}
   {#if device === "ios"}
     <a class="btn btn-primary self-start" href="/threadshot.shortcut">
-      <Export size={20} weight="bold" aria-hidden="true" />
+      <Export size={20} aria-hidden="true" />
       Add the Shortcut
     </a>
   {:else}
@@ -120,7 +120,7 @@
 
 {#snippet betaExtensionSteps(browser: BetaExtension)}
   <a class="btn btn-primary self-start" href={__REPOSITORY__.releasesUrl} rel="noopener">
-    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+    <DownloadSimple size={20} aria-hidden="true" />
     Download for {browser.name}
   </a>
   <ol class="flex flex-col gap-3">
@@ -176,9 +176,9 @@
         type="button"
       >
         {#if copyResult("command") === "copied"}
-          <Check size={18} weight="bold" aria-hidden="true" />
+          <Check size={18} aria-hidden="true" />
         {:else}
-          <Copy size={18} weight="bold" aria-hidden="true" />
+          <Copy size={18} aria-hidden="true" />
         {/if}
       </button>
     </div>
@@ -208,13 +208,13 @@
       type="button"
     >
       {#if copyResult("bookmark") === "copied"}
-        <Check size={20} weight="bold" aria-hidden="true" />
+        <Check size={20} aria-hidden="true" />
         Copied
       {:else if copyResult("bookmark") === "failed"}
-        <Copy size={20} weight="bold" aria-hidden="true" />
+        <Copy size={20} aria-hidden="true" />
         Couldn't copy
       {:else}
-        <Copy size={20} weight="bold" aria-hidden="true" />
+        <Copy size={20} aria-hidden="true" />
         Copy bookmark code
       {/if}
     </button>
@@ -245,7 +245,7 @@
         draggable="true"
         href={bookmark}
       >
-        <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
+        <BookmarkSimple size={20} aria-hidden="true" />
         Send to Threadshot
       </a>
       {@render copyBookmarkButton("secondary")}
