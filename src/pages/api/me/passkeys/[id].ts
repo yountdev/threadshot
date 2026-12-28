@@ -1,10 +1,11 @@
 import type { APIRoute } from "astro";
 
-import { otherSessionsStatement, requireUser, unavailable } from "../../../../server/accounts";
+import { readSessionToken, requireUser, unavailable } from "../../../../server/accounts";
 import { LAST_PASSKEY_MESSAGE, passkeyRemovalBlock } from "../../../../lib/passkeyRemoval";
-import { cleanPasskeyName } from "../../../../server/authCore";
+import { cleanPasskeyName, sha256Hex } from "../../../../server/authCore";
 import { limitVisitor } from "../../../../server/edge";
 import { fail, json, readJson } from "../../../../server/http";
+import { removePasskey } from "../../../../server/passkeyRemoval";
 
 export const PATCH: APIRoute = async (context) => {
   const auth = await requireUser(context);
@@ -38,11 +39,15 @@ export const DELETE: APIRoute = async (context) => {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
   try {
+    const passkeyId = context.params.id;
+    if (!passkeyId) {
+      return fail(404, "That passkey isn't on your account.");
+    }
     const counts = await auth.db
       .prepare(
         `SELECT COUNT(*) AS total, SUM(id = ?) AS mine FROM passkeys WHERE user_id = ?`
       )
-      .bind(context.params.id, auth.userId)
+      .bind(passkeyId, auth.userId)
       .first<{ total: number; mine: number | null }>();
     if (!counts?.mine) {
       return fail(404, "That passkey isn't on your account.");
@@ -51,17 +56,10 @@ export const DELETE: APIRoute = async (context) => {
     if (block) {
       return fail(400, block);
     }
-    const [result] = await auth.db.batch([
-      auth.db
-        .prepare(
-          `DELETE FROM passkeys WHERE id = ? AND user_id = ?
-           AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1`
-        )
-        .bind(context.params.id, auth.userId, auth.userId),
-      await otherSessionsStatement(auth.db, context, auth.userId),
-      auth.db.prepare("DELETE FROM shortcut_keys WHERE user_id = ?").bind(auth.userId),
-    ]);
-    if (!result.meta.changes) {
+    const token = readSessionToken(context.cookies);
+    const currentSessionHash = token ? await sha256Hex(token) : "";
+    const removed = await removePasskey(auth.db, auth.userId, passkeyId, currentSessionHash);
+    if (!removed) {
       return fail(400, LAST_PASSKEY_MESSAGE);
     }
     return json({ removed: true });
