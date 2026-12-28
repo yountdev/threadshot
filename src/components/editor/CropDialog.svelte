@@ -3,8 +3,16 @@
   import CaretRight from "phosphor-svelte/lib/CaretRight";
   import { untrack } from "svelte";
 
-  import { cropKeyRect, describeCrop } from "../../lib/cropKeys";
+  import {
+    cropKeyRect,
+    cropPercent,
+    cropPercentBounds,
+    describeCrop,
+    setCropPercent,
+    type CropAxis,
+  } from "../../lib/cropKeys";
   import { editor, type CropTarget } from "../../lib/editor.svelte";
+  import NumberField from "../ui/NumberField.svelte";
   import {
     capture,
     isVideoUrl,
@@ -178,6 +186,13 @@
 
   // Filled only by key presses, so dragging doesn't flood a screen reader.
   let announcement = $state("");
+
+  const bounds = $derived(cropPercentBounds(rect, MIN_SIZE));
+
+  const setAxis = (axis: CropAxis, percent: number) => {
+    rect = setCropPercent(rect, axis, percent, MIN_SIZE);
+    announcement = describeCrop(rect, natural);
+  };
 
   const onCropKeydown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey) {
@@ -412,10 +427,36 @@
         </p>
       </div>
     {/if}
+    <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+      <NumberField
+        label="Left %"
+        min={0}
+        max={bounds.maxX}
+        bind:value={() => cropPercent(rect.x), (value) => setAxis("x", value)}
+      />
+      <NumberField
+        label="Top %"
+        min={0}
+        max={bounds.maxY}
+        bind:value={() => cropPercent(rect.y), (value) => setAxis("y", value)}
+      />
+      <NumberField
+        label="Width %"
+        min={bounds.minSize}
+        max={bounds.maxWidth}
+        bind:value={() => cropPercent(rect.width), (value) => setAxis("width", value)}
+      />
+      <NumberField
+        label="Height %"
+        min={bounds.minSize}
+        max={bounds.maxHeight}
+        bind:value={() => cropPercent(rect.height), (value) => setAxis("height", value)}
+      />
+    </div>
     <p class="flex justify-between gap-2 text-sm text-ink-2">
       <span id={keysId}>
-        Drag the corners or edges, or draw a new crop. With a keyboard, arrows move it,
-        Shift+arrows resize it, and Alt takes bigger steps.
+        Drag the corners or edges, draw a new crop, or use the percentage controls. With a
+        keyboard, arrows move it, Shift+arrows resize it, and Alt takes bigger steps.
       </span>
       {#if natural.width}
         <span class="shrink-0 tabular-nums">{pixels.width} × {pixels.height}</span>

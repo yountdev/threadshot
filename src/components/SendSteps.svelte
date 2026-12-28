@@ -201,9 +201,9 @@
 {/snippet}
 
 {#snippet bookmarkSteps()}
-  {#if device === "android"}
+  {#snippet copyBookmarkButton(variant: "primary" | "secondary")}
     <button
-      class="btn btn-primary self-start"
+      class={["btn self-start", variant === "primary" ? "btn-primary" : "btn-secondary"]}
       onclick={() => oncopy("bookmark", bookmark)}
       type="button"
     >
@@ -218,6 +218,10 @@
         Copy bookmark code
       {/if}
     </button>
+  {/snippet}
+
+  {#if device === "android"}
+    {@render copyBookmarkButton("primary")}
     <ol class="flex flex-col gap-3">
       {#snippet paste()}
         Save any page as a bookmark named Threadshot, with this code as its URL.
@@ -235,14 +239,17 @@
       </p>
     {/if}
   {:else}
-    <a
-      class="btn btn-primary cursor-grab self-start active:cursor-grabbing"
-      draggable="true"
-      href={bookmark}
-    >
-      <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
-      Send to Threadshot
-    </a>
+    <div class="flex flex-wrap items-center gap-2">
+      <a
+        class="btn btn-primary cursor-grab self-start active:cursor-grabbing"
+        draggable="true"
+        href={bookmark}
+      >
+        <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
+        Send to Threadshot
+      </a>
+      {@render copyBookmarkButton("secondary")}
+    </div>
     <ol class="flex flex-col gap-3">
       {#snippet drag()}
         Drag this button to your bookmarks bar.
@@ -253,6 +260,9 @@
       {@render step(1, drag)}
       {@render step(2, click)}
     </ol>
+    <p class="text-sm text-ink-2">
+      Prefer not to drag? Copy the bookmark code and paste it as the URL of a new bookmark.
+    </p>
     {#if device === "ios"}
       <p class="text-sm text-ink-2">For computers. Not compatible with mobile.</p>
     {/if}

@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  ANIMATED_SERIES,
+  contrastRatio,
+  EXPORT_FORMAT_SERIES,
+  periodLabels,
+} from "../src/lib/adminCharts.ts";
+import {
   animatedSql,
   breakdownSql,
   clampDays,
@@ -66,5 +72,31 @@ test("failures read as plain sentences without raw API bodies", () => {
   assert.match(describeFailure(400, malformed), /Account Analytics Read/);
   for (const status of [0, 200, 400, 401, 403, 429, 500]) {
     assert.doesNotMatch(describeFailure(status), /[{}]/);
+  }
+});
+
+test("periodLabels formats daily and weekly summaries, captions, and headers", () => {
+  assert.deepEqual(periodLabels("Exports", "day", 30, 1234, 98), {
+    summary: "Exports: 1,234 in total, 30 days, busiest day 98.",
+    caption: "Exports per day",
+    columnHeader: "Day",
+  });
+  assert.deepEqual(periodLabels("New accounts", "week", 8, 240, 52), {
+    summary: "New accounts: 240 in total, 8 weeks, busiest week 52.",
+    caption: "New accounts per week",
+    columnHeader: "Week",
+  });
+});
+
+test("multi-series admin charts use distinct patterns and >= 3:1 contrast on white", () => {
+  for (const seriesList of [EXPORT_FORMAT_SERIES, ANIMATED_SERIES]) {
+    const patterns = new Set(seriesList.map((series) => series.pattern));
+    assert.equal(patterns.size, seriesList.length);
+    for (const series of seriesList) {
+      assert.ok(
+        contrastRatio(series.color, "#ffffff") >= 3,
+        `${series.key} (${series.color}) must meet 3:1 contrast against #ffffff`
+      );
+    }
   }
 });

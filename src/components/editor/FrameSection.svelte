@@ -81,28 +81,30 @@
         bind:value={editor.frameDim}
       />
     {:else}
-      <div
-        class="flex flex-wrap gap-2 py-2"
-        aria-label="Frame color"
-        {@attach radioGroupKeys}
-        role="radiogroup"
-      >
-        {#each FRAME_SWATCHES as swatch, index (swatch.value)}
-          <button
-            class={[
-              "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
-              editor.frameColor === swatch.value ? "border-accent" : "border-control-border hover:border-ink-2",
-            ]}
-            style:background={swatch.value}
-            aria-checked={editor.frameColor === swatch.value}
-            aria-label={swatch.name}
-            onclick={() => (editor.frameColor = swatch.value)}
-            role="radio"
-            tabindex={radioTabIndex(index, swatchIndex)}
-            title={swatch.name}
-            type="button"
-          ></button>
-        {/each}
+      <div class="flex flex-wrap items-center gap-2 py-2">
+        <div
+          class="flex flex-wrap gap-2"
+          aria-label="Frame color"
+          {@attach radioGroupKeys}
+          role="radiogroup"
+        >
+          {#each FRAME_SWATCHES as swatch, index (swatch.value)}
+            <button
+              class={[
+                "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
+                editor.frameColor === swatch.value ? "border-accent" : "border-control-border hover:border-ink-2",
+              ]}
+              style:background={swatch.value}
+              aria-checked={editor.frameColor === swatch.value}
+              aria-label={swatch.name}
+              onclick={() => (editor.frameColor = swatch.value)}
+              role="radio"
+              tabindex={radioTabIndex(index, swatchIndex)}
+              title={swatch.name}
+              type="button"
+            ></button>
+          {/each}
+        </div>
         <label
           class={[
             "relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 pointer-coarse:size-9 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",

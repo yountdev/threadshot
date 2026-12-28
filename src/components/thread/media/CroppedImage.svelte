@@ -47,6 +47,11 @@
     };
   });
 
+  const cropAction = $derived(
+    playsInExport ? "Crop or pick a frame" : "Crop this picture"
+  );
+  const cropLabel = $derived(alt ? `${cropAction}: ${alt}` : cropAction);
+
   const openCrop = () => {
     if (mediaKey) {
       editor.openCrop(mediaKey, src, video);
@@ -57,6 +62,7 @@
 {#if mediaKey}
   <div
     class={["relative cursor-pointer overflow-hidden", className]}
+    aria-label={cropLabel}
     bind:clientWidth={frameWidth}
     bind:clientHeight={frameHeight}
     data-keep-size
@@ -71,17 +77,17 @@
     }}
     role="button"
     tabindex="0"
-    title={playsInExport ? "Crop or pick a frame" : "Crop this picture"}
+    title={cropAction}
   >
-    {@render picture()}
+    {@render picture("")}
   </div>
 {:else}
   <div class={["relative overflow-hidden", className]} data-keep-size>
-    {@render picture()}
+    {@render picture(alt)}
   </div>
 {/if}
 
-{#snippet picture()}
+{#snippet picture(imgAlt: string)}
   {#if placement}
     <img
       class="absolute max-w-none"
@@ -89,11 +95,11 @@
       style:height={placement.height}
       style:left={placement.left}
       style:top={placement.top}
-      {alt}
+      alt={imgAlt}
       draggable="false"
       src={shownSrc}
     />
   {:else}
-    <img class="size-full object-cover" {alt} draggable="false" src={shownSrc} />
+    <img class="size-full object-cover" alt={imgAlt} draggable="false" src={shownSrc} />
   {/if}
 {/snippet}

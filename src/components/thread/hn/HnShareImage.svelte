@@ -62,9 +62,9 @@
   {/if}
 
   <article class={["border-ap-line px-4 pt-5 pb-4", isPostLast ? "" : "border-b"]}>
-    <h1 class={["text-[22px] leading-[1.2] font-bold", editor.showLogo && "pr-9"]}>
+    <h2 class={["text-[22px] leading-[1.2] font-bold", editor.showLogo && "pr-9"]}>
       {story.title}
-    </h1>
+    </h2>
 
     <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
       {#if site}
@@ -87,17 +87,17 @@
     >
       {#if story.type !== "job"}
         <span class="inline-flex items-center gap-1">
-          <span class="text-ap-up"><ArrowUp size={15} weight="bold" /></span>
+          <span class="text-ap-up"><ArrowUp size={15} weight="bold" aria-hidden="true" /></span>
           {formatCount(story.score)}
         </span>
         <span class="inline-flex items-center gap-1">
-          <ChatCircle size={15} weight="bold" />
+          <ChatCircle size={15} weight="bold" aria-hidden="true" />
           {formatCount(story.comments)}
         </span>
       {/if}
       {#if timestamp}
         <span class="inline-flex items-center gap-1 whitespace-nowrap">
-          <Clock size={15} weight="bold" />
+          <Clock size={15} weight="bold" aria-hidden="true" />
           {timestamp}
         </span>
       {/if}

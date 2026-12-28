@@ -1,17 +1,21 @@
 ---
-// Stacked daily bars as a server-rendered SVG, with a table for screen readers.
+// Stacked daily or weekly bars as a server-rendered SVG, with a table for screen readers.
+import { periodLabels, type ChartPattern, type ChartPeriod } from "../../lib/adminCharts";
+
 interface Series {
   key: string;
   label: string;
   color: string;
+  pattern?: ChartPattern;
 }
 interface Props {
   label: string;
   days: { day: string; values: Record<string, number> }[];
-  series: Series[];
+  series: readonly Series[];
   height?: number;
+  period?: ChartPeriod;
 }
-const { label, days, series, height = 160 } = Astro.props;
+const { label, days, series, height = 160, period = "day" } = Astro.props;
 
 const nf = new Intl.NumberFormat("en-US");
 const BAR = 10;
@@ -21,19 +25,25 @@ const totals = days.map((entry) => series.reduce((sum, spec) => sum + (entry.val
 const max = Math.max(1, ...totals);
 const scale = (height - 2) / max;
 
+const chartSlug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "chart";
+const patternIdFor = (key: string) => `${chartSlug}-${period}-pat-${key}`;
+const patternedSeries = series.filter((spec) => spec.pattern && spec.pattern !== "solid");
+
 const bars = days.flatMap((entry, i) => {
   let y = height;
   return series.map((spec) => {
     const size = (entry.values[spec.key] ?? 0) * scale;
     y -= size;
-    return { x: i * BAR, y, size, color: spec.color };
+    const fill =
+      spec.pattern && spec.pattern !== "solid" ? `url(#${patternIdFor(spec.key)})` : spec.color;
+    return { x: i * BAR, y, size, fill };
   });
 });
 
 const fmtDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const sum = totals.reduce((a, b) => a + b, 0);
-const summary = `${label}: ${nf.format(Math.round(sum))} in total, ${days.length} days, busiest day ${nf.format(Math.round(max))}.`;
+const { summary, caption, columnHeader } = periodLabels(label, period, days.length, sum, max);
 ---
 
 <figure class="relative m-0">
@@ -50,8 +60,66 @@ const summary = `${label}: ${nf.format(Math.round(sum))} in total, ${days.length
       role="img"
       aria-label={summary}
     >
+      {patternedSeries.length > 0 && (
+        <defs>
+          {patternedSeries.map((spec) => {
+            const id = patternIdFor(spec.key);
+            if (spec.pattern === "diagonal") {
+              return (
+                <pattern id={id} width="6" height="12" patternUnits="userSpaceOnUse">
+                  <rect width="6" height="12" fill={spec.color} />
+                  <path
+                    d="M -2 12 L 8 0 M -2 0 L 2 -4 M 4 16 L 8 12"
+                    stroke="#ffffff"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </pattern>
+              );
+            }
+            if (spec.pattern === "dots") {
+              return (
+                <pattern id={id} width="6" height="10" patternUnits="userSpaceOnUse">
+                  <rect width="6" height="10" fill={spec.color} />
+                  <line
+                    x1="1.5"
+                    y1="2.5"
+                    x2="2.5"
+                    y2="2.5"
+                    stroke="#ffffff"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    vector-effect="non-scaling-stroke"
+                  />
+                  <line
+                    x1="4.5"
+                    y1="7.5"
+                    x2="5.5"
+                    y2="7.5"
+                    stroke="#ffffff"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </pattern>
+              );
+            }
+            return (
+              <pattern id={id} width="6" height="10" patternUnits="userSpaceOnUse">
+                <rect width="6" height="10" fill={spec.color} />
+                <path
+                  d="M 0 5 H 6 M 3 0 V 10"
+                  stroke="#ffffff"
+                  stroke-width="1.2"
+                  vector-effect="non-scaling-stroke"
+                />
+              </pattern>
+            );
+          })}
+        </defs>
+      )}
       {bars.map((b) => b.size > 0 && (
-        <rect x={b.x + GAP / 2} y={b.y} width={BAR - GAP} height={b.size} fill={b.color} stroke="#3a444d" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+        <rect x={b.x + GAP / 2} y={b.y} width={BAR - GAP} height={b.size} fill={b.fill} stroke="#ffffff" stroke-width="1" vector-effect="non-scaling-stroke" />
       ))}
     </svg>
   </div>
@@ -62,15 +130,30 @@ const summary = `${label}: ${nf.format(Math.round(sum))} in total, ${days.length
   <figcaption class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
     {series.map((spec) => (
       <span class="inline-flex items-center gap-1.5">
-        <span class="inline-block size-3 border border-ink-2" style={`background:${spec.color}`}></span>
+        <svg class="size-3.5 shrink-0 border border-ink-2" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+          <rect width="14" height="14" fill={spec.color} />
+          {spec.pattern === "diagonal" && (
+            <path d="M -2 14 L 14 -2 M 4 16 L 16 4 M -2 6 L 6 -2" stroke="#ffffff" stroke-width="1.8" />
+          )}
+          {spec.pattern === "dots" && (
+            <>
+              <circle cx="4" cy="4" r="1.5" fill="#ffffff" />
+              <circle cx="10" cy="4" r="1.5" fill="#ffffff" />
+              <circle cx="7" cy="10" r="1.5" fill="#ffffff" />
+            </>
+          )}
+          {spec.pattern === "crosshatch" && (
+            <path d="M 0 7 H 14 M 7 0 V 14" stroke="#ffffff" stroke-width="1.5" />
+          )}
+        </svg>
         {spec.label}
       </span>
     ))}
   </figcaption>
   <div class="sr-only"><table>
-    <caption>{label} per day</caption>
+    <caption>{caption}</caption>
     <thead>
-      <tr><th scope="col">Day</th>{series.map((spec) => <th scope="col">{spec.label}</th>)}</tr>
+      <tr><th scope="col">{columnHeader}</th>{series.map((spec) => <th scope="col">{spec.label}</th>)}</tr>
     </thead>
     <tbody>
       {days.map((entry) => (
