@@ -1092,3 +1092,48 @@ test("fast FxTwitter v1 404 aborts stalled v2, and fast v1 503 still waits for v
   assert.equal(post.html, "<p>Recovered via v2</p>");
   assert.equal(v2AbortedOn503, false);
 });
+
+test("handles malformed syndication payloads, empty translations, and upstream failures", async () => {
+  // Missing user in syndication response -> 404
+  respondWith({ __typename: "Tweet", id_str: "99", text: "no user" });
+  await assert.rejects(
+    () => fetchXPost("99"),
+    (err: unknown) => err instanceof UpstreamError && err.status === 404
+  );
+
+  // Government verified user, cashtag symbol, overlapping links, empty text
+  respondWith({
+    __typename: "Tweet",
+    id_str: "100",
+    created_at: "2023-07-25T19:23:35.000Z",
+    text: "Buy $ACME now",
+    entities: {
+      symbols: [{ indices: [4, 9], text: "ACME" }],
+      hashtags: [{ indices: [5, 9], text: "overlap" }],
+    },
+    user: { ...user, verified_type: "Government" },
+  });
+  const govPost = await fetchXPost("100");
+  assert.equal(govPost.author.verified, "government");
+  assert.equal(govPost.html, "<p>Buy <a>$ACME</a> now</p>");
+
+  // Replies upstream failure -> 502
+  globalThis.fetch = async () => new Response("", { status: 500 });
+  await assert.rejects(
+    () => fetchXReplies("100"),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
+
+  // Translation 404 and 502 and empty string
+  globalThis.fetch = async () => new Response("", { status: 404 });
+  await assert.rejects(
+    () => fetchXTranslation("100", "en"),
+    (err: unknown) => err instanceof UpstreamError && err.status === 404
+  );
+  globalThis.fetch = async () => new Response("", { status: 503 });
+  await assert.rejects(
+    () => fetchXTranslation("100", "en"),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
+  assert.equal(translationHtml("   "), "");
+});

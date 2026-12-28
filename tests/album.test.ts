@@ -19,17 +19,19 @@ test("walks gallery order and skips items with no picture", () => {
   );
 });
 
-test("falls back to metadata order when the gallery list is absent", () => {
+test("falls back to metadata order when the gallery list is absent and skips mp4-only items", () => {
   const items = albumItems({
     media_metadata: {
       one: { s: { u: "https://preview.redd.it/one.jpg" } },
       two: { s: { mp4: "https://preview.redd.it/two.mp4" } },
+      three: { s: { gif: "https://i.redd.it/three.gif", mp4: "https://preview.redd.it/three.mp4" } },
     },
   });
   assert.deepEqual(items.map((item) => [item.id, item.url]), [
     ["one", "https://preview.redd.it/one.jpg"],
-    ["two", "https://preview.redd.it/two.mp4"],
+    ["three", "https://i.redd.it/three.gif"],
   ]);
+  assert.ok(items.every((item) => !item.url.endsWith(".mp4")));
 });
 
 test("keeps an animated item's MP4 copy from Reddit's hosts only", () => {

@@ -1,5 +1,5 @@
-import { redditFetch } from "../../server/reddit";
-import { reply, redditRoute } from "../../server/redditRoute";
+import { redditFetch } from "../../server/reddit.ts";
+import { reply, redditRoute } from "../../server/redditRoute.ts";
 
 const ACCOUNT_ID = /^t2_[a-z0-9]+$/i;
 const MAX_IDS = 500;
@@ -7,12 +7,14 @@ const BATCH = 100;
 
 // Profile pictures for a thread's authors, as { t2_id: url }.
 export const POST = redditRoute(
-  ({ ids }) =>
-    Array.isArray(ids) &&
-    ids.length <= MAX_IDS &&
-    ids.every((id) => typeof id === "string" && ACCOUNT_ID.test(id))
-      ? (ids as string[])
-      : null,
+  ({ ids }) => {
+    if (!Array.isArray(ids) || ids.length > MAX_IDS) {
+      return null;
+    }
+    return [
+      ...new Set(ids.filter((id): id is string => typeof id === "string" && ACCOUNT_ID.test(id))),
+    ];
+  },
   async (ids, credentials) => {
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += BATCH) {

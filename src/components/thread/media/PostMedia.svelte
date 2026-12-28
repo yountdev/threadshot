@@ -55,7 +55,7 @@
     editor.isSplittingPhotos ? shownAlbum.slice(editor.photoOffset, editor.photoOffset + 1) : shownAlbum
   );
 
-  const previewUrl = $derived(submission.preview?.images[0]?.source.url);
+  const previewUrl = $derived(submission.preview?.images?.[0]?.source?.url);
   let videoThumbnail = $state<string | null>(null);
 
   const videoUrl = $derived(submission.media?.reddit_video?.fallback_url);

@@ -420,3 +420,22 @@ test("bskyHtml trims leading/trailing newlines, drops blank newline paragraphs, 
     "<p><a>a<br>b</a></p>",
   );
 });
+
+test("ignores malformed external card URIs and wraps fetch network failures as 502", async () => {
+  const badCardPost = view("3bad", "alice.bsky.social", "Bad link", {
+    embed: {
+      $type: "app.bsky.embed.external#view",
+      external: { uri: "not a valid url", title: "Broken" },
+    },
+  });
+  const mapped = threadOf({ thread: node(badCardPost) });
+  assert.equal(mapped.post.card, undefined);
+
+  globalThis.fetch = async () => {
+    throw new Error("network down");
+  };
+  await assert.rejects(
+    () => fetchBskyThread("alice.bsky.social", "3bad"),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
+});

@@ -1,6 +1,6 @@
 import type { BskyThread } from "../types/bsky";
-import { fetchChecked } from "./apiFetch";
-import { cleanedXPost, isXThread } from "./xData";
+import { fetchChecked } from "./apiFetch.ts";
+import { cleanedXPost, isXThread } from "./xData.ts";
 
 // "alice.bsky.social/3kxyz…", as the editor's address carries a post.
 const parseBskyRef = (ref: string): { actor: string; rkey: string } | null => {

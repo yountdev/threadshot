@@ -1,7 +1,7 @@
 import type { MastodonThread } from "../types/mastodon";
-import { fetchChecked } from "./apiFetch";
-import { mastodonParam, type MastodonRef } from "./mastodon";
-import { cleanedXPost, isXThread } from "./xData";
+import { fetchChecked } from "./apiFetch.ts";
+import { mastodonParam, type MastodonRef } from "./mastodon.ts";
+import { cleanedXPost, isXThread } from "./xData.ts";
 
 const isThread = (value: unknown): value is MastodonThread =>
   isXThread(value) &&

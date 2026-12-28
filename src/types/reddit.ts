@@ -9,29 +9,32 @@ export interface Listing<T> {
 }
 
 export interface RedditContent {
-  author_flair_richtext: RawFlair;
-  author_flair_background_color: string;
-  author_flair_text_color: "dark" | "light";
+  author_flair_richtext?: RawFlair;
+  author_flair_background_color?: string | null;
+  author_flair_text_color?: "dark" | "light" | string | null;
+  author_flair_text?: string | null;
   link_flair_richtext?: RawFlair;
-  link_flair_background_color?: string;
-  link_flair_text_color?: string;
-  all_awardings: Array<RawAward>;
+  link_flair_background_color?: string | null;
+  link_flair_text_color?: string | null;
+  link_flair_text?: string | null;
+  all_awardings?: Array<RawAward>;
+  awardCount?: number;
   created_utc: number;
-  created: number;
+  created?: number;
   id: string;
-  name: string;
+  name?: string;
   subreddit: string;
-  user_reports: string[];
-  saved: boolean;
-  gilded: number;
-  hidden: boolean;
-  upvote_ratio: number;
+  user_reports?: string[];
+  saved?: boolean;
+  gilded?: number;
+  hidden?: boolean;
+  upvote_ratio?: number;
   score: number;
   author: string;
   author_fullname?: string;
   permalink: string;
-  spoiler: boolean;
-  archived: boolean;
+  spoiler?: boolean;
+  archived?: boolean;
   stickied: boolean;
 }
 
@@ -43,12 +46,12 @@ export interface RawAward {
 }
 
 export interface RawComment extends RedditContent {
-  parent_id: string; // technically parent fullname
+  parent_id?: string; // technically parent fullname
   is_submitter: boolean;
   controversiality?: number;
   body_html: string;
-  depth: number;
-  replies?: Listing<ListedRawComment>;
+  depth?: number;
+  replies?: Listing<ListedRawComment> | "" | Record<string, unknown>;
 }
 
 export type ListedRawComment =
@@ -78,17 +81,17 @@ export interface RawSubmission extends RedditContent {
   title: string;
   domain: string;
   is_self: boolean;
-  locked: boolean;
+  locked?: boolean;
   selftext_html?: string;
-  is_original_content: boolean;
-  clicked: boolean;
-  thumbnail: string;
+  is_original_content?: boolean;
+  clicked?: boolean;
+  thumbnail?: string;
   is_video: boolean;
   media?: { reddit_video?: { fallback_url: string; is_gif?: boolean; duration?: number } } | null;
   preview?: {
-    images: {
-      source: PreviewEntry;
-      resolutions: PreviewEntry[];
+    images?: {
+      source?: PreviewEntry;
+      resolutions?: PreviewEntry[];
       // A GIF post also has an MP4 copy of the GIF here.
       variants?: { mp4?: { source?: PreviewEntry } };
     }[];

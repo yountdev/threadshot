@@ -50,4 +50,4 @@ export const limitVisitor = async (name: LimitName, context: APIContext, key?: s
   return success ? 0 : LIMIT_PERIOD_SECONDS;
 };
 
-export { edgeCached, isEdgeCacheable } from "./edgeCache";
+export { edgeCached, isEdgeCacheable } from "./edgeCache.ts";
