@@ -9,9 +9,9 @@ import {
   passesTurnstile,
   saveChallenge,
   unavailable,
-} from "../../../server/accounts";
-import { randomToken, relyingParty } from "../../../server/authCore";
-import { fail, json, readJson } from "../../../server/http";
+} from "../../../server/accounts.ts";
+import { randomToken, relyingParty } from "../../../server/authCore.ts";
+import { fail, json, readJson } from "../../../server/http.ts";
 
 // Starts making a passkey: for a new account, or, when signed in, another
 // passkey on the same account.
@@ -28,6 +28,9 @@ export const POST: APIRoute = async (context) => {
   }
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const signedIn = await currentUserId(db, context);
     if (body.mode === "register" && signedIn) {
       return fail(409, "You're already signed in. Reload the page to see your account.");

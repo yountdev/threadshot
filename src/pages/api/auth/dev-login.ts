@@ -1,9 +1,9 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
-import { authLimited, database, nowMs, startSession, unavailable } from "../../../server/accounts";
-import { bearerToken, DEV_TEST_USER_ID, devLoginAllowed } from "../../../server/devLoginCore";
-import { fail, json } from "../../../server/http";
+import { authLimited, database, nowMs, startSession, unavailable } from "../../../server/accounts.ts";
+import { bearerToken, DEV_TEST_USER_ID, devLoginAllowed } from "../../../server/devLoginCore.ts";
+import { fail, json } from "../../../server/http.ts";
+import { workerEnv } from "../../../server/workerEnv.ts";
 
 // Signs into the one fixed test account, so automated checks can reach account
 // features without a passkey. Needs a preview or dev build, a host other than
@@ -16,7 +16,7 @@ export const POST: APIRoute = async (context) => {
     return fail(429, "Too many attempts. Wait a minute and try again.");
   }
   const allowed = devLoginAllowed({
-    secret: env.DEV_LOGIN_TOKEN,
+    secret: workerEnv().DEV_LOGIN_TOKEN,
     provided: bearerToken(context.request.headers.get("Authorization")),
     hostname: context.url.hostname,
   });

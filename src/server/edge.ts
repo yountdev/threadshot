@@ -1,5 +1,6 @@
 import type { APIContext } from "astro";
-import { env } from "cloudflare:workers";
+
+import { workerEnv } from "./workerEnv.ts";
 
 export type LimitName =
   | "X_POST_LIMIT"
@@ -38,12 +39,16 @@ export const visitorOf = (context: APIContext) => {
 // A Worker version without the binding (an older preview) lets the request
 // through unlimited. `key` replaces the IP, such as a signed-in user's id.
 export const limitVisitor = async (name: LimitName, context: APIContext, key?: string) => {
-  const limiter = env[name] as RateLimit | undefined;
+  const limiter = workerEnv()[name] as RateLimit | undefined;
   if (!limiter) {
     return 0;
   }
-  const { success } = await limiter.limit({ key: key ?? visitorOf(context) });
-  return success ? 0 : LIMIT_PERIOD_SECONDS;
+  try {
+    const { success } = await limiter.limit({ key: key ?? visitorOf(context) });
+    return success ? 0 : LIMIT_PERIOD_SECONDS;
+  } catch {
+    return 0;
+  }
 };
 
 // Keeps a response with an s-maxage at this Cloudflare data center for that

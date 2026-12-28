@@ -1,5 +1,3 @@
-import { env } from "cloudflare:workers";
-
 import {
   animatedDataPoint,
   isStatsOn,
@@ -8,14 +6,16 @@ import {
   type AnimatedResult,
   type DataPoint,
   type LoadSource,
-} from "../lib/statsEvent";
+} from "../lib/statsEvent.ts";
+import { workerEnv } from "./workerEnv.ts";
 
 export const buildName = () => (__BUILD_VERSION__ ?? "dev").slice(0, 32);
 
-export const statsSample = () => parseSample(env.STATS_SAMPLE);
+export const statsSample = () => parseSample(workerEnv().STATS_SAMPLE);
 
 // Counting must never break the request it rides on.
 export const writeStat = (point: DataPoint) => {
+  const env = workerEnv();
   const dataset = env.EVENTS as AnalyticsEngineDataset | undefined;
   if (!dataset || !isStatsOn(env.ANALYTICS)) {
     return;

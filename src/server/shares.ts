@@ -1,13 +1,13 @@
 import type { APIContext } from "astro";
-import { env } from "cloudflare:workers";
 
-import { requireUser } from "./accounts";
-import { isAdmin } from "./adminStats";
-import { hmacSha256Hex, sha256Hex } from "./authCore";
-import { shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
+import { requireUser } from "./accounts.ts";
+import { isAdmin } from "./adminStats.ts";
+import { hmacSha256Hex, sha256Hex } from "./authCore.ts";
+import { shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore.ts";
+import { workerEnv } from "./workerEnv.ts";
 
 // A version without the R2 binding can't make or show links.
-export const shareStore = () => (env.SHARES as R2Bucket | undefined) ?? null;
+export const shareStore = () => (workerEnv().SHARES as R2Bucket | undefined) ?? null;
 
 export interface ShareImages {
   id: string;
@@ -38,6 +38,7 @@ export const ERASE_SHARES_SQL = `DELETE FROM shares
 // One person counts once per link. Keyed with a Worker secret when there is
 // one, so the hash can't be reversed by trying every address.
 export const reporterKey = async (visitor: string, shareId: string) => {
+  const env = workerEnv();
   const secret = env.SHARE_REPORT_KEY ?? env.TURNSTILE_SECRET_KEY;
   const text = `share-report|${shareId}|${visitor}`;
   return (secret ? await hmacSha256Hex(secret, text) : await sha256Hex(text)).slice(0, 32);
@@ -50,7 +51,7 @@ export const requireAdmin = async (context: APIContext) => {
   if (auth instanceof Response) {
     return auth.status === 403 ? auth : new Response(null, { status: 404 });
   }
-  return isAdmin(auth.userId, env.ADMIN_USER_IDS)
+  return isAdmin(auth.userId, workerEnv().ADMIN_USER_IDS)
     ? auth
     : new Response(null, { status: 404 });
 };

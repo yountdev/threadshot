@@ -1,9 +1,8 @@
-import { env } from "cloudflare:workers";
-
-import { thumbnailKey, thumbnailPrefix } from "./historyCore";
+import { thumbnailKey, thumbnailPrefix } from "./historyCore.ts";
+import { workerEnv } from "./workerEnv.ts";
 
 // A version without the R2 binding has no thumbnails; history still works.
-export const thumbnailStore = () => (env.THUMBNAILS as R2Bucket | undefined) ?? null;
+export const thumbnailStore = () => (workerEnv().THUMBNAILS as R2Bucket | undefined) ?? null;
 
 export const deleteThumbnails = async (userId: string, exportIds: string[]) => {
   const store = thumbnailStore();

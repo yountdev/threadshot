@@ -1,5 +1,4 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
 import {
   clearSessionCookies,
@@ -9,12 +8,13 @@ import {
   requireUser,
   turnstileSiteKey,
   unavailable,
-} from "../../../server/accounts";
-import { canExportLongVideos, isAdmin } from "../../../server/adminStats";
-import { limitVisitor } from "../../../server/edge";
-import { fail, json, readJson } from "../../../server/http";
-import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
-import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL, type ShareImages } from "../../../server/shares";
+} from "../../../server/accounts.ts";
+import { canExportLongVideos, isAdmin } from "../../../server/adminStats.ts";
+import { limitVisitor } from "../../../server/edge.ts";
+import { fail, json, readJson } from "../../../server/http.ts";
+import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails.ts";
+import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL, type ShareImages } from "../../../server/shares.ts";
+import { workerEnv } from "../../../server/workerEnv.ts";
 
 interface PasskeyRow {
   id: string;
@@ -63,6 +63,7 @@ export const GET: APIRoute = async (context) => {
     }
     const settingsRow = settings.results[0] as { settings: string; version: number } | undefined;
     const keyRow = shortcutKey.results[0] as { created_at: number; last_used_at: number | null } | undefined;
+    const env = workerEnv();
     return json({
       available: true,
       user: {
@@ -100,52 +101,60 @@ export const PATCH: APIRoute = async (context) => {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
   const body = await readJson(context.request);
-  if (typeof body.historyEnabled === "boolean") {
-    try {
-      await auth.db
-        .prepare("UPDATE users SET history_enabled = ? WHERE id = ?")
-        .bind(body.historyEnabled ? 1 : 0, auth.userId)
-        .run();
-      return json({ historyEnabled: body.historyEnabled });
-    } catch {
-      return unavailable();
-    }
+  if (body instanceof Response) {
+    return body;
   }
-  if (typeof body.thumbnailsEnabled === "boolean") {
-    try {
-      if (body.thumbnailsEnabled) {
-        await auth.db.prepare("UPDATE users SET thumbnails_enabled = 1 WHERE id = ?").bind(auth.userId).run();
-      } else {
-        // Turning them off deletes the ones already kept.
-        const [userResult, exportResult] = await auth.db.batch([
-          auth.db
-            .prepare("UPDATE users SET thumbnails_enabled = 0 WHERE id = ? AND thumbnails_enabled = 1")
-            .bind(auth.userId),
-          auth.db
-            .prepare("UPDATE exports SET has_thumbnail = 0 WHERE user_id = ? AND has_thumbnail = 1")
-            .bind(auth.userId),
-        ]);
-        if (userResult.meta.changes > 0 || exportResult.meta.changes > 0) {
-          context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
-        }
+  const historyEnabled = typeof body.historyEnabled === "boolean" ? body.historyEnabled : undefined;
+  const thumbnailsEnabled = typeof body.thumbnailsEnabled === "boolean" ? body.thumbnailsEnabled : undefined;
+  const photoUploadEnabled = typeof body.photoUploadEnabled === "boolean" ? body.photoUploadEnabled : undefined;
+  if (historyEnabled === undefined && thumbnailsEnabled === undefined && photoUploadEnabled === undefined) {
+    return fail(400, "Nothing to change.");
+  }
+
+  const columns: string[] = [];
+  const values: number[] = [];
+  const updated: Record<string, boolean> = {};
+  if (historyEnabled !== undefined) {
+    columns.push("history_enabled = ?");
+    values.push(historyEnabled ? 1 : 0);
+    updated.historyEnabled = historyEnabled;
+  }
+  if (thumbnailsEnabled !== undefined) {
+    columns.push("thumbnails_enabled = ?");
+    values.push(thumbnailsEnabled ? 1 : 0);
+    updated.thumbnailsEnabled = thumbnailsEnabled;
+  }
+  if (photoUploadEnabled !== undefined) {
+    columns.push("photo_upload_enabled = ?");
+    values.push(photoUploadEnabled ? 1 : 0);
+    updated.photoUploadEnabled = photoUploadEnabled;
+  }
+
+  try {
+    if (thumbnailsEnabled === false) {
+      // Turning them off deletes the ones already kept.
+      const [current, , exportResult] = await auth.db.batch([
+        auth.db.prepare("SELECT thumbnails_enabled FROM users WHERE id = ?").bind(auth.userId),
+        auth.db.prepare(`UPDATE users SET ${columns.join(", ")} WHERE id = ?`).bind(...values, auth.userId),
+        auth.db
+          .prepare("UPDATE exports SET has_thumbnail = 0 WHERE user_id = ? AND has_thumbnail = 1")
+          .bind(auth.userId),
+      ]);
+      const hadThumbnails =
+        (current.results[0] as { thumbnails_enabled: number } | undefined)?.thumbnails_enabled === 1;
+      if (hadThumbnails || exportResult.meta.changes > 0) {
+        context.locals.cfContext.waitUntil(deleteAllThumbnails(auth.userId).catch(() => undefined));
       }
-      return json({ thumbnailsEnabled: body.thumbnailsEnabled });
-    } catch {
-      return unavailable();
-    }
-  }
-  if (typeof body.photoUploadEnabled === "boolean") {
-    try {
+    } else {
       await auth.db
-        .prepare("UPDATE users SET photo_upload_enabled = ? WHERE id = ?")
-        .bind(body.photoUploadEnabled ? 1 : 0, auth.userId)
+        .prepare(`UPDATE users SET ${columns.join(", ")} WHERE id = ?`)
+        .bind(...values, auth.userId)
         .run();
-      return json({ photoUploadEnabled: body.photoUploadEnabled });
-    } catch {
-      return unavailable();
     }
+    return json(updated);
+  } catch {
+    return unavailable();
   }
-  return fail(400, "Nothing to change.");
 };
 
 // Deletes the account, its thumbnails and, through the foreign keys,

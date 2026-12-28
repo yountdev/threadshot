@@ -1,9 +1,9 @@
 // What the owner can do from /admin/shares: review reports and take links
 // down. Every action takes rows first and images second, like the deletes.
 
-import { deleteShareImages, type ShareImages, shareStore } from "./shares";
-import { toHex } from "./authCore";
-import { LIVE_STATUSES, partCount, preservedKey, shareKey, shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
+import { deleteShareImages, type ShareImages, shareStore } from "./shares.ts";
+import { toHex } from "./authCore.ts";
+import { LIVE_STATUSES, partCount, preservedKey, shareKey, shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore.ts";
 
 const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];

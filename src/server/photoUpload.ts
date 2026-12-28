@@ -1,7 +1,6 @@
-import { env } from "cloudflare:workers";
-
-import { isAdmin } from "./adminStats";
-import { resolveConfig, type PhotoUploadSettings } from "./photoUploadCore";
+import { isAdmin } from "./adminStats.ts";
+import { resolveConfig, type PhotoUploadSettings } from "./photoUploadCore.ts";
+import { workerEnv } from "./workerEnv.ts";
 
 export interface StoredPhotoSettings extends PhotoUploadSettings {
   enabled: boolean;
@@ -19,5 +18,7 @@ export const loadPhotoSettings = async (db: D1Database, userId: string): Promise
   };
 };
 
-export const photoConfig = (settings: PhotoUploadSettings, userId: string) =>
-  resolveConfig(settings, env, isAdmin(userId, env.ADMIN_USER_IDS));
+export const photoConfig = (settings: PhotoUploadSettings, userId: string) => {
+  const env = workerEnv();
+  return resolveConfig(settings, env, isAdmin(userId, env.ADMIN_USER_IDS));
+};

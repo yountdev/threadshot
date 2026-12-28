@@ -9,9 +9,9 @@ import {
   sessionStatements,
   setSessionCookie,
   unavailable,
-} from "../../../server/accounts";
-import { normalizeRecoveryCode } from "../../../server/authCore";
-import { fail, json, readJson } from "../../../server/http";
+} from "../../../server/accounts.ts";
+import { normalizeRecoveryCode } from "../../../server/authCore.ts";
+import { fail, json, readJson } from "../../../server/http.ts";
 
 // One recovery code signs in once, so its owner can add a new passkey. Every
 // other session on the account ends.
@@ -28,6 +28,9 @@ export const POST: APIRoute = async (context) => {
   }
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const code = typeof body.code === "string" ? normalizeRecoveryCode(body.code) : null;
     if (!code) {
       return fail(400, "That isn't a recovery code. They look like ABCDE-23456.");

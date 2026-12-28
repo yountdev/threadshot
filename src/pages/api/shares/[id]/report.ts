@@ -34,6 +34,9 @@ export const POST: APIRoute = async (context) => {
     return fail(429, "Too many reports at once. Try again in a minute.");
   }
   const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
   if (!isReportReason(body.reason)) {
     return fail(400, "Choose what the problem is.");
   }

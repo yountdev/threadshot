@@ -1,11 +1,12 @@
 import type { APIRoute } from "astro";
 
-import { requireUser, unavailable } from "../../../../../server/accounts";
-import { limitVisitor } from "../../../../../server/edge";
-import { saveThumbnail } from "../../../../../server/history";
-import { isThumbnail, THUMBNAIL_MAX_BYTES, thumbnailKey } from "../../../../../server/historyCore";
-import { fail, json } from "../../../../../server/http";
-import { thumbnailStore } from "../../../../../server/thumbnails";
+import { requireUser, unavailable } from "../../../../../server/accounts.ts";
+import { limitVisitor } from "../../../../../server/edge.ts";
+import { saveThumbnail } from "../../../../../server/history.ts";
+import { isThumbnail, THUMBNAIL_MAX_BYTES, thumbnailKey } from "../../../../../server/historyCore.ts";
+import { fail, json } from "../../../../../server/http.ts";
+import { readLimitedBody } from "../../../../../server/img.ts";
+import { thumbnailStore } from "../../../../../server/thumbnails.ts";
 
 const ID = /^[\w-]{1,64}$/;
 
@@ -63,11 +64,18 @@ export const PUT: APIRoute = async (context) => {
   if (length > THUMBNAIL_MAX_BYTES) {
     return fail(413, "That thumbnail is too large.");
   }
+  const buffer = await readLimitedBody(context.request, THUMBNAIL_MAX_BYTES).catch(() => undefined);
+  if (buffer === null) {
+    return fail(413, "That thumbnail is too large.");
+  }
+  if (!buffer) {
+    return fail(400, "That thumbnail can't be saved.");
+  }
+  const bytes = new Uint8Array(buffer);
+  if (!isThumbnail(bytes)) {
+    return fail(400, "That thumbnail can't be saved.");
+  }
   try {
-    const bytes = new Uint8Array(await context.request.arrayBuffer());
-    if (!isThumbnail(bytes)) {
-      return fail(400, "That thumbnail can't be saved.");
-    }
     return json({ saved: await saveThumbnail(auth.db, store, auth.userId, id, bytes) });
   } catch {
     return unavailable();

@@ -12,17 +12,26 @@ export const fail = (status: number, error: string) => json({ error }, status);
 export const readJson = async (
   request: Request,
   maxBytes = DEFAULT_MAX_JSON_BYTES
-): Promise<Record<string, unknown>> => {
+): Promise<Record<string, unknown> | Response> => {
+  let buffer: ArrayBuffer | null;
   try {
-    const buffer = await readLimitedBody(request, maxBytes);
-    if (!buffer) {
-      return {};
-    }
-    const body = JSON.parse(new TextDecoder().decode(buffer));
+    buffer = await readLimitedBody(request, maxBytes);
+  } catch {
+    return fail(400, "Invalid JSON body.");
+  }
+  if (buffer === null) {
+    return fail(413, "Request body is too large.");
+  }
+  const text = new TextDecoder().decode(buffer).trim();
+  if (!text) {
+    return {};
+  }
+  try {
+    const body = JSON.parse(text);
     return body && typeof body === "object" && !Array.isArray(body)
       ? (body as Record<string, unknown>)
-      : {};
+      : fail(400, "Invalid JSON body.");
   } catch {
-    return {};
+    return fail(400, "Invalid JSON body.");
   }
 };

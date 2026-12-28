@@ -1,10 +1,11 @@
 import type { APIRoute } from "astro";
 
-import { nowMs, requireUser, unavailable } from "../../../../../server/accounts";
-import { toHex } from "../../../../../server/authCore";
-import { limitVisitor } from "../../../../../server/edge";
-import { fail, json } from "../../../../../server/http";
-import { shareStore } from "../../../../../server/shares";
+import { nowMs, requireUser, unavailable } from "../../../../../server/accounts.ts";
+import { toHex } from "../../../../../server/authCore.ts";
+import { limitVisitor } from "../../../../../server/edge.ts";
+import { fail, json } from "../../../../../server/http.ts";
+import { readLimitedBody } from "../../../../../server/img.ts";
+import { shareStore } from "../../../../../server/shares.ts";
 import {
   type ImageInfo,
   imageInfo,
@@ -16,7 +17,7 @@ import {
   SHARE_UPLOAD_WINDOW_MS,
   shareKey,
   shareKeys,
-} from "../../../../../server/sharesCore";
+} from "../../../../../server/sharesCore.ts";
 
 // The images for a link just made. Every part after the first comes first,
 // each with ?part=N while the link waits; the first comes last and puts the
@@ -50,10 +51,11 @@ export const PUT: APIRoute = async (context) => {
   if (length > SHARE_MAX_BYTES) {
     return fail(413, "That image is too large to share. Try a shorter thread.");
   }
-  const bytes = await context.request
-    .arrayBuffer()
-    .then((buffer) => new Uint8Array(buffer))
-    .catch(() => new Uint8Array());
+  const buffer = await readLimitedBody(context.request, SHARE_MAX_BYTES).catch(() => undefined);
+  if (buffer === null) {
+    return fail(413, "That image is too large to share. Try a shorter thread.");
+  }
+  const bytes = buffer ? new Uint8Array(buffer) : new Uint8Array();
   const info = imageInfo(bytes);
   if (!info) {
     return fail(400, "That image can't be shared.");

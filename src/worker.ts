@@ -1,5 +1,3 @@
-import { handle } from "@astrojs/cloudflare/handler";
-
 import { cleanupShares } from "./server/shareCleanup.ts";
 import {
   cleanupThumbnails,
@@ -7,6 +5,22 @@ import {
   type CleanupCursor,
   type CleanupDb,
 } from "./server/thumbnailCleanup.ts";
+
+type FetchHandler = (
+  request: Request,
+  env: Cloudflare.Env,
+  ctx: ExecutionContext
+) => Promise<Response> | Response;
+
+let fetchHandler: FetchHandler = () => {
+  throw new Error("Cloudflare request handler is unavailable outside Workers.");
+};
+try {
+  const cloudflareHandler = await import("@astrojs/cloudflare/handler");
+  fetchHandler = cloudflareHandler.handle as FetchHandler;
+} catch {
+  // Running outside Cloudflare Workers (e.g. Node unit tests).
+}
 
 // Astro's request handler plus the nightly cron (triggers in wrangler.jsonc).
 interface CronEnv {
@@ -17,7 +31,7 @@ interface CronEnv {
 }
 
 export default {
-  fetch: handle,
+  fetch: fetchHandler,
   async scheduled(_controller: unknown, env: CronEnv) {
     if (!env.DB) {
       return;

@@ -1,5 +1,5 @@
-import { randomToken, sha256Hex } from "./authCore";
-import { KEY_PREFIX } from "./expressCore";
+import { randomToken, sha256Hex } from "./authCore.ts";
+import { KEY_PREFIX } from "./expressCore.ts";
 
 // A new key replaces the old one, which stops working. Shown once.
 export const createShortcutKey = async (db: D1Database, userId: string, now: number) => {

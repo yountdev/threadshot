@@ -1,17 +1,17 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
-import { HOUR_MS } from "../../lib/time";
-import { database, nowMs } from "../../server/accounts";
-import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota";
-import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore";
-import { renderImage, RenderError } from "../../server/expressRender";
-import { recordExport, saveThumbnail } from "../../server/history";
-import { cleanExportEntry, isThumbnail } from "../../server/historyCore";
-import { readLimitedBody } from "../../server/img";
-import { shortcutKeyUser, touchShortcutKey } from "../../server/shortcutKeys";
-import { thumbnailStore } from "../../server/thumbnails";
+import { HOUR_MS } from "../../lib/time.ts";
+import { database, nowMs } from "../../server/accounts.ts";
+import { limitVisitor, visitorOf } from "../../server/edge.ts";
+import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota.ts";
+import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore.ts";
+import { renderImage, RenderError } from "../../server/expressRender.ts";
+import { recordExport, saveThumbnail } from "../../server/history.ts";
+import { cleanExportEntry, isThumbnail } from "../../server/historyCore.ts";
+import { readLimitedBody } from "../../server/img.ts";
+import { shortcutKeyUser, touchShortcutKey } from "../../server/shortcutKeys.ts";
+import { thumbnailStore } from "../../server/thumbnails.ts";
+import { workerEnv } from "../../server/workerEnv.ts";
 
 const MAX_EXPRESS_BYTES = 2_000_000;
 
@@ -70,6 +70,7 @@ export const POST: APIRoute = async (context) => {
   if ((await limitVisitor("AUTH_LIMIT", context, `express:${visitor}`)) > 0) {
     return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
   }
+  const env = workerEnv();
   const db = database();
   const store = env.LIMITS as QuotaStore | undefined;
   if (!db || !store || !env.BROWSER) {

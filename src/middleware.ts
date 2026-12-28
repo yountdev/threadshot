@@ -1,4 +1,4 @@
-import { defineMiddleware } from "astro:middleware";
+import type { MiddlewareHandler } from "astro";
 
 const applyHeaders = (headers: Headers) => {
   if (!headers.has("X-Content-Type-Options")) {
@@ -15,7 +15,7 @@ const applyHeaders = (headers: Headers) => {
   }
 };
 
-export const onRequest = defineMiddleware(async (_context, next) => {
+export const onRequest: MiddlewareHandler = async (_context, next) => {
   const response = await next();
   try {
     applyHeaders(response.headers);
@@ -29,4 +29,4 @@ export const onRequest = defineMiddleware(async (_context, next) => {
       headers,
     });
   }
-});
+};

@@ -14,7 +14,11 @@ export const PATCH: APIRoute = async (context) => {
   if ((await limitVisitor("ACCOUNT_LIMIT", context, `passkey:${auth.userId}`)) > 0) {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
-  const name = cleanPasskeyName((await readJson(context.request)).name);
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const name = cleanPasskeyName(body.name);
   if (!name) {
     return fail(400, "Give the passkey a name.");
   }

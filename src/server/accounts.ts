@@ -1,7 +1,6 @@
 import type { APIContext } from "astro";
-import { env } from "cloudflare:workers";
 
-import { DAY_MS, DAY_SECONDS } from "../lib/time";
+import { DAY_MS, DAY_SECONDS } from "../lib/time.ts";
 import {
   CHALLENGE_SECONDS,
   generateRecoveryCodes,
@@ -13,10 +12,11 @@ import {
   sessionCookieName,
   SESSION_DAYS,
   sha256Hex,
-} from "./authCore";
-import { limitVisitor } from "./edge";
-import { fail } from "./http";
-import { isSameOrigin } from "./sameOrigin";
+} from "./authCore.ts";
+import { limitVisitor } from "./edge.ts";
+import { fail } from "./http.ts";
+import { isSameOrigin } from "./sameOrigin.ts";
+import { workerEnv } from "./workerEnv.ts";
 
 export const nowMs = () => Date.now();
 
@@ -25,16 +25,16 @@ export const nowMs = () => Date.now();
 export const unavailable = () =>
   fail(503, "Accounts are unavailable right now. Try again later.");
 
-export const database = () => (env.DB as D1Database | undefined) ?? null;
+export const database = () => (workerEnv().DB as D1Database | undefined) ?? null;
 
 // Authenticated routes only accept same-origin requests, never sibling subdomains.
 export const isAllowedRequest = (context: APIContext): boolean => {
-  if (context.request.method !== "GET") {
-    return isSameOrigin(context.request, context.url);
-  }
   const site = context.request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") {
     return false;
+  }
+  if (context.request.method !== "GET") {
+    return isSameOrigin(context.request, context.url);
   }
   if (site === "same-origin") {
     return true;
@@ -171,7 +171,7 @@ export const takeChallenge = async (db: D1Database, id: unknown) => {
 
 // Lookup hashes for a recovery code: HMAC first when RECOVERY_CODE_KEY is set.
 export const recoveryCodeLookupHashes = (code: string) =>
-  recoveryCodeHashes(code, env.RECOVERY_CODE_KEY || null);
+  recoveryCodeHashes(code, workerEnv().RECOVERY_CODE_KEY || null);
 
 // Replaces every recovery code the user has; returns the new ones, shown once.
 export const recoveryCodeStatements = async (db: D1Database, userId: string) => {
@@ -192,11 +192,13 @@ export const recoveryCodeStatements = async (db: D1Database, userId: string) => 
 
 // Turnstile runs only when a secret is configured (TURNSTILE_SECRET_KEY), so
 // without one the client isn't given a site key to wait on.
-export const turnstileSiteKey = () =>
-  env.TURNSTILE_SECRET_KEY ? ((env.TURNSTILE_SITE_KEY as string | undefined) ?? null) : null;
+export const turnstileSiteKey = () => {
+  const env = workerEnv();
+  return env.TURNSTILE_SECRET_KEY ? ((env.TURNSTILE_SITE_KEY as string | undefined) ?? null) : null;
+};
 
 export const passesTurnstile = async (token: unknown, ip: string | null) => {
-  const secret = env.TURNSTILE_SECRET_KEY;
+  const secret = workerEnv().TURNSTILE_SECRET_KEY;
   if (!secret) {
     return true;
   }

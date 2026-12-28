@@ -1,11 +1,11 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
-import { limitVisitor } from "../../server/edge";
-import { readLimitedBody } from "../../server/img";
-import { isSameOrigin } from "../../server/sameOrigin";
-import { buildName, statsSample, writeStat } from "../../server/stats";
-import { exportDataPoint, isStatsOn, parseExportEvent } from "../../lib/statsEvent";
+import { limitVisitor } from "../../server/edge.ts";
+import { readLimitedBody } from "../../server/img.ts";
+import { isSameOrigin } from "../../server/sameOrigin.ts";
+import { buildName, statsSample, writeStat } from "../../server/stats.ts";
+import { workerEnv } from "../../server/workerEnv.ts";
+import { exportDataPoint, isStatsOn, parseExportEvent } from "../../lib/statsEvent.ts";
 
 const done = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
@@ -16,7 +16,7 @@ export const POST: APIRoute = async (context) => {
   if (!isSameOrigin(request, url)) {
     return new Response(null, { status: 403 });
   }
-  if (!isStatsOn(env.ANALYTICS) || (await limitVisitor("STATS_LIMIT", context))) {
+  if (!isStatsOn(workerEnv().ANALYTICS) || (await limitVisitor("STATS_LIMIT", context))) {
     return done();
   }
   const bytes = await readLimitedBody(request, 1024).catch(() => null);

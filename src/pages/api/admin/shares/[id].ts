@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro";
 
-import { nowMs, unavailable } from "../../../../server/accounts";
-import { fail, json, readJson } from "../../../../server/http";
-import { isAdminAction, runAdminAction } from "../../../../server/shareAdmin";
-import { requireAdmin } from "../../../../server/shares";
-import { isShareId } from "../../../../server/sharesCore";
+import { nowMs, unavailable } from "../../../../server/accounts.ts";
+import { fail, json, readJson } from "../../../../server/http.ts";
+import { isAdminAction, runAdminAction } from "../../../../server/shareAdmin.ts";
+import { requireAdmin } from "../../../../server/shares.ts";
+import { isShareId } from "../../../../server/sharesCore.ts";
 
 export const POST: APIRoute = async (context) => {
   const auth = await requireAdmin(context);
@@ -12,7 +12,11 @@ export const POST: APIRoute = async (context) => {
     return auth;
   }
   const id = context.params.id;
-  const { action } = await readJson(context.request);
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const { action } = body;
   if (!isShareId(id) || !isAdminAction(action)) {
     return fail(400, "Unknown link or action.");
   }

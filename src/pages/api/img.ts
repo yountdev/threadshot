@@ -1,8 +1,7 @@
 import type { APIContext, APIRoute } from "astro";
 
-import { env } from "cloudflare:workers";
-
-import { limitVisitor } from "../../server/edge";
+import { limitVisitor } from "../../server/edge.ts";
+import { workerEnv } from "../../server/workerEnv.ts";
 import {
   ALLOWED_VIDEO_HOST,
   allowedImageType,
@@ -109,7 +108,7 @@ const serve = async (context: APIContext, target: URL) => {
     return response;
   }
 
-  const store = env.MEDIA as R2Bucket | undefined;
+  const store = workerEnv().MEDIA as R2Bucket | undefined;
   const key = await mediaKey(target.href);
 
   if (store) {

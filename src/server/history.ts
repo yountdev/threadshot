@@ -1,6 +1,6 @@
-import { utcDay } from "../lib/time";
-import { nowMs } from "./accounts";
-import { randomToken } from "./authCore";
+import { utcDay } from "../lib/time.ts";
+import { nowMs } from "./accounts.ts";
+import { randomToken } from "./authCore.ts";
 import {
   COUNT_SAVE_SQL,
   type ExportEntry,
@@ -11,8 +11,8 @@ import {
   THUMBNAIL_WINDOW_MS,
   thumbnailKey,
   TRIM_EXPORTS_SQL,
-} from "./historyCore";
-import { deleteThumbnails, thumbnailStore } from "./thumbnails";
+} from "./historyCore.ts";
+import { deleteThumbnails, thumbnailStore } from "./thumbnails.ts";
 
 // Records one finished export, or skips it when history is off or the account
 // has reached today's cap. `thumbnail` says whether one should follow.

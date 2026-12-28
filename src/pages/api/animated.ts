@@ -1,11 +1,11 @@
 import type { APIContext, APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
-import { requireUser } from "../../server/accounts";
-import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota";
-import { createRateLimit } from "../../server/rateLimit";
-import { countAnimated } from "../../server/stats";
+import { requireUser } from "../../server/accounts.ts";
+import { limitVisitor, visitorOf } from "../../server/edge.ts";
+import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota.ts";
+import { createRateLimit } from "../../server/rateLimit.ts";
+import { countAnimated } from "../../server/stats.ts";
+import { workerEnv } from "../../server/workerEnv.ts";
 
 // Animated exports are rendered in the browser and only for signed-in
 // accounts; this hands out permission for one. This isolate-local limit backs
@@ -26,7 +26,7 @@ const unavailable: QuotaResult = { available: false, reason: "site", retryAfter:
 const signIn: QuotaResult = { available: false, reason: "signin", retryAfter: 0 };
 
 const quota = async (context: APIContext, userId: string, spend: boolean) => {
-  const store = env.LIMITS as QuotaStore | undefined;
+  const store = workerEnv().LIMITS as QuotaStore | undefined;
   if (!store) {
     return unavailable;
   }

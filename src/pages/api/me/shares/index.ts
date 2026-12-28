@@ -1,12 +1,11 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
-import { startOfUtcDay } from "../../../../lib/time";
-import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
-import { limitVisitor } from "../../../../server/edge";
-import type { QuotaStore } from "../../../../server/exportQuota";
-import { fail, json, readJson } from "../../../../server/http";
-import { deleteShareImages, deleteSharesSql, type ShareImages, shareStore } from "../../../../server/shares";
+import { startOfUtcDay } from "../../../../lib/time.ts";
+import { nowMs, requireUser, unavailable } from "../../../../server/accounts.ts";
+import { limitVisitor } from "../../../../server/edge.ts";
+import type { QuotaStore } from "../../../../server/exportQuota.ts";
+import { fail, json, readJson } from "../../../../server/http.ts";
+import { deleteShareImages, deleteSharesSql, type ShareImages, shareStore } from "../../../../server/shares.ts";
 import {
   cleanShareEntry,
   newShareId,
@@ -23,7 +22,8 @@ import {
   USER_QUOTA_SQL,
   type ShareRow,
   toShare,
-} from "../../../../server/sharesCore";
+} from "../../../../server/sharesCore.ts";
+import { workerEnv } from "../../../../server/workerEnv.ts";
 
 interface CachedSiteStats {
   site_today: number;
@@ -93,7 +93,11 @@ export const POST: APIRoute = async (context) => {
   if ((await limitVisitor("SHARE_LIMIT", context, auth.userId)) > 0) {
     return fail(429, "Too many links at once. Try again in a minute.");
   }
-  const entry = cleanShareEntry(await readJson(context.request));
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const entry = cleanShareEntry(body);
   if (!entry) {
     return fail(400, "That post can't be shared.");
   }
@@ -112,7 +116,7 @@ export const POST: APIRoute = async (context) => {
       return fail(userRefusal.status, userRefusal.error);
     }
 
-    const kv = env.LIMITS as QuotaStore | undefined;
+    const kv = workerEnv().LIMITS as QuotaStore | undefined;
     const statsKey = `${SITE_STATS_KEY}:${dayStart}`;
     const cached = await readSiteStats(kv, statsKey, now);
     const site: CachedSiteStats =

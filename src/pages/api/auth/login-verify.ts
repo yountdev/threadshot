@@ -29,6 +29,9 @@ export const POST: APIRoute = async (context) => {
   }
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const challenge = await takeChallenge(db, body.challengeId);
     if (!challenge || challenge.kind !== "login") {
       return fail(400, "That took too long. Please try again.");
