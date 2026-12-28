@@ -379,6 +379,92 @@ test("signMastodonMedia signs avatars, cards, photos, and videos with stateless 
   assert.equal(unsigned.post.media[1]?.video, "https://cdn.social.net/clip.mp4");
 });
 
+test("signMastodonMedia enforces the 40-URL cap across concurrent replies and deduplicates shared URLs", async () => {
+  const key = "mastodon-media-signing-key";
+  const now = 1_800_000_000;
+  const sharedAvatar = "https://cdn.social.net/avatars/shared.png";
+  const sharedPhoto = "https://cdn.social.net/media/shared-photo.jpg";
+
+  // 50 concurrent replies: each has a unique avatar (except duplicates of sharedAvatar),
+  // plus unique photos, totaling well over 40 distinct URLs.
+  const replies = Array.from({ length: 50 }, (_, index) => ({
+    id: `reply-${index}`,
+    author: {
+      name: `user-${index}`,
+      handle: `user${index}@social.example`,
+      avatar: index % 10 === 0 ? sharedAvatar : `https://cdn.social.net/avatars/u-${index}.png`,
+      isSquare: true,
+      verified: null,
+    },
+    createdUtc: now + index,
+    html: "",
+    likes: 0,
+    replies: 0,
+    media: [
+      {
+        type: "photo" as const,
+        url: index === 0 || index === 49 ? sharedPhoto : `https://cdn.social.net/media/p-${index}.jpg`,
+        width: 1,
+        height: 1,
+      },
+    ],
+  }));
+
+  const thread = {
+    post: {
+      id: "main",
+      author: {
+        name: "main",
+        handle: "main@social.example",
+        avatar: sharedAvatar,
+        isSquare: true,
+        verified: null,
+      },
+      createdUtc: now,
+      html: "",
+      likes: 0,
+      replies: 50,
+      media: [{ type: "photo" as const, url: sharedPhoto, width: 1, height: 1 }],
+    },
+    replies,
+    sourceUrl: "https://social.example/@main/1",
+  };
+
+  const signed = await signMastodonMedia(thread, { key, ownHost: "threadshot.app", nowSeconds: now });
+
+  const signedUrls = new Set<string>();
+  const unsignedUrls = new Set<string>();
+  const collect = (value: string | undefined) => {
+    if (!value) {
+      return;
+    }
+    if (value.startsWith("/api/img?")) {
+      signedUrls.add(value);
+    } else {
+      unsignedUrls.add(value);
+    }
+  };
+
+  collect(signed.post.author.avatar);
+  signed.post.media.forEach((item) => collect(item.url));
+  for (const reply of signed.replies) {
+    collect(reply.author.avatar);
+    reply.media.forEach((item) => collect(item.url));
+  }
+
+  // Strictly capped at 40 unique signed URLs despite concurrent Promise.all waves.
+  assert.equal(signedUrls.size, 40);
+  assert.ok(unsignedUrls.size > 0);
+
+  // Duplicate URLs share the exact same signed URL even in replies past the 40-URL cap.
+  assert.ok(signed.post.author.avatar?.startsWith("/api/img?"));
+  assert.equal(signed.replies[0]?.author.avatar, signed.post.author.avatar);
+  assert.equal(signed.replies[40]?.author.avatar, signed.post.author.avatar);
+  assert.ok(signed.post.media[0]?.url.startsWith("/api/img?"));
+  assert.equal(signed.replies[0]?.media[0]?.url, signed.post.media[0]?.url);
+  assert.equal(signed.replies[49]?.media[0]?.url, signed.post.media[0]?.url);
+});
+
 test("Mastodon handles are redacted whole", () => {
   const html = applyCensoring("<p>hi @averyveryverylongname@social.example.org and @bob</p>", {
     usernames: false,

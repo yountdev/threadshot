@@ -431,11 +431,11 @@ export const signMastodonMedia = async (
   if (!key) {
     return thread;
   }
-  const signed = new Map<string, string>();
-  const sign = async (raw: string | undefined, kind: MediaKind): Promise<string | undefined> => {
+  const signed = new Map<string, Promise<string>>();
+  const sign = (raw: string | undefined, kind: MediaKind): Promise<string | undefined> => {
     const target = signableMediaTarget(raw, kind, ownHost);
     if (!target) {
-      return raw;
+      return Promise.resolve(raw);
     }
     const cacheKey = `${kind}\n${target.href}`;
     const existing = signed.get(cacheKey);
@@ -443,11 +443,11 @@ export const signMastodonMedia = async (
       return existing;
     }
     if (signed.size >= MAX_MEDIA_URLS) {
-      return raw;
+      return Promise.resolve(raw);
     }
-    const proxied = await signMediaUrl(target, kind, key, { nowSeconds, ttlSeconds });
-    signed.set(cacheKey, proxied);
-    return proxied;
+    const promise = signMediaUrl(target, kind, key, { nowSeconds, ttlSeconds });
+    signed.set(cacheKey, promise);
+    return promise;
   };
 
   const signPost = async (post: XPost): Promise<XPost> => {
