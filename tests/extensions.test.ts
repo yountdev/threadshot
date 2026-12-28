@@ -1,19 +1,30 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { inflateRawSync } from "node:zlib";
 
 import {
+  BADGE_CLEAR_MS,
   BROWSERS,
+  DEFAULT_TITLE,
+  ERROR_TITLE,
   FIREFOX_ID,
   ICON_SIZES,
   backgroundScript,
   extensionFiles,
   manifestFor,
+  safariExtensionFiles,
+  safariInstallerScript,
   zip,
   zipName,
 } from "../scripts/extensions.mjs";
 
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47]);
 const icons = Object.fromEntries(ICON_SIZES.map((size) => [size, PNG]));
 
@@ -38,21 +49,39 @@ const unzip = (archive: Buffer) => {
   return files;
 };
 
-test("Chrome and Edge use a service worker; Firefox an event page with its own id", () => {
+test("Chrome and Edge use a service worker; Firefox an event page; Safari MagicExtension fields", () => {
   for (const browser of ["chrome", "edge"]) {
     const manifest = manifestFor(browser, "3.2.0");
     assert.equal(manifest.manifest_version, 3);
     assert.deepEqual(manifest.background, { service_worker: "background.js" });
     assert.equal("browser_specific_settings" in manifest, false);
+    assert.match(String(manifest.description), /Mastodon/);
   }
-  const firefox = manifestFor("firefox", "3.2.0");
+  const firefox = manifestFor("firefox", "3.2.0") as Record<string, any>;
   assert.deepEqual(firefox.background, { scripts: ["background.js"] });
   assert.equal(firefox.browser_specific_settings.gecko.id, FIREFOX_ID);
   assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, "128.0");
+  assert.match(String(firefox.description), /Mastodon/);
+
+  const safari = manifestFor("safari", "3.2.0") as Record<string, any>;
+  assert.equal(safari.manifest_version, 3);
+  assert.equal(safari.version, "3.2.0");
+  assert.equal(safari.action.default_title, DEFAULT_TITLE);
+  assert.deepEqual(safari.icon_variants, [{ any: "symbol:camera.fill" }]);
+  assert.deepEqual(safari.action.icon_variants, [{ any: "symbol:camera.fill" }]);
+  assert.deepEqual(safari.background, {
+    preferred_environment: ["document"],
+    scripts: ["background.js"],
+    type: "module",
+  });
+  assert.match(safari.browser_specific_settings.safari.prompt, /camera/);
+  assert.equal(safari.description, firefox.description);
+
   assert.throws(() => manifestFor("opera", "1.0"));
 });
 
-test("the extensions ask only for the clicked tab", () => {
+test("the extensions ask only for the clicked tab across all four browsers", () => {
+  assert.deepEqual([...BROWSERS], ["chrome", "edge", "firefox", "safari"]);
   for (const browser of BROWSERS) {
     const manifest = manifestFor(browser, "1.0") as Record<string, unknown>;
     assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
@@ -60,13 +89,45 @@ test("the extensions ask only for the clicked tab", () => {
   }
 });
 
+interface MockDocument {
+  querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null;
+}
+
+const makeDoc = (signals: {
+  mastodonRoot?: boolean;
+  initialState?: boolean;
+  activityLink?: boolean;
+  generator?: string;
+}): MockDocument => ({
+  querySelector: (selector: string) => {
+    if (selector.includes("#mastodon") && signals.mastodonRoot) {
+      return { getAttribute: () => null };
+    }
+    if (selector.includes("script#initial-state") && signals.initialState) {
+      return { getAttribute: () => null };
+    }
+    if (selector.includes("application/activity+json") && signals.activityLink) {
+      return { getAttribute: () => null };
+    }
+    if (selector.includes('meta[name="generator"]') && signals.generator) {
+      return { getAttribute: (name: string) => (name === "content" ? signals.generator! : null) };
+    }
+    return null;
+  },
+});
+
 // Runs the script the button injects, on a page at `href`.
-const clickOn = (href: string) => {
+const clickOn = (href: string, doc?: MockDocument, useBrowserGlobal = false) => {
   const opened: string[] = [];
   const alerts: string[] = [];
   let injected: (() => void) | undefined;
   const api = {
-    action: { onClicked: { addListener: (listener: (tab: { id: number }) => void) => listener({ id: 1 }) } },
+    action: {
+      onClicked: { addListener: (listener: (tab: { id: number }) => void) => listener({ id: 1 }) },
+      setBadgeText: () => {},
+      setBadgeBackgroundColor: () => {},
+      setTitle: () => {},
+    },
     scripting: {
       executeScript: async ({ func, world }: { func: () => void; world: string }) => {
         assert.equal(world, "MAIN");
@@ -74,7 +135,12 @@ const clickOn = (href: string) => {
       },
     },
   };
-  runInNewContext(backgroundScript(), { chrome: api, console });
+  runInNewContext(backgroundScript(), {
+    ...(useBrowserGlobal ? { browser: api } : { chrome: api }),
+    console,
+    setTimeout,
+    clearTimeout,
+  });
   const location = new URL(href);
   const page = {
     location,
@@ -84,18 +150,30 @@ const clickOn = (href: string) => {
       return {};
     },
   };
-  runInNewContext(`(${String(injected)})()`, { ...page, window: page, URLSearchParams });
+  runInNewContext(`(${String(injected)})()`, {
+    ...page,
+    window: page,
+    URL,
+    URLSearchParams,
+    ...(doc ? { document: doc } : {}),
+  });
   return { opened, alerts };
 };
 
-test("the button opens the editor for posts on X, Bluesky and Hacker News", () => {
-  assert.deepEqual(clickOn("https://x.com/jack/status/20").opened, ["https://threadshot.app/generate?x=20"]);
-  assert.deepEqual(clickOn("https://bsky.app/profile/Jay.bsky.team/post/3abc").opened, [
-    "https://threadshot.app/generate?bsky=jay.bsky.team%2F3abc",
-  ]);
-  assert.deepEqual(clickOn("https://news.ycombinator.com/item?id=8863").opened, [
-    "https://threadshot.app/generate?hn=8863",
-  ]);
+test("the button opens the editor for posts on X, Bluesky and Hacker News (including Safari browser API)", () => {
+  for (const useBrowserGlobal of [false, true]) {
+    assert.deepEqual(clickOn("https://x.com/jack/status/20", undefined, useBrowserGlobal).opened, [
+      "https://threadshot.app/generate?x=20",
+    ]);
+    assert.deepEqual(
+      clickOn("https://bsky.app/profile/Jay.bsky.team/post/3abc", undefined, useBrowserGlobal).opened,
+      ["https://threadshot.app/generate?bsky=jay.bsky.team%2F3abc"]
+    );
+    assert.deepEqual(
+      clickOn("https://news.ycombinator.com/item?id=8863", undefined, useBrowserGlobal).opened,
+      ["https://threadshot.app/generate?hn=8863"]
+    );
+  }
 });
 
 test("off a post, the button says to click it, not a bookmark", () => {
@@ -105,14 +183,216 @@ test("off a post, the button says to click it, not a bookmark", () => {
   assert.doesNotMatch(backgroundScript(), /this bookmark/);
 });
 
-test("each zip holds one extension at its root", () => {
-  for (const browser of BROWSERS) {
+test("Mastodon and Fediverse post pages open the editor when verified by DOM signals", () => {
+  const cases: Array<[string, MockDocument, string]> = [
+    [
+      "https://mastodon.social/@Gargron/117705421795665436",
+      makeDoc({ mastodonRoot: true }),
+      "https://threadshot.app/generate?mastodon=mastodon.social%2F117705421795665436",
+    ],
+    [
+      "https://social.example.org/@alice@other.social/12345/",
+      makeDoc({ initialState: true }),
+      "https://threadshot.app/generate?mastodon=social.example.org%2F12345",
+    ],
+    [
+      "https://fed.custom.dev/web/statuses/98765",
+      makeDoc({ generator: "Mastodon 4.3.0" }),
+      "https://threadshot.app/generate?mastodon=fed.custom.dev%2F98765",
+    ],
+    [
+      "https://gts.custom.dev/@bob/statuses/01HABCDEF",
+      makeDoc({ activityLink: true }),
+      "https://threadshot.app/generate?mastodon=gts.custom.dev%2F01HABCDEF",
+    ],
+    [
+      "https://pl.custom.dev/notice/AbC123",
+      makeDoc({ generator: "Pleroma 2.6" }),
+      "https://threadshot.app/generate?mastodon=pl.custom.dev%2FAbC123",
+    ],
+    [
+      "https://custom.social/users/alice/statuses/42",
+      makeDoc({ activityLink: true }),
+      "https://threadshot.app/generate?mastodon=custom.social%2F42",
+    ],
+  ];
+  for (const [href, doc, expected] of cases) {
+    const result = clickOn(href, doc);
+    assert.deepEqual(result.opened, [expected], href);
+    assert.deepEqual(result.alerts, [], href);
+  }
+});
+
+test("Mastodon non-post pages alert specifically for Mastodon", () => {
+  const { opened, alerts } = clickOn(
+    "https://social.custom.dev/@alice",
+    makeDoc({ mastodonRoot: true })
+  );
+  assert.deepEqual(opened, []);
+  assert.deepEqual(alerts, [
+    "Open a post on Mastodon first, then click the Threadshot button again.",
+  ]);
+});
+
+test("unrelated sites and non-public/non-HTTPS URLs are not treated as Mastodon posts", () => {
+  const unrelated = clickOn("https://example.org/@alice/12345", makeDoc({}));
+  assert.deepEqual(unrelated.opened, []);
+  assert.deepEqual(unrelated.alerts, [
+    "Open a post on Reddit, X, Hacker News, Bluesky or Mastodon first, then click the Threadshot button again.",
+  ]);
+
+  const doc = makeDoc({ mastodonRoot: true, activityLink: true, generator: "Mastodon 4.3" });
+  for (const rejected of [
+    "http://mastodon.social/@Gargron/123",
+    "https://localhost/@alice/123",
+    "https://127.0.0.1/@alice/123",
+    "https://router.local/@alice/123",
+    "https://mastodon.social:8443/@alice/123",
+    "https://user:pass@mastodon.social/@alice/123",
+    "https://threadshot.app/@alice/123",
+  ]) {
+    const result = clickOn(rejected, doc);
+    assert.deepEqual(result.opened, [], rejected);
+    assert.equal(result.alerts.length, 1, rejected);
+    assert.match(result.alerts[0], /Reddit, X, Hacker News, Bluesky or Mastodon/, rejected);
+  }
+});
+
+test("restricted pages show temporary tab-scoped badge and tooltip feedback", async () => {
+  let clickListener: ((tab: { id: number }) => Promise<void>) | undefined;
+  const calls: Array<{ method: string; details: Record<string, unknown> }> = [];
+  const timeouts: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
+  const errors: string[] = [];
+
+  const api = {
+    action: {
+      onClicked: {
+        addListener: (listener: (tab: { id: number }) => Promise<void>) => {
+          clickListener = listener;
+        },
+      },
+      setBadgeText: async (details: Record<string, unknown>) => {
+        calls.push({ method: "setBadgeText", details: { ...details } });
+      },
+      setBadgeBackgroundColor: async (details: Record<string, unknown>) => {
+        calls.push({ method: "setBadgeBackgroundColor", details: { ...details } });
+      },
+      setTitle: async (details: Record<string, unknown>) => {
+        calls.push({ method: "setTitle", details: { ...details } });
+      },
+    },
+    scripting: {
+      executeScript: async () => {
+        throw new Error("Cannot access a chrome:// URL");
+      },
+    },
+  };
+
+  runInNewContext(backgroundScript(), {
+    chrome: api,
+    console: { error: (message: string) => errors.push(message) },
+    setTimeout: (fn: () => void, ms: number) => {
+      const entry = { fn, ms, cleared: false };
+      timeouts.push(entry);
+      return entry;
+    },
+    clearTimeout: (entry: { cleared: boolean }) => {
+      if (entry) entry.cleared = true;
+    },
+  });
+
+  assert.ok(clickListener);
+  await clickListener({ id: 42 });
+
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /chrome:\/\/ URL/);
+  assert.deepEqual(calls, [
+    { method: "setBadgeText", details: { tabId: 42, text: "" } },
+    { method: "setTitle", details: { tabId: 42, title: DEFAULT_TITLE } },
+    { method: "setBadgeText", details: { tabId: 42, text: "!" } },
+    { method: "setBadgeBackgroundColor", details: { tabId: 42, color: "#dc2626" } },
+    { method: "setTitle", details: { tabId: 42, title: ERROR_TITLE } },
+  ]);
+  assert.equal(timeouts.length, 1);
+  assert.equal(timeouts[0].ms, BADGE_CLEAR_MS);
+
+  // A second click resets the timer cleanly.
+  await clickListener({ id: 42 });
+  assert.equal(timeouts[0].cleared, true);
+  assert.equal(timeouts.length, 2);
+  assert.equal(timeouts[1].cleared, false);
+
+  // When the 4-second timer fires, badge clears and default title is restored.
+  calls.length = 0;
+  timeouts[1].fn();
+  assert.deepEqual(calls, [
+    { method: "setBadgeText", details: { tabId: 42, text: "" } },
+    { method: "setTitle", details: { tabId: 42, title: DEFAULT_TITLE } },
+  ]);
+});
+
+test("badge feedback works without setBadgeBackgroundColor and ignores closed-tab errors", async () => {
+  let clickListener: ((tab: { id: number }) => Promise<void>) | undefined;
+  const calls: Array<{ method: string; details: Record<string, unknown> }> = [];
+  const timeouts: Array<{ fn: () => void; ms: number }> = [];
+  let tabClosed = false;
+
+  const api = {
+    action: {
+      onClicked: {
+        addListener: (listener: (tab: { id: number }) => Promise<void>) => {
+          clickListener = listener;
+        },
+      },
+      setBadgeText: async (details: Record<string, unknown>) => {
+        if (tabClosed) throw new Error("No tab with id");
+        calls.push({ method: "setBadgeText", details: { ...details } });
+      },
+      setTitle: async (details: Record<string, unknown>) => {
+        if (tabClosed) throw new Error("No tab with id");
+        calls.push({ method: "setTitle", details: { ...details } });
+      },
+    },
+    scripting: {
+      executeScript: async () => {
+        throw new Error("Restricted page");
+      },
+    },
+  };
+
+  runInNewContext(backgroundScript(), {
+    browser: api,
+    console: { error: () => {} },
+    setTimeout: (fn: () => void, ms: number) => {
+      const entry = { fn, ms };
+      timeouts.push(entry);
+      return entry;
+    },
+    clearTimeout: () => {},
+  });
+
+  assert.ok(clickListener);
+  await clickListener({ id: 7 });
+  assert.deepEqual(calls, [
+    { method: "setBadgeText", details: { tabId: 7, text: "" } },
+    { method: "setTitle", details: { tabId: 7, title: DEFAULT_TITLE } },
+    { method: "setBadgeText", details: { tabId: 7, text: "!" } },
+    { method: "setTitle", details: { tabId: 7, title: ERROR_TITLE } },
+  ]);
+
+  // Simulate tab closed before 4-second cleanup timer fires.
+  tabClosed = true;
+  assert.doesNotThrow(() => timeouts[0].fn());
+  await Promise.resolve();
+});
+
+test("each Chrome, Edge, and Firefox zip holds one extension at its root", () => {
+  for (const browser of ["chrome", "edge", "firefox"]) {
     const files = unzip(zip(extensionFiles(browser, "3.2.0", icons)));
-    assert.deepEqual(Object.keys(files).sort(), [
-      "background.js",
-      ...ICON_SIZES.map((size) => `icons/icon-${size}.png`),
-      "manifest.json",
-    ].sort());
+    assert.deepEqual(
+      Object.keys(files).sort(),
+      ["background.js", ...ICON_SIZES.map((size) => `icons/icon-${size}.png`), "manifest.json"].sort()
+    );
     const manifest = JSON.parse(files["manifest.json"].data.toString("utf8"));
     assert.equal(manifest.version, "3.2.0");
     assert.equal(files["background.js"].data.toString("utf8"), backgroundScript());
@@ -120,11 +400,122 @@ test("each zip holds one extension at its root", () => {
   }
 });
 
+test("Safari zip holds generated files under threadshot-safari-extension/ with executable install.sh", () => {
+  const readme = readFileSync(join(REPO_ROOT, "extension", "README.md"));
+  const installScript = readFileSync(join(REPO_ROOT, "extension", "install.sh"));
+  const entries = safariExtensionFiles("3.85.0", { readme, installScript }).map((entry) => ({
+    ...entry,
+    name: `threadshot-safari-extension/${entry.name}`,
+  }));
+  const files = unzip(zip(entries));
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    [
+      "threadshot-safari-extension/README.md",
+      "threadshot-safari-extension/background.js",
+      "threadshot-safari-extension/install.sh",
+      "threadshot-safari-extension/manifest.json",
+    ].sort()
+  );
+  assert.equal(files["threadshot-safari-extension/install.sh"].mode, 0o100755);
+  assert.equal(files["threadshot-safari-extension/background.js"].mode, 0o100644);
+  assert.equal(files["threadshot-safari-extension/manifest.json"].mode, 0o100644);
+  assert.equal(files["threadshot-safari-extension/README.md"].mode, 0o100644);
+  const manifest = JSON.parse(
+    files["threadshot-safari-extension/manifest.json"].data.toString("utf8")
+  );
+  assert.equal(manifest.version, "3.85.0");
+  assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
+  assert.equal(
+    files["threadshot-safari-extension/background.js"].data.toString("utf8"),
+    backgroundScript()
+  );
+  assert.equal(zipName("safari", "3.85.0"), "threadshot-safari-extension-v3.85.0.zip");
+});
+
+test("safariInstallerScript produces valid POSIX sh and embeds exact files", () => {
+  const installScript = readFileSync(join(REPO_ROOT, "extension", "install.sh"), "utf8");
+  const installer = safariInstallerScript({ version: "3.85.0", installScript });
+  assert.doesNotMatch(installer, /archive\.tar\.gz/);
+  assert.doesNotMatch(installer, /tar -xzf/);
+
+  const workDir = mkdtempSync(join(tmpdir(), "threadshot-installer-test-"));
+  try {
+    const scriptPath = join(workDir, "extension.sh");
+    writeFileSync(scriptPath, installer);
+    execFileSync("sh", ["-n", scriptPath]);
+
+    // Verify extraction by substituting a fake install.sh that copies extracted files out.
+    const outDir = join(workDir, "extracted");
+    mkdirSync(outDir);
+    const probeInstaller = safariInstallerScript({
+      version: "3.85.0",
+      installScript: `#!/bin/sh\ncp "$(dirname "$0")/background.js" "$(dirname "$0")/manifest.json" "${outDir}/"\n`,
+    });
+    execFileSync("sh", ["-c", probeInstaller]);
+    assert.equal(readFileSync(join(outDir, "background.js"), "utf8"), backgroundScript());
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(outDir, "manifest.json"), "utf8")),
+      manifestFor("safari", "3.85.0")
+    );
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test("extension/install.sh upgrades both background.js and manifest.json", () => {
+  const workDir = mkdtempSync(join(tmpdir(), "threadshot-safari-upgrade-"));
+  try {
+    const fakeHome = join(workDir, "home");
+    const magicDir = join(
+      fakeHome,
+      "Library/Containers/com.apple.Safari/Data/Library/Safari/MagicExtensions"
+    );
+    const installedDir = join(magicDir, "Threadshot-ABCD");
+    const bundleDir = join(workDir, "bundle");
+    mkdirSync(installedDir, { recursive: true });
+    mkdirSync(bundleDir, { recursive: true });
+
+    const installScript = readFileSync(join(REPO_ROOT, "extension", "install.sh"), "utf8");
+    const newManifest = JSON.stringify(manifestFor("safari", "3.85.0"), null, 2) + "\n";
+    const oldManifest = JSON.stringify(manifestFor("safari", "1.2"), null, 2) + "\n";
+    const newBg = backgroundScript();
+
+    writeFileSync(join(bundleDir, "install.sh"), installScript);
+    chmodSync(join(bundleDir, "install.sh"), 0o755);
+    writeFileSync(join(bundleDir, "background.js"), newBg);
+    writeFileSync(join(bundleDir, "manifest.json"), newManifest);
+
+    // Existing installation has up-to-date background.js but outdated manifest.json.
+    writeFileSync(join(installedDir, "background.js"), newBg);
+    writeFileSync(join(installedDir, "manifest.json"), oldManifest);
+
+    const firstRun = execFileSync(join(bundleDir, "install.sh"), {
+      env: { ...process.env, HOME: fakeHome },
+      encoding: "utf8",
+    });
+    assert.match(firstRun, /Installed to/);
+    assert.equal(readFileSync(join(installedDir, "manifest.json"), "utf8"), newManifest);
+    assert.equal(readFileSync(join(installedDir, "background.js"), "utf8"), newBg);
+
+    // Running again when both match reports up to date.
+    const secondRun = execFileSync(join(bundleDir, "install.sh"), {
+      env: { ...process.env, HOME: fakeHome },
+      encoding: "utf8",
+    });
+    assert.match(secondRun, /Already up to date/);
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
 test("zip keeps a script executable", () => {
-  const files = unzip(zip([
-    { name: "a/install.sh", data: "#!/bin/sh\n", executable: true },
-    { name: "a/README.md", data: "# Hi\n" },
-  ]));
+  const files = unzip(
+    zip([
+      { name: "a/install.sh", data: "#!/bin/sh\n", executable: true },
+      { name: "a/README.md", data: "# Hi\n" },
+    ])
+  );
   assert.equal(files["a/install.sh"].mode, 0o100755);
   assert.equal(files["a/README.md"].mode, 0o100644);
   assert.equal(files["a/README.md"].data.toString(), "# Hi\n");

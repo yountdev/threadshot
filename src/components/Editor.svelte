@@ -6,8 +6,9 @@
 
   import {
     BOOKMARK_ACK,
+    BOOKMARK_HANDOFF_TIMEOUT_MS,
     BOOKMARK_MESSAGE,
-    REDDIT_ORIGINS,
+    isRedditOrigin,
   } from "../lib/bookmarklet";
   import { countBotComments } from "../lib/bots";
   import { credentials } from "../lib/credentials.svelte";
@@ -179,26 +180,41 @@
 
   // Only pages on reddit.com may send data, and only a well-formed thread is used.
   $effect(() => {
-    if (!isFromBookmark) {
+    if (!isFromBookmark || window.location.hash.startsWith(THREAD_FRAGMENT)) {
       return;
     }
+    if (!bookmarkNonce) {
+      errorMessage = "Did not receive a thread from Reddit. Try sending it again.";
+      isLoading = false;
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      errorMessage = "Timed out waiting for the thread from Reddit. Try sending it again.";
+      isLoading = false;
+    }, BOOKMARK_HANDOFF_TIMEOUT_MS);
     const onMessage = (event: MessageEvent) => {
       if (
-        !REDDIT_ORIGINS.has(event.origin) ||
+        !isRedditOrigin(event.origin) ||
         event.data?.type !== BOOKMARK_MESSAGE ||
-        !bookmarkNonce ||
         event.data.nonce !== bookmarkNonce ||
         !isRawThread(event.data.data)
       ) {
         return;
       }
+      window.clearTimeout(timeout);
       // Older bookmarks send no pictures, which is fine.
       receivedIcons = isUserIcons(event.data.users) ? event.data.users : {};
       received = event.data.data;
-      event.source?.postMessage(BOOKMARK_ACK, { targetOrigin: event.origin });
+      event.source?.postMessage(
+        { type: BOOKMARK_ACK, nonce: bookmarkNonce },
+        { targetOrigin: event.origin }
+      );
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("message", onMessage);
+    };
   });
 
   $effect(() => {
