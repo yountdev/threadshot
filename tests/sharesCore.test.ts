@@ -54,7 +54,7 @@ const png = (width: number, height: number, chunk = "IHDR") => {
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const view = new DataView(bytes.buffer);
   view.setUint32(8, 13);
-  bytes.set([...chunk].map((c) => c.charCodeAt(0)), 12);
+  bytes.set([...chunk].map((char) => char.charCodeAt(0)), 12);
   view.setUint32(16, width);
   view.setUint32(20, height);
   return bytes;

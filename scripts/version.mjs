@@ -16,13 +16,23 @@ import { fileURLToPath } from "node:url";
 import { repository } from "./repository.mjs";
 
 const FIRST_COMMIT = "f8e8e00891d3186f050cae44b548bb3cbb8e9f78";
+/** @type {[number, number, number]} */
 const FIRST_VERSION = [2, 0, 0];
 
+/**
+ * @param {string} cwd
+ * @param {...string} args
+ */
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
 
 const CONVENTIONAL = /^(\w+)(?:\([^)]*\))?(!)?:/;
 
+/**
+ * @param {[number, number, number]} version
+ * @param {string} message
+ * @returns {[number, number, number]}
+ */
 const bump = ([major, minor, patch], message) => {
   const [, type, bang] = CONVENTIONAL.exec(message) ?? [];
   if (bang || /^BREAKING[ -]CHANGE:/m.test(message)) {
@@ -33,6 +43,10 @@ const bump = ([major, minor, patch], message) => {
     : [major, minor, patch + 1];
 };
 
+/**
+ * @param {string} cwd
+ * @param {string} commit
+ */
 const commitMessages = (cwd, commit) =>
   git(
     cwd,
@@ -47,9 +61,14 @@ const commitMessages = (cwd, commit) =>
     .map((message) => message.trim())
     .filter(Boolean);
 
+/**
+ * @param {string} cwd
+ * @param {string} commit
+ */
 const countFrom = (cwd, commit) =>
   commitMessages(cwd, commit).reduce(bump, FIRST_VERSION).join(".");
 
+/** @param {string} cwd */
 const hasFullHistory = (cwd) => {
   try {
     return (
@@ -63,6 +82,12 @@ const hasFullHistory = (cwd) => {
 
 // A CI checkout can be shallow or have no .git at all, so a partial history
 // would undercount. Commits alone are enough here, which keeps this clone small.
+/**
+ * @template T
+ * @param {string} cwd
+ * @param {(dir: string) => T} run
+ * @returns {T}
+ */
 const withHistory = (cwd, run) => {
   if (hasFullHistory(cwd)) {
     return run(cwd);
@@ -75,7 +100,7 @@ const withHistory = (cwd, run) => {
       "--quiet",
       "--bare",
       "--filter=tree:0",
-      repository().cloneUrl,
+      repository(undefined, undefined).cloneUrl,
       "."
     );
     return run(dir);
@@ -88,6 +113,10 @@ const MAIN_REFS = ["refs/remotes/origin/main", "refs/heads/main"];
 
 // The titles of the feat commits a branch has that main doesn't, oldest first,
 // so a preview says what it is for.
+/**
+ * @param {string} cwd
+ * @param {string} commit
+ */
 const featuresFrom = (cwd, commit) => {
   const main = MAIN_REFS.find((ref) => {
     try {
@@ -103,11 +132,12 @@ const featuresFrom = (cwd, commit) => {
   const titles = git(cwd, "log", "--reverse", "--no-merges", "--format=%s", `${main}..${commit}`)
     .split("\n")
     .map((subject) => /^feat(?:\([^)]*\))?!?:\s*(.+)$/.exec(subject)?.[1])
-    .filter(Boolean)
+    .filter((title) => typeof title === "string")
     .map((title) => title[0].toUpperCase() + title.slice(1));
   return titles.length ? titles.join(" · ") : null;
 };
 
+/** @param {string} cwd */
 const currentBranch = (cwd) => {
   if (process.env.WORKERS_CI_BRANCH) {
     return process.env.WORKERS_CI_BRANCH;
@@ -120,6 +150,10 @@ const currentBranch = (cwd) => {
 };
 
 // The version, and on a branch other than main, the features it previews.
+/**
+ * @param {string | undefined} commit
+ * @param {string} [cwd]
+ */
 export const buildInfo = (commit, cwd = process.cwd()) => {
   if (!commit) {
     return { version: null, features: null };
@@ -131,11 +165,16 @@ export const buildInfo = (commit, cwd = process.cwd()) => {
       features: branch && branch !== "main" ? featuresFrom(dir, commit) : null,
     }));
   } catch (error) {
-    console.warn(`Could not read the build's history: ${error.message}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`Could not read the build's history: ${message}`);
     return { version: null, features: null };
   }
 };
 
+/**
+ * @param {string | undefined} commit
+ * @param {string} [cwd]
+ */
 export const versionAt = (commit, cwd = process.cwd()) =>
   buildInfo(commit, cwd).version;
 

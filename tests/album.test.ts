@@ -7,10 +7,10 @@ test("walks gallery order and skips items with no picture", () => {
   const items = albumItems({
     gallery_data: { items: [{ media_id: "second" }, { media_id: "missing" }, { media_id: "first" }] },
     media_metadata: {
-      first: { s: { u: "https://i.redd.it/first.jpg" } },
-      second: { s: { gif: "https://i.redd.it/second.gif", mp4: "https://i.redd.it/second.mp4" } },
+      first: { "s": { "u": "https://i.redd.it/first.jpg" } },
+      second: { "s": { gif: "https://i.redd.it/second.gif", mp4: "https://i.redd.it/second.mp4" } },
       missing: {},
-      extra: { s: { u: "https://i.redd.it/extra.jpg" } },
+      extra: { "s": { "u": "https://i.redd.it/extra.jpg" } },
     },
   });
   assert.deepEqual(
@@ -22,9 +22,9 @@ test("walks gallery order and skips items with no picture", () => {
 test("falls back to metadata order when the gallery list is absent and skips mp4-only items", () => {
   const items = albumItems({
     media_metadata: {
-      one: { s: { u: "https://preview.redd.it/one.jpg" } },
-      two: { s: { mp4: "https://preview.redd.it/two.mp4" } },
-      three: { s: { gif: "https://i.redd.it/three.gif", mp4: "https://preview.redd.it/three.mp4" } },
+      one: { "s": { "u": "https://preview.redd.it/one.jpg" } },
+      two: { "s": { mp4: "https://preview.redd.it/two.mp4" } },
+      three: { "s": { gif: "https://i.redd.it/three.gif", mp4: "https://preview.redd.it/three.mp4" } },
     },
   });
   assert.deepEqual(items.map((item) => [item.id, item.url]), [
@@ -37,9 +37,9 @@ test("falls back to metadata order when the gallery list is absent and skips mp4
 test("keeps an animated item's MP4 copy from Reddit's hosts only", () => {
   const items = albumItems({
     media_metadata: {
-      moving: { s: { gif: "https://i.redd.it/a.gif", mp4: "https://preview.redd.it/a.gif?format=mp4&s=x" } },
-      crafted: { s: { gif: "https://i.redd.it/b.gif", mp4: "https://attacker.example/b.mp4" } },
-      still: { s: { u: "https://preview.redd.it/c.jpg" } },
+      moving: { "s": { gif: "https://i.redd.it/a.gif", mp4: "https://preview.redd.it/a.gif?format=mp4&s=x" } },
+      crafted: { "s": { gif: "https://i.redd.it/b.gif", mp4: "https://attacker.example/b.mp4" } },
+      still: { "s": { "u": "https://preview.redd.it/c.jpg" } },
     },
   });
   assert.deepEqual(items.map((item) => item.video), [

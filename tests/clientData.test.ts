@@ -301,10 +301,10 @@ test("shownThread sorts X replies, filters bots, builds pick trees, and collects
     []
   );
   assert.deepEqual(
-    shownComments(comments, { showComments: true, hideBots: true, topLevelComments: 2 }).map((c) => c.id),
+    shownComments(comments, { showComments: true, hideBots: true, topLevelComments: 2 }).map((comment) => comment.id),
     ["c1", "c2"]
   );
-  assert.deepEqual(redditPickTree(comments, true).map((n) => n.id), ["c1", "c2", "c3"]);
+  assert.deepEqual(redditPickTree(comments, true).map((node) => node.id), ["c1", "c2", "c3"]);
 
   // Visible author IDs with default limits (topLevel: 2, replies: 1, depth: 1)
   assert.deepEqual(
