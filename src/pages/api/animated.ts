@@ -1,9 +1,8 @@
 import type { APIContext, APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
 import { requireUser } from "../../server/accounts";
-import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota";
+import { clientIpOf, limitVisitor } from "../../server/edge";
+import { checkQuota, type QuotaDb, type QuotaResult } from "../../server/exportQuota";
 import { createRateLimit } from "../../server/rateLimit";
 import { countAnimated } from "../../server/stats";
 
@@ -25,23 +24,24 @@ const json = (body: QuotaResult, status = 200) =>
 const unavailable: QuotaResult = { available: false, reason: "site", retryAfter: 3600 };
 const signIn: QuotaResult = { available: false, reason: "signin", retryAfter: 0 };
 
-const quota = async (context: APIContext, userId: string, spend: boolean) => {
-  const store = env.LIMITS as QuotaStore | undefined;
-  if (!store) {
-    return unavailable;
-  }
+type Auth = Exclude<Awaited<ReturnType<typeof requireUser>>, Response>;
+
+const quota = async (context: APIContext, auth: Auth, spend: boolean) => {
   try {
-    return await checkQuota(store, userId, { spend, visitor: visitorOf(context) });
+    return await checkQuota(auth.db as unknown as QuotaDb, auth.userId, {
+      spend,
+      visitor: clientIpOf(context),
+    });
   } catch {
     return unavailable;
   }
 };
 
-// The signed-in user's id, or the reply to send.
-const userOf = async (context: APIContext) => {
+// The signed-in user's auth context, or the reply to send.
+const authOf = async (context: APIContext): Promise<Auth | Response> => {
   const auth = await requireUser(context);
   if (!(auth instanceof Response)) {
-    return auth.userId;
+    return auth;
   }
   if (auth.status === 401) {
     return json(signIn, 401);
@@ -51,27 +51,28 @@ const userOf = async (context: APIContext) => {
 
 // Whether an animated export is available now, without spending one.
 export const GET: APIRoute = async (context) => {
-  const userId = await userOf(context);
-  if (userId instanceof Response) {
-    return userId;
+  const auth = await authOf(context);
+  if (auth instanceof Response) {
+    return auth;
   }
-  const result = await quota(context, userId, false);
+  const result = await quota(context, auth, false);
   return json(result, result.available ? 200 : 429);
 };
 
 const spend = async (context: APIContext): Promise<QuotaResult | Response> => {
-  const userId = await userOf(context);
-  if (userId instanceof Response) {
-    return userId;
+  const auth = await authOf(context);
+  if (auth instanceof Response) {
+    return auth;
   }
+  const clientIp = clientIpOf(context);
   const retryAfter =
-    isLimited(userId) ||
-    (await limitVisitor("ANIMATED_EXPORT_LIMIT", context, userId)) ||
-    (await limitVisitor("ANIMATED_EXPORT_LIMIT", context));
+    isLimited(auth.userId) ||
+    (await limitVisitor("ANIMATED_EXPORT_LIMIT", context, auth.userId)) ||
+    (clientIp !== null ? await limitVisitor("ANIMATED_EXPORT_LIMIT", context, clientIp) : 0);
   if (retryAfter) {
     return { available: false, reason: "account", retryAfter };
   }
-  return quota(context, userId, true);
+  return quota(context, auth, true);
 };
 
 // Spends one of today's animated exports.

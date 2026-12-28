@@ -291,22 +291,67 @@ export const USER_QUOTA_SQL = `SELECT
   (SELECT COUNT(*) FROM shares WHERE user_id = ?1 AND status IN ${UP_STATUSES} AND expires_at > ?3) AS up,
   EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?1) AS blocked`;
 
-// Site-wide counts read many rows, so they're cached in KV for a while.
+// Site-wide counts computed from the full shares table; used to seed and
+// nightly reconcile the single-row share_site_stats counter table.
 export const SITE_STATS_SQL = `SELECT
   (SELECT COUNT(*) FROM shares WHERE created_at >= ?1) AS site_today,
   (SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0) FROM shares WHERE status IN ${UP_STATUSES})
     + (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE preserved = 1 AND status = 'removed') AS stored`;
-export const SITE_STATS_KEY = "shares:site-stats";
-export const SITE_STATS_TTL_SECONDS = 600;
 
-// The insert re-checks the account's caps, so parallel requests can't pass
-// them together.
+export interface SiteStatsRow {
+  day_start: number;
+  site_today: number;
+  stored_bytes: number;
+}
+
+export const READ_SITE_STATS_SQL = "SELECT day_start, site_today, stored_bytes FROM share_site_stats WHERE id = 1";
+
+// The insert re-checks both the account's caps and the single-row site
+// counters, so parallel requests can't pass them together.
 export const INSERT_SHARE_SQL = `INSERT INTO shares
   (id, user_id, export_id, created_at, expires_at, status, platform, source_url, title, alt_text, parts)
   SELECT ?1, ?2, (SELECT id FROM exports WHERE id = ?3 AND user_id = ?2), ?4, ?5, 'pending', ?6, ?7, ?8, ?9, ?11
   WHERE (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND created_at >= ?10) < ${SHARE_DAILY_CAP}
     AND (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND status IN ${UP_STATUSES} AND expires_at > ?4) < ${SHARE_LIVE_MAX}
-    AND NOT EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?2)`;
+    AND NOT EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?2)
+    AND EXISTS (
+      SELECT 1 FROM share_site_stats
+      WHERE id = 1
+        AND (CASE WHEN day_start < ?10 THEN 0 ELSE site_today END) < ${SHARE_SITE_DAILY_CAP}
+        AND stored_bytes + ${SHARE_MAX_BYTES} * ?11 <= ${SHARE_STORAGE_BUDGET}
+    )`;
+
+// Paired in the same D1 batch right after INSERT_SHARE_SQL: increments
+// site_today (resetting on UTC day rollover) and reserves worst-case bytes
+// only when the share row was actually inserted.
+export const RESERVE_SITE_STATS_SQL = `UPDATE share_site_stats
+  SET
+    site_today = CASE WHEN day_start < ?2 THEN 1 ELSE site_today + 1 END,
+    day_start = MAX(day_start, ?2),
+    stored_bytes = stored_bytes + ?3
+  WHERE id = 1
+    AND EXISTS (SELECT 1 FROM shares WHERE id = ?1)`;
+
+// Paired in the same D1 batch right before shares leave UP_STATUSES: subtracts
+// their tracked bytes (actual bytes once uploaded, or reserved bytes while
+// pending/uploading), clamped at zero.
+export const releaseShareBytesSql = (where: string) =>
+  `UPDATE share_site_stats
+   SET stored_bytes = MAX(0, stored_bytes - (
+     SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0)
+     FROM shares WHERE ${where} AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL}
+   ))
+   WHERE id = 1`;
+
+// Recomputes share_site_stats from SITE_STATS_SQL during nightly cleanup so
+// any unexpected counter drift self-corrects.
+export const RECONCILE_SITE_STATS_SQL = `INSERT INTO share_site_stats (id, day_start, site_today, stored_bytes)
+  SELECT 1, ?1, site_today, stored FROM (${SITE_STATS_SQL})
+  WHERE 1 = 1
+  ON CONFLICT(id) DO UPDATE SET
+    day_start = excluded.day_start,
+    site_today = excluded.site_today,
+    stored_bytes = excluded.stored_bytes`;
 
 export interface ShareQuota {
   today: number;
@@ -317,7 +362,7 @@ export interface ShareQuota {
 }
 
 // Why a new link is refused, or null when it may be made.
-export const quotaRefusal = (quota: ShareQuota): { status: number; error: string } | null => {
+export const quotaRefusal = (quota: ShareQuota, parts = 1): { status: number; error: string } | null => {
   if (quota.blocked) {
     return { status: 403, error: "This account can't make public links." };
   }
@@ -327,7 +372,7 @@ export const quotaRefusal = (quota: ShareQuota): { status: number; error: string
   if (quota.up >= SHARE_LIVE_MAX) {
     return { status: 409, error: `You can have ${SHARE_LIVE_MAX} links up at once. Delete one first.` };
   }
-  if (quota.site_today >= SHARE_SITE_DAILY_CAP || quota.stored + SHARE_MAX_BYTES > SHARE_STORAGE_BUDGET) {
+  if (quota.site_today >= SHARE_SITE_DAILY_CAP || quota.stored + SHARE_MAX_BYTES * partCount(parts) > SHARE_STORAGE_BUDGET) {
     return { status: 503, error: "Links are full for today. Download the image instead." };
   }
   return null;

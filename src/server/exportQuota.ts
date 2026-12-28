@@ -1,8 +1,9 @@
 // Daily caps on animated (GIF/MP4) exports and Express Mode images, per
-// account, per IP address and for the whole site, counted in KV. KV is eventually consistent, so a burst across
-// data centers can run a few past a cap; the per-minute limit covers that.
+// account, per IP address and for the whole site, enforced atomically in D1
+// so concurrent requests can't bypass a cap.
 
-import { DAY_SECONDS } from "../lib/time.ts";
+import { DAY_MS } from "../lib/time.ts";
+import type { CleanupDb } from "./thumbnailCleanup.ts";
 
 export const ACCOUNT_DAILY_LIMIT = 10;
 export const SITE_DAILY_LIMIT = 200;
@@ -29,16 +30,19 @@ export const EXPRESS_QUOTA: QuotaLimits = {
   site: 50,
 };
 
-export interface QuotaStore {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+export interface QuotaStatement {
+  bind(...values: unknown[]): QuotaStatement;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+}
+
+export interface QuotaDb {
+  prepare(query: string): QuotaStatement;
+  batch(statements: QuotaStatement[]): Promise<{ results: unknown[] }[]>;
 }
 
 export type QuotaResult =
   | { available: true }
   | { available: false; reason: "signin" | "account" | "site"; retryAfter: number };
-
-const TTL_SECONDS = 2 * DAY_SECONDS;
 
 const day = (now: Date) => now.toISOString().slice(0, 10);
 
@@ -56,43 +60,102 @@ export const visitorHash = async (visitor: string) => {
     .join("");
 };
 
-const count = async (store: QuotaStore, key: string) =>
-  Number(await store.get(key)) || 0;
+const READ_QUOTA_SQL = `SELECT bucket_type, count FROM daily_quotas
+  WHERE prefix = ?1 AND day = ?2
+    AND (
+      (bucket_type = 'site' AND bucket_id = '')
+      OR (bucket_type = 'account' AND bucket_id = ?3)
+      OR (?4 IS NOT NULL AND bucket_type = 'visitor' AND bucket_id = ?4)
+    )`;
 
-// With `spend`, an allowed export is counted against every cap. `visitor`
-// (the IP address) stops many accounts from one place draining the site cap.
-export const checkQuota = async (
-  store: QuotaStore,
-  account: string,
-  {
-    spend = false,
-    now = new Date(),
-    visitor,
-    limits = ANIMATED_QUOTA,
-  }: { spend?: boolean; now?: Date; visitor?: string; limits?: QuotaLimits } = {}
-): Promise<QuotaResult> => {
-  const siteKey = `${limits.prefix}:${day(now)}`;
-  const accountKey = `${siteKey}:user:${account}`;
-  const visitorKey = visitor ? `${siteKey}:ip:${await visitorHash(visitor)}` : null;
-  const [site, mine, here] = await Promise.all([
-    count(store, siteKey),
-    count(store, accountKey),
-    visitorKey ? count(store, visitorKey) : 0,
-  ]);
-  const retryAfter = untilTomorrow(now);
+// Materialises the cap check before upserting so all 2 or 3 buckets increment
+// together or none do, leaving zero partial increments when any cap is hit.
+const SPEND_QUOTA_SQL = `WITH
+  allowed AS MATERIALIZED (
+    SELECT 1 AS ok
+    WHERE COALESCE((SELECT count FROM daily_quotas WHERE prefix = ?1 AND day = ?2 AND bucket_type = 'site' AND bucket_id = ''), 0) < ?5
+      AND COALESCE((SELECT count FROM daily_quotas WHERE prefix = ?1 AND day = ?2 AND bucket_type = 'account' AND bucket_id = ?3), 0) < ?6
+      AND (?4 IS NULL OR COALESCE((SELECT count FROM daily_quotas WHERE prefix = ?1 AND day = ?2 AND bucket_type = 'visitor' AND bucket_id = ?4), 0) < ?7)
+  ),
+  buckets(bucket_type, bucket_id) AS (
+    VALUES ('site', ''), ('account', ?3)
+    UNION ALL
+    SELECT 'visitor', ?4 WHERE ?4 IS NOT NULL
+  )
+INSERT INTO daily_quotas (prefix, day, bucket_type, bucket_id, count)
+SELECT ?1, ?2, b.bucket_type, b.bucket_id, 1
+FROM buckets b
+JOIN allowed ON 1 = 1
+ON CONFLICT (prefix, day, bucket_type, bucket_id) DO UPDATE SET count = count + 1
+RETURNING bucket_type, count`;
+
+interface QuotaCountRow {
+  bucket_type: string;
+  count: number;
+}
+
+const refusalFromRows = (rows: QuotaCountRow[], limits: QuotaLimits, retryAfter: number): QuotaResult => {
+  let site = 0;
+  let mine = 0;
+  let here = 0;
+  for (const row of rows) {
+    if (row.bucket_type === "site") site = row.count;
+    else if (row.bucket_type === "account") mine = row.count;
+    else if (row.bucket_type === "visitor") here = row.count;
+  }
   if (site >= limits.site) {
     return { available: false, reason: "site", retryAfter };
   }
   if (mine >= limits.account || here >= limits.visitor) {
     return { available: false, reason: "account", retryAfter };
   }
-  if (spend) {
-    await Promise.all([
-      store.put(siteKey, String(site + 1), { expirationTtl: TTL_SECONDS }),
-      store.put(accountKey, String(mine + 1), { expirationTtl: TTL_SECONDS }),
-      visitorKey &&
-        store.put(visitorKey, String(here + 1), { expirationTtl: TTL_SECONDS }),
-    ]);
-  }
   return { available: true };
+};
+
+// With `spend`, an allowed export is counted atomically against every cap.
+// `visitor` (the client IP) stops many accounts from one place draining the
+// site cap; when unavailable (null/undefined), the visitor bucket is omitted.
+export const checkQuota = async (
+  db: QuotaDb,
+  account: string,
+  {
+    spend = false,
+    now = new Date(),
+    visitor,
+    limits = ANIMATED_QUOTA,
+  }: { spend?: boolean; now?: Date; visitor?: string | null; limits?: QuotaLimits } = {}
+): Promise<QuotaResult> => {
+  const today = day(now);
+  const visitorId = visitor ? await visitorHash(visitor) : null;
+  const retryAfter = untilTomorrow(now);
+
+  if (!spend) {
+    const { results } = await db
+      .prepare(READ_QUOTA_SQL)
+      .bind(limits.prefix, today, account, visitorId)
+      .all<QuotaCountRow>();
+    return refusalFromRows(results, limits, retryAfter);
+  }
+
+  const [spent, current] = await db.batch([
+    db
+      .prepare(SPEND_QUOTA_SQL)
+      .bind(limits.prefix, today, account, visitorId, limits.site, limits.account, limits.visitor),
+    db.prepare(READ_QUOTA_SQL).bind(limits.prefix, today, account, visitorId),
+  ]);
+  if (spent.results.length > 0) {
+    return { available: true };
+  }
+  const refusal = refusalFromRows(current.results as QuotaCountRow[], limits, retryAfter);
+  return refusal.available ? { available: false, reason: "site", retryAfter } : refusal;
+};
+
+// Nightly cleanup: drops daily quota rows older than 2 UTC days.
+export const pruneDailyQuotas = async (db: CleanupDb, now = new Date()): Promise<number> => {
+  const cutoff = day(new Date(now.getTime() - 2 * DAY_MS));
+  const { results } = await db
+    .prepare("DELETE FROM daily_quotas WHERE day < ? RETURNING day")
+    .bind(cutoff)
+    .all<{ day: string }>();
+  return results.length;
 };

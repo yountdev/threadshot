@@ -21,7 +21,7 @@ import { heldKey, preservedKey, shareKey, SHARE_TTL_MS } from "../src/server/sha
 const NOW = Date.UTC(2026, 11, 1, 4, 17);
 const OLD = new Date(NOW - 2 * SWEEP_GRACE_MS);
 
-const MIGRATION = ["0007_share_pages.sql", "0012_share_parts.sql"]
+const MIGRATION = ["0007_share_pages.sql", "0012_share_parts.sql", "0014_share_site_stats.sql"]
   .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
 

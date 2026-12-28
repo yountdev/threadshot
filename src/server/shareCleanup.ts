@@ -3,7 +3,7 @@
 // bounded and gated by a shared SubrequestBudget, and anything left over is
 // picked up the next night.
 
-import { HOUR_MS } from "../lib/time.ts";
+import { HOUR_MS, startOfUtcDay } from "../lib/time.ts";
 import type { SubrequestBudget } from "./cleanupBudget.ts";
 import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
 import {
@@ -14,6 +14,7 @@ import {
   partCount,
   preservedIdFromKey,
   preservedKey,
+  RECONCILE_SITE_STATS_SQL,
   REMOVED_KEEP_MS,
   SHARE_MAX_PARTS,
   SHARE_UPLOAD_WINDOW_MS,
@@ -315,6 +316,12 @@ export const cleanupShares = async (
         .bind(now - DELETED_KEEP_MS, now - REMOVED_KEEP_MS, BATCH)
         .all<{ id: string }>()
     ).results.length;
+  }
+
+  // Recompute the single-row site counter from the shares table so any
+  // unexpected drift self-corrects nightly.
+  if (!budget || budget.trySpend(1)) {
+    await db.prepare(RECONCILE_SITE_STATS_SQL).bind(startOfUtcDay(now)).all();
   }
 
   // Ensure open child-safety shares have a copy under held/ before day 32.

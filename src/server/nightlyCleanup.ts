@@ -7,6 +7,7 @@ import {
   SubrequestBudget,
   THUMBNAIL_RESERVED_SUBREQUESTS,
 } from "./cleanupBudget.ts";
+import { pruneDailyQuotas } from "./exportQuota.ts";
 import { cleanupShares, type ShareCleanupBucket, type ShareCleanupResult } from "./shareCleanup.ts";
 import {
   cleanupThumbnails,
@@ -15,6 +16,8 @@ import {
   type CleanupDb,
   type CleanupResult,
 } from "./thumbnailCleanup.ts";
+
+export const DAILY_QUOTA_RESERVED_SUBREQUESTS = 1;
 
 export interface NightlyCleanupEnv {
   THUMBNAILS?: CleanupBucket;
@@ -26,6 +29,7 @@ export interface NightlyCleanupEnv {
 export interface NightlyCleanupOutcome {
   shares?: ShareCleanupResult;
   thumbnails?: CleanupResult;
+  dailyQuotas?: { pruned: number };
   subrequests: number;
   remaining: number;
 }
@@ -43,9 +47,9 @@ export const runNightlyCleanup = async (
 
   // Expired links come first: they are public, thumbnails are not.
   if (env.SHARES) {
-    if (env.THUMBNAILS) {
-      budget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
-    }
+    budget.reserve(
+      (env.THUMBNAILS ? THUMBNAIL_RESERVED_SUBREQUESTS : 0) + DAILY_QUOTA_RESERVED_SUBREQUESTS
+    );
     try {
       const shares = await cleanupShares(env.SHARES, env.DB, env.LIMITS ?? null, now, budget);
       outcome.shares = shares;
@@ -58,12 +62,25 @@ export const runNightlyCleanup = async (
   }
 
   if (env.THUMBNAILS) {
+    budget.reserve(DAILY_QUOTA_RESERVED_SUBREQUESTS);
     try {
       const result = await cleanupThumbnails(env.THUMBNAILS, env.DB, env.LIMITS ?? null, now, budget);
       outcome.thumbnails = result;
       log.log("thumbnail cleanup", JSON.stringify({ ...result, subrequests: budget.used, remaining: budget.remaining }));
     } catch (error) {
       log.error("thumbnail cleanup failed", error);
+    } finally {
+      budget.reserve(0);
+    }
+  }
+
+  if (budget.trySpend(1)) {
+    try {
+      const pruned = await pruneDailyQuotas(env.DB, new Date(now));
+      outcome.dailyQuotas = { pruned };
+      log.log("daily quota cleanup", JSON.stringify({ pruned, subrequests: budget.used, remaining: budget.remaining }));
+    } catch (error) {
+      log.error("daily quota cleanup failed", error);
     }
   }
 
