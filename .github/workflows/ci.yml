@@ -26,6 +26,10 @@ jobs:
 
       - run: npm test
 
+      - run: npm run types && git diff --exit-code worker-configuration.d.ts
+
+      - run: npm run check:types
+
       - run: npm run check
 
       - run: npm run lint

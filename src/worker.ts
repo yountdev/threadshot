@@ -1,24 +1,12 @@
 import { handle } from "@astrojs/cloudflare/handler";
 
 import { cleanupShares } from "./server/shareCleanup.ts";
-import {
-  cleanupThumbnails,
-  type CleanupBucket,
-  type CleanupCursor,
-  type CleanupDb,
-} from "./server/thumbnailCleanup.ts";
+import { cleanupThumbnails } from "./server/thumbnailCleanup.ts";
 
 // Astro's request handler plus the nightly cron (triggers in wrangler.jsonc).
-interface CronEnv {
-  THUMBNAILS?: CleanupBucket;
-  SHARES?: CleanupBucket;
-  DB?: CleanupDb;
-  LIMITS?: CleanupCursor;
-}
-
 export default {
   fetch: handle,
-  async scheduled(_controller: unknown, env: CronEnv) {
+  async scheduled(_controller: unknown, env: Cloudflare.Env) {
     if (!env.DB) {
       return;
     }

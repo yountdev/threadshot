@@ -112,7 +112,7 @@ export const POST: APIRoute = async (context) => {
       return fail(userRefusal.status, userRefusal.error);
     }
 
-    const kv = env.LIMITS as QuotaStore | undefined;
+    const kv = env.LIMITS;
     const statsKey = `${SITE_STATS_KEY}:${dayStart}`;
     const cached = await readSiteStats(kv, statsKey, now);
     const site: CachedSiteStats =

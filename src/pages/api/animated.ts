@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 
 import { requireUser } from "../../server/accounts";
 import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, type QuotaResult, type QuotaStore } from "../../server/exportQuota";
+import { checkQuota, type QuotaResult } from "../../server/exportQuota";
 import { createRateLimit } from "../../server/rateLimit";
 import { countAnimated } from "../../server/stats";
 
@@ -26,7 +26,7 @@ const unavailable: QuotaResult = { available: false, reason: "site", retryAfter:
 const signIn: QuotaResult = { available: false, reason: "signin", retryAfter: 0 };
 
 const quota = async (context: APIContext, userId: string, spend: boolean) => {
-  const store = env.LIMITS as QuotaStore | undefined;
+  const store = env.LIMITS;
   if (!store) {
     return unavailable;
   }

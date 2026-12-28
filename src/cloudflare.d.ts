@@ -14,6 +14,19 @@ interface Fetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
 
+interface BrowserRun {
+  fetch: typeof fetch;
+  launch?: (...args: unknown[]) => unknown;
+  acquire?: (...args: unknown[]) => unknown;
+  connectSession?: (...args: unknown[]) => unknown;
+}
+
+interface KVNamespace {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
   passThroughOnException(): void;
@@ -35,6 +48,7 @@ declare namespace Cloudflare {
     RECOVERY_CODE_KEY?: string;
     DEV_LOGIN_TOKEN?: string;
     ADMIN_USER_IDS?: string;
+    LONG_VIDEO_USER_IDS?: string;
     ANALYTICS_READ_TOKEN?: string;
     SHARE_REPORT_KEY?: string;
     PHOTO_UPLOAD_URL?: string;
