@@ -36,7 +36,7 @@ const siteKey = turnstileSiteKey();
             Tell us what's wrong with{" "}
             <a class="link" href={`/s/${id}`}>threadshot.app/s/{id}</a>. Reports are read by a person.
           </p>
-          <fieldset id="report-reasons" class="flex flex-col gap-2">
+          <fieldset id="report-reasons" role="radiogroup" class="flex flex-col gap-2">
             <legend class="mb-2 font-semibold">What's the problem?</legend>
             {Object.entries(REPORT_REASONS).map(([value, label]) => (
               <label class="option-row cursor-pointer justify-start">
@@ -92,7 +92,6 @@ const siteKey = turnstileSiteKey();
   const done = document.getElementById("report-done");
   const reasons = document.getElementById("report-reasons");
   const radios = form ? [...form.querySelectorAll<HTMLInputElement>('input[name="reason"]')] : [];
-  const turnstileBox = document.getElementById("report-turnstile");
 
   const clearReasonError = () => {
     reasons?.removeAttribute("aria-invalid");
@@ -103,17 +102,11 @@ const siteKey = turnstileSiteKey();
     });
   };
 
-  const clearTurnstileError = () => {
-    turnstileBox?.removeAttribute("aria-invalid");
-    turnstileBox?.removeAttribute("aria-describedby");
-  };
-
   reasons?.addEventListener("change", clearReasonError);
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearReasonError();
-    clearTurnstileError();
     const data = new FormData(form);
     const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
     if (!data.get("reason")) {
@@ -132,8 +125,6 @@ const siteKey = turnstileSiteKey();
       if (status) {
         status.textContent = "Finish the check that you're a person first.";
       }
-      turnstileBox?.setAttribute("aria-invalid", "true");
-      turnstileBox?.setAttribute("aria-describedby", "report-status");
       return;
     }
     if (button) {
