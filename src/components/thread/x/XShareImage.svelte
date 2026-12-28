@@ -125,20 +125,20 @@
       class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-ap-line pt-3 text-[13px] font-medium text-ap-muted"
     >
       <span class="inline-flex items-center gap-1">
-        <ChatCircle size={16} weight="bold" />
+        <ChatCircle size={16} weight="bold" aria-hidden="true" />
         {formatCount(post.replies)}
       </span>
       {#if post.reposts !== undefined}
         <span class="inline-flex items-center gap-1">
-          <Repeat size={16} weight="bold" />
+          <Repeat size={16} weight="bold" aria-hidden="true" />
           {formatCount(post.reposts)}
         </span>
       {/if}
       <span class="inline-flex items-center gap-1">
         {#if site === "mastodon"}
-          <span class="text-[#ca8f04]"><Star size={16} weight="fill" /></span>
+          <span class="text-[#ca8f04]"><Star size={16} weight="fill" aria-hidden="true" /></span>
         {:else}
-          <span class="text-[#f91880]"><Heart size={16} weight="fill" /></span>
+          <span class="text-[#f91880]"><Heart size={16} weight="fill" aria-hidden="true" /></span>
         {/if}
         {formatCount(post.likes)}
       </span>

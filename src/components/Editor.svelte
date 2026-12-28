@@ -750,37 +750,21 @@
     </div>
   </div>
 {:else}
+  {#if !isRender}
+    <h1 class="sr-only">Threadshot editor</h1>
+  {/if}
   <div
     class={[
       "mx-auto grid w-full max-w-[1280px] gap-6 px-4 py-6 lg:items-start lg:px-8",
       !isRender && "lg:grid-cols-[320px_minmax(0,1fr)]",
     ]}
   >
-    {#if !isRender}
-      <aside class="order-2 lg:sticky lg:top-6 lg:order-1">
-        <Controls
-          canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
-          {platform}
-          hasParent={Boolean(xPost?.parent)}
-          hasLongText={[xPost, xPost?.parent, editor.showQuotedPost ? xPost?.quoted : undefined].some(
-            (post) => post?.fullHtml
-          )}
-          hasCommunityNote={Boolean(xPost?.communityNote)}
-          hasQuoted={Boolean(xPost?.quoted || (editor.showParentPost && xPost?.parent?.quoted))}
-          {translateLabel}
-          {translateNote}
-          botCount={data ? countBotComments(data[1]) : 0}
-          hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
-          {replyStatus}
-          isAlbum={data?.[0].linkType === "album"}
-          {media}
-          hasBlurImage={Boolean(blurSrc)}
-        />
-      </aside>
-    {/if}
-
     <section
-      class="order-1 min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6 lg:order-2"
+      aria-label="Thread preview"
+      class={[
+        "min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6",
+        !isRender && "lg:col-start-2 lg:row-start-1",
+      ]}
     >
       <div id={PREVIEW_CONTAINER_ID}>
         {#if card}
@@ -843,9 +827,9 @@
 
       {#if errorMessage}
         <div class="mx-auto max-w-lg py-10" role="alert">
-          <h1 class="heading text-2xl">
+          <h2 class="heading text-2xl">
             Could not load this {isXCard ? "post" : "thread"}
-          </h1>
+          </h2>
           <p class="mt-3 text-ink-2">{errorMessage}</p>
           {#if isCredentialError}
             <div class="mt-6"><Connect editing /></div>
@@ -860,5 +844,28 @@
         </div>
       {/if}
     </section>
+
+    {#if !isRender}
+      <aside aria-label="Editor controls" class="lg:col-start-1 lg:row-start-1 lg:sticky lg:top-6">
+        <Controls
+          canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
+          {platform}
+          hasParent={Boolean(xPost?.parent)}
+          hasLongText={[xPost, xPost?.parent, editor.showQuotedPost ? xPost?.quoted : undefined].some(
+            (post) => post?.fullHtml
+          )}
+          hasCommunityNote={Boolean(xPost?.communityNote)}
+          hasQuoted={Boolean(xPost?.quoted || (editor.showParentPost && xPost?.parent?.quoted))}
+          {translateLabel}
+          {translateNote}
+          botCount={data ? countBotComments(data[1]) : 0}
+          hasBody={Boolean(data?.[0].selftext_html || xPost?.html || hnThread?.story.html)}
+          {replyStatus}
+          isAlbum={data?.[0].linkType === "album"}
+          {media}
+          hasBlurImage={Boolean(blurSrc)}
+        />
+      </aside>
+    {/if}
   </div>
 {/if}

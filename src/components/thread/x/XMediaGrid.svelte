@@ -76,7 +76,7 @@
               class="flex size-12 items-center justify-center rounded-full bg-black/60 text-white"
               data-keep-size
             >
-              <Play size={22} weight="fill" />
+              <Play size={22} weight="fill" aria-hidden="true" />
             </span>
           </span>
         {/if}

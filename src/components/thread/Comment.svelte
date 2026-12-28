@@ -87,18 +87,18 @@
           <span class="rounded-[3px] bg-ap-line px-1 text-[11px] leading-4 font-semibold text-ap-text">OP</span>
         {/if}
         {#if comment.stickied}
-          <span class="inline-flex text-ap-up"><PushPin size={13} weight="fill" /></span>
+          <span class="inline-flex text-ap-up"><PushPin size={13} weight="fill" aria-hidden="true" /></span>
         {/if}
         {#if comment.flair && !editor.hideUserFlair}
           <FlairBadge flair={comment.flair} />
         {/if}
         <span class="inline-flex items-center gap-0.5 font-medium text-ap-muted">
-          <ArrowUp size={13} weight="bold" />
+          <ArrowUp size={13} weight="bold" aria-hidden="true" />
           {formatCount(comment.score)}
         </span>
         {#if comment.awardCount}
           <span class="inline-flex items-center gap-0.5 text-ap-muted">
-            <Medal size={13} weight="bold" />
+            <Medal size={13} weight="bold" aria-hidden="true" />
             {comment.awardCount}
           </span>
         {/if}

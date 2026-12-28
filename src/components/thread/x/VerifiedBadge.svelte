@@ -14,6 +14,6 @@
 
 {#if kind}
   <span class="inline-flex shrink-0" style:color={COLORS[kind]} aria-label="Verified">
-    <SealCheck {size} weight="fill" />
+    <SealCheck {size} weight="fill" aria-hidden="true" />
   </span>
 {/if}
