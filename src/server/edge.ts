@@ -1,5 +1,6 @@
 import type { APIContext } from "astro";
-import { env } from "cloudflare:workers";
+
+import { getEnv, type WorkerEnv } from "./workerEnv.ts";
 
 export type LimitName =
   | "X_POST_LIMIT"
@@ -26,7 +27,7 @@ export type LimitName =
 const LIMIT_PERIOD_SECONDS = 60;
 
 // Astro throws if it can't tell the address at all.
-export const visitorOf = (context: APIContext) => {
+export const visitorOf = (context: Pick<APIContext, "clientAddress">) => {
   try {
     return context.clientAddress;
   } catch {
@@ -37,8 +38,13 @@ export const visitorOf = (context: APIContext) => {
 // Seconds until the visitor may try again, or 0 when this request is allowed.
 // A Worker version without the binding (an older preview) lets the request
 // through unlimited. `key` replaces the IP, such as a signed-in user's id.
-export const limitVisitor = async (name: LimitName, context: APIContext, key?: string) => {
-  const limiter = env[name] as RateLimit | undefined;
+export const limitVisitor = async (
+  name: LimitName,
+  context: Pick<APIContext, "clientAddress">,
+  key?: string,
+  envObj: WorkerEnv = getEnv()
+) => {
+  const limiter = envObj[name] as RateLimit | undefined;
   if (!limiter) {
     return 0;
   }
