@@ -258,6 +258,10 @@
           </div>
         {/if}
       {/if}
+      <p class="text-sm text-ink-2">
+        By creating an account, you confirm you're 13 or older and agree to the
+        <a class="link" href="/terms" target="_blank">Terms</a>.
+      </p>
       <button
         class="btn btn-primary"
         disabled={isBusy || (account.turnstileSiteKey !== null && !turnstileToken)}

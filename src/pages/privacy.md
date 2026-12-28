@@ -122,6 +122,8 @@ manager afterwards too.
 Threadshot runs on Cloudflare, which stores the account database, the
 thumbnails, public link images and the usage counts. Sites you post a public
 link to (such as iMessage, Slack, Discord or X) may keep their own copy of
-the preview image, which deleting the link can't remove. Nobody
-else is involved in signing in: passkeys sync through your own iCloud Keychain,
-Google Password Manager or password app.
+the preview image, which deleting the link can't remove. When you create an
+account or report a link, a Cloudflare Turnstile check loads from
+challenges.cloudflare.com to tell people from bots. Nobody else is involved in
+signing in: passkeys sync through your own iCloud Keychain, Google Password
+Manager or password app.
