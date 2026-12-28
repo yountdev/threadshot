@@ -25,7 +25,7 @@ import {
   objectResponse,
   parseRange,
   resolveRange,
-  storeUpstream,
+  storeVideo as storeCachedVideo,
   unsatisfiableResponse,
 } from "../../server/mediaCache";
 import { USER_AGENT } from "../../server/reddit";
@@ -221,17 +221,12 @@ const fillEdge = async (store: R2Bucket, key: string, cacheUrl: string) => {
   }
 };
 
-const storeVideo = async (store: R2Bucket, key: string, target: URL, maxBytes: number) => {
-  const upstream = await fetchUpstream(target, true, null);
-  const type = upstream ? typeOf(upstream, target) : null;
-  if (!upstream?.ok || upstream.status !== 200 || !type) {
-    await upstream?.body?.cancel().catch(() => undefined);
-    return false;
-  }
-  return storeUpstream(store, key, upstream, type, maxBytes, () => readLimitedBody(upstream, MAX_IMAGE_BYTES)).catch(
-    () => false
-  );
-};
+const storeVideo = (store: R2Bucket, key: string, target: URL, maxBytes: number) =>
+  storeCachedVideo(store, key, target, maxBytes, {
+    fetchUpstream: (videoTarget) => fetchUpstream(videoTarget, true, null),
+    typeOf,
+    readBody: (upstream, limit) => readLimitedBody(upstream, limit),
+  });
 
 // An upstream reply as ours, keeping its status and range.
 const passThrough = (upstream: Response, bytes: ArrayBuffer | null, type: string, maxBytes = MAX_IMAGE_BYTES) => {
