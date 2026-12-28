@@ -206,11 +206,20 @@
       turnstileWidget = null;
     };
   };
+  const fallback = (): HTMLElement | null => {
+    for (const selector of ['nav a[href="/history"]', 'button[aria-controls="site-menu"]', "#main"]) {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (element && element.getClientRects().length > 0) {
+        return element;
+      }
+    }
+    return null;
+  };
 </script>
 
 <dialog
   bind:this={dialogEl}
-  {@attach modalDialog()}
+  {@attach modalDialog({ fallback })}
   class="panel m-auto w-[calc(100%-2rem)] max-w-md overscroll-contain p-0 backdrop:bg-black/60"
   aria-labelledby="sign-in-title"
   oncancel={onCancel}

@@ -5,6 +5,7 @@ import {
   dismissPopover,
   findFocusTarget,
   focusFirst,
+  modalDialog,
   restoreFocus,
   type Focusable,
 } from "../src/lib/focus.ts";
@@ -65,6 +66,73 @@ test("restoreFocus waits for DOM update before resolving lazy candidates", async
   assert.equal(target, mounted);
   assert.equal(mounted?.focused, 1);
   assert.equal(fallback.focused, 0);
+});
+
+test("modalDialog focuses fallback when opener disconnects before dialog close", () => {
+  class FakeElement implements Focusable {
+    isConnected = true;
+    disabled = false;
+    hidden = false;
+    focused = 0;
+
+    focus() {
+      this.focused += 1;
+    }
+  }
+
+  const prevHTMLElement = globalThis.HTMLElement;
+  const prevDocument = globalThis.document;
+  const opener = new FakeElement();
+  const fallback = new FakeElement();
+  const closeListeners = new Set<() => void>();
+
+  const dialog = {
+    open: false,
+    showModal() {
+      this.open = true;
+    },
+    close() {
+      if (!this.open) {
+        return;
+      }
+      this.open = false;
+      for (const listener of [...closeListeners]) {
+        listener();
+      }
+    },
+    addEventListener(type: string, listener: () => void) {
+      if (type === "close") {
+        closeListeners.add(listener);
+      }
+    },
+    removeEventListener(type: string, listener: () => void) {
+      if (type === "close") {
+        closeListeners.delete(listener);
+      }
+    },
+  };
+
+  globalThis.HTMLElement = FakeElement as unknown as typeof HTMLElement;
+  globalThis.document = { activeElement: opener } as unknown as Document;
+
+  try {
+    const cleanup = modalDialog({ fallback: () => fallback })(
+      dialog as unknown as HTMLDialogElement
+    );
+    assert.equal(dialog.open, true);
+
+    opener.isConnected = false;
+    dialog.close();
+
+    assert.equal(opener.focused, 0);
+    assert.equal(fallback.focused, 1);
+
+    cleanup();
+    assert.equal(fallback.focused, 1);
+  } finally {
+    globalThis.HTMLElement = prevHTMLElement;
+    globalThis.document = prevDocument;
+  }
 });
 
 type Listener = (event: unknown) => void;
