@@ -400,3 +400,23 @@ test("fetchBskyThread rejects non-JSON HTML and oversized responses", async () =
   );
   assert.equal(cancelled, true);
 });
+
+test("bskyHtml trims leading/trailing newlines, drops blank newline paragraphs, and preserves internal line breaks", () => {
+  assert.equal(bskyHtml("\nhello"), "<p>hello</p>");
+  assert.equal(bskyHtml("hello\n"), "<p>hello</p>");
+  assert.equal(bskyHtml("\n\nhello\n\n"), "<p>hello</p>");
+  assert.equal(bskyHtml("first\n\n \n \n\nsecond"), "<p>first</p><p>second</p>");
+  assert.equal(bskyHtml("a\nb"), "<p>a<br>b</p>");
+
+  const linkedBreak = "a\nb";
+  const linkedBytes = new TextEncoder().encode(linkedBreak);
+  assert.equal(
+    bskyHtml(linkedBreak, [
+      {
+        index: { byteStart: 0, byteEnd: linkedBytes.length },
+        features: [{ $type: "app.bsky.richtext.facet#link" }],
+      },
+    ]),
+    "<p><a>a<br>b</a></p>",
+  );
+});

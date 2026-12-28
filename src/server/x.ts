@@ -508,27 +508,33 @@ const fetchFxRaw = async (
   }
   const v2Controller = new AbortController();
   const v1Controller = new AbortController();
-  const v2Promise = fetchFxV2(id, v2Controller.signal);
-  const v1Promise = fetchFxV1(id, v1Controller.signal);
+  const v2Promise = fetchFxV2(id, v2Controller.signal).then((result) => ({
+    source: "fx_v2" as const,
+    result,
+  }));
+  const v1Promise = fetchFxV1(id, v1Controller.signal).then((result) => ({
+    source: "fx_v1" as const,
+    result,
+  }));
 
-  const v2 = await v2Promise;
-  if (v2.notFound) {
-    v1Controller.abort();
+  const first = await Promise.race([v2Promise, v1Promise]);
+  if (first.result.notFound) {
+    (first.source === "fx_v2" ? v1Controller : v2Controller).abort();
     throw new UpstreamError(404, POST_UNAVAILABLE);
   }
-  if (v2.data) {
-    v1Controller.abort();
-    ctx.source = "fx_v2";
-    return v2.data;
+  if (first.result.data) {
+    (first.source === "fx_v2" ? v1Controller : v2Controller).abort();
+    ctx.source = first.source;
+    return first.result.data;
   }
 
-  const v1 = await v1Promise;
-  if (v1.notFound) {
+  const second = await (first.source === "fx_v2" ? v1Promise : v2Promise);
+  if (second.result.notFound) {
     throw new UpstreamError(404, POST_UNAVAILABLE);
   }
-  if (v1.data) {
-    ctx.source = "fx_v1";
-    return v1.data;
+  if (second.result.data) {
+    ctx.source = second.source;
+    return second.result.data;
   }
   throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
 };
