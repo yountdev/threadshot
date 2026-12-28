@@ -25,6 +25,71 @@ export const REDDIT_ORIGINS = new Set([
   "https://reddit.com",
 ]);
 
+export interface BookmarkAckSource {
+  postMessage(message: unknown, options?: WindowPostMessageOptions): void;
+}
+
+export interface BookmarkMessageEvent {
+  origin: string;
+  data: unknown;
+  source?: BookmarkAckSource | null;
+}
+
+export interface BookmarkMessageHandlerOptions<TThread, TIcons> {
+  nonce: string;
+  isOriginAllowed?: (origin: string) => boolean;
+  isThread: (value: unknown) => value is TThread;
+  parseIcons: (value: unknown) => TIcons;
+  onThread: (thread: TThread, icons: TIcons) => void;
+}
+
+// Send both the nonce-verified object ACK (new clients) and the legacy string
+// ACK (existing bookmarklets and Safari extensions) so every client stops retrying.
+export const sendBookmarkAck = (
+  source: BookmarkAckSource | null | undefined,
+  targetOrigin: string,
+  nonce: string
+): void => {
+  if (!source) {
+    return;
+  }
+  source.postMessage({ type: BOOKMARK_ACK, nonce }, { targetOrigin });
+  source.postMessage(BOOKMARK_ACK, { targetOrigin });
+};
+
+export const createBookmarkMessageHandler = <TThread, TIcons>({
+  nonce,
+  isOriginAllowed = (origin) => REDDIT_ORIGINS.has(origin),
+  isThread,
+  parseIcons,
+  onThread,
+}: BookmarkMessageHandlerOptions<TThread, TIcons>) => {
+  let handled = false;
+  return (event: BookmarkMessageEvent): boolean => {
+    const payload =
+      event.data && typeof event.data === "object"
+        ? (event.data as Record<string, unknown>)
+        : null;
+    if (
+      !isOriginAllowed(event.origin) ||
+      payload?.type !== BOOKMARK_MESSAGE ||
+      !nonce ||
+      payload.nonce !== nonce ||
+      !isThread(payload.data)
+    ) {
+      return false;
+    }
+    if (handled) {
+      sendBookmarkAck(event.source, event.origin, nonce);
+      return false;
+    }
+    handled = true;
+    onThread(payload.data, parseIcons(payload.users));
+    sendBookmarkAck(event.source, event.origin, nonce);
+    return true;
+  };
+};
+
 // The script the bookmark runs. The browser extensions run it too, with
 // `control` naming their toolbar button in the hints.
 export const bookmarkSource = (appOrigin: string, control = "this bookmark"): string => `(() => {

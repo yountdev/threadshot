@@ -4,11 +4,7 @@
   import CaretRight from "phosphor-svelte/lib/CaretRight";
   import { SvelteMap } from "svelte/reactivity";
 
-  import {
-    BOOKMARK_ACK,
-    BOOKMARK_MESSAGE,
-    REDDIT_ORIGINS,
-  } from "../lib/bookmarklet";
+  import { createBookmarkMessageHandler } from "../lib/bookmarklet";
   import { countBotComments } from "../lib/bots";
   import { credentials } from "../lib/credentials.svelte";
   import { exportFileName, hnAltText, redditAltText, xAltText } from "../lib/altText";
@@ -179,24 +175,19 @@
 
   // Only pages on reddit.com may send data, and only a well-formed thread is used.
   $effect(() => {
-    if (!isFromBookmark) {
+    if (!isFromBookmark || !bookmarkNonce) {
       return;
     }
-    const onMessage = (event: MessageEvent) => {
-      if (
-        !REDDIT_ORIGINS.has(event.origin) ||
-        event.data?.type !== BOOKMARK_MESSAGE ||
-        !bookmarkNonce ||
-        event.data.nonce !== bookmarkNonce ||
-        !isRawThread(event.data.data)
-      ) {
-        return;
-      }
-      // Older bookmarks send no pictures, which is fine.
-      receivedIcons = isUserIcons(event.data.users) ? event.data.users : {};
-      received = event.data.data;
-      event.source?.postMessage(BOOKMARK_ACK, { targetOrigin: event.origin });
-    };
+    const onMessage = createBookmarkMessageHandler({
+      nonce: bookmarkNonce,
+      isThread: isRawThread,
+      parseIcons: (users) => (isUserIcons(users) ? users : {}),
+      onThread: (thread, icons) => {
+        // Older bookmarks send no pictures, which is fine.
+        receivedIcons = icons;
+        received = thread;
+      },
+    });
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   });
