@@ -3,10 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 
-import { hnAltText, redditAltText, xAltText, type AltOptions } from "../src/lib/altText.ts";
+import DOMPurify from "dompurify";
+import { hnAltText, htmlToText, redditAltText, xAltText, type AltOptions } from "../src/lib/altText.ts";
 import { shownHnComments } from "../src/lib/hnData.ts";
 import { parseRawThread, sortComments, type RawThread } from "../src/lib/redditData.ts";
 import {
+  ALLOWED_TAGS,
   clearSanitizeCache,
   sanitizeHtml,
   setSanitizerForTest,
@@ -354,4 +356,75 @@ test("every {@html} sink in src/components/thread/ is backed by sanitizeHtml, es
     );
   }
   assert.ok(sinkCount >= 7, `expected at least 7 {@html} sinks, found ${sinkCount}`);
+});
+
+test("non-DOM sanitizeHtml fails closed: strips event handlers, javascript: URLs, and arbitrary tags", () => {
+  clearSanitizeCache();
+  const payload =
+    '<p>Hello</p><img src="x" onerror="alert(1)"><a href="javascript:alert(2)" onclick="evil()">Click</a><svg onload="bad()"><style>body{display:none}</style></svg><div data-test="1">World</div>';
+  const cleaned = sanitizeHtml(payload);
+
+  assert.ok(!cleaned.includes("<"), `unexpected raw "<" in: ${cleaned}`);
+  assert.ok(!cleaned.includes(">"), `unexpected raw ">" in: ${cleaned}`);
+  assert.ok(!/onerror|onclick|onload/i.test(cleaned), `event handler survived: ${cleaned}`);
+  assert.ok(!/javascript:/i.test(cleaned), `javascript: URL survived: ${cleaned}`);
+  assert.ok(!cleaned.includes("display:none"), `style text survived: ${cleaned}`);
+  assert.equal(htmlToText(cleaned), "Hello\nClickWorld");
+});
+
+test("non-DOM sanitizeHtml escapes stray angle brackets and preserves plain text spacing", () => {
+  clearSanitizeCache();
+  const withBrackets = sanitizeHtml("1 < 2 and 3 > 1 <img src=x onerror=alert(1)");
+  assert.ok(!withBrackets.includes("<"), `raw "<" survived: ${withBrackets}`);
+  assert.ok(!withBrackets.includes(">"), `raw ">" survived: ${withBrackets}`);
+  assert.ok(withBrackets.includes("1 &lt; 2 and 3 &gt; 1"));
+
+  const paragraphs = sanitizeHtml("<p>First line<br/>Second line</p><p>Third &amp; final</p>");
+  assert.equal(htmlToText(paragraphs), "First line\nSecond line\nThird & final");
+});
+
+test("defaultSanitizer configures DOMPurify with ALLOW_DATA_ATTR: false", () => {
+  clearSanitizeCache();
+  let capturedConfig: Record<string, unknown> | undefined;
+  const purifyRecord = DOMPurify as unknown as {
+    sanitize?: (html: string, config?: Record<string, unknown>) => string;
+  };
+  const original = purifyRecord.sanitize;
+  purifyRecord.sanitize = (html: string, config?: Record<string, unknown>) => {
+    capturedConfig = config;
+    return html;
+  };
+  try {
+    sanitizeHtml('<p data-evil="1">Hi</p>');
+  } finally {
+    if (original === undefined) {
+      delete purifyRecord.sanitize;
+    } else {
+      purifyRecord.sanitize = original;
+    }
+    clearSanitizeCache();
+  }
+
+  assert.deepEqual(capturedConfig, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR: [],
+    ALLOW_DATA_ATTR: false,
+  });
+});
+
+test("SiteNav.svelte handles lazy SignInSheet import failures with {:catch} recovery", () => {
+  const src = fs.readFileSync(path.resolve("src/components/SiteNav.svelte"), "utf8");
+  assert.match(
+    src,
+    /\{#await\s+import\("\.\/account\/SignInSheet\.svelte"\)[\s\S]*?\{:catch[\s\S]*?account\.closeSheet[\s\S]*?\{\/await\}/,
+    "SiteNav.svelte must handle SignInSheet chunk failures in a {:catch} branch that lets users close/reset account.isSheetOpen"
+  );
+});
+
+test("Editor.svelte sanitizes xPost.html before extracting history title text", () => {
+  const src = fs.readFileSync(path.resolve("src/components/Editor.svelte"), "utf8");
+  assert.ok(
+    src.includes("textOf(sanitizeHtml(xPost.html))"),
+    "Editor.svelte must pass sanitizeHtml(xPost.html) into textOf"
+  );
 });

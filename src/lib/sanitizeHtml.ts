@@ -44,11 +44,15 @@ const cache = new Map<string, SanitizedHtml>();
 type SanitizerFn = (html: string) => string;
 
 // Fallback only for non-DOM environments (such as Node unit tests for altText.ts).
+// Fails closed to plain text so no tags, attributes, or raw angle brackets survive.
 // In the browser, DOMPurify.isSupported is always true.
 const stripForNonDom = (html: string): string =>
   html
-    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(script|style|iframe|object|embed)\b[^>]*\/?>/gi, "");
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+    .replace(/<br\s*\/?>|<\/(?:p|div|li|h\d|blockquote|pre|tr)\s*>/gi, "\n")
+    .replace(/<(?:\/?[a-z]|!|\?)[^>]*>/gi, "")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 
 const defaultSanitizer: SanitizerFn = (html) =>
   typeof DOMPurify.sanitize === "function"
