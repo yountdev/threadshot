@@ -39,7 +39,7 @@ import {
   parseFlair,
   parseSubmission,
 } from "../src/lib/redditParse.ts";
-import { setSanitizerForTest } from "../src/lib/sanitizeHtml.ts";
+import { sanitizeHtml, setSanitizerForTest } from "../src/lib/sanitizeHtml.ts";
 import { trimRedditThread } from "../src/server/redditTrim.ts";
 import {
   CredentialsError,
@@ -358,7 +358,7 @@ test("isRawThread checks t3.data and isUserIcons checks https URLs", () => {
   assert.equal(isAccountId("bad_id"), false);
 });
 
-test("parseThread sorts comments while keeping stickied comments first and sanitizes HTML", () => {
+test("parseThread sorts comments while keeping stickied comments first and sanitizes HTML lazily", async () => {
   const thread = makeRawThread(
     { selftext_html: "<p>Body</p><script>alert(1)</script>" },
     [
@@ -369,13 +369,13 @@ test("parseThread sorts comments while keeping stickied comments first and sanit
   );
 
   const [sub, topComments] = parseThread(thread, "top", { t2_bob1: "https://i.redd.it/bob.png" });
-  assert.equal(sub.selftext_html, "<p>Body</p>");
+  assert.equal(sanitizeHtml(sub.selftext_html ?? ""), "<p>Body</p>");
   assert.deepEqual(
     topComments.map((comment) => comment.id),
     ["pin", "high", "low"]
   );
   assert.equal(topComments[0].type === "comment" && topComments[0].authorIcon, "https://i.redd.it/bob.png");
-  assert.equal(topComments[2].type === "comment" && topComments[2].body_html, "<p>low</p>");
+  assert.equal(topComments[2].type === "comment" && sanitizeHtml(topComments[2].body_html), "<p>low</p>");
 
   const [, oldComments] = parseThread(thread, "old");
   assert.deepEqual(
@@ -389,7 +389,7 @@ test("parseThread sorts comments while keeping stickied comments first and sanit
     ["pin", "high", "low"]
   );
 
-  const [sampleSub, sampleComments] = loadSampleData("top");
+  const [sampleSub, sampleComments] = await loadSampleData("top");
   assert.equal(sampleSub.subredditIcon, "/sample/woodworking.svg");
   assert.ok(sampleComments.length > 0);
 });

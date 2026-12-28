@@ -4,6 +4,7 @@ import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
 import { escapeHtml } from "./escapeHtml.ts";
 import { PLATFORM_NAMES } from "./platforms.ts";
+import { sanitizeHtml } from "./sanitizeHtml.ts";
 import { type XTextOptions, xPostHtml } from "./xTranslate.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
@@ -195,7 +196,7 @@ const xBodyHtml = (post: XPost, options: AltOptions, isMain: boolean) => {
 
 const xText = (html: string, options: AltOptions) =>
   htmlToText(
-    applyCensoring(html, {
+    applyCensoring(sanitizeHtml(html), {
       usernames: false,
       subreddits: false,
       handles: options.isCensorUsernames,
@@ -292,7 +293,7 @@ export const xAltText = (
 
 const redditText = (html: string, options: AltOptions) =>
   htmlToText(
-    applyCensoring(html, {
+    applyCensoring(sanitizeHtml(html), {
       usernames: options.isCensorUsernames,
       subreddits: options.isCensorSubreddits,
       style: "box",
@@ -380,7 +381,7 @@ export const redditAltText = (
 
 const hnText = (html: string, options: AltOptions) =>
   htmlToText(
-    applyCensoring(html, {
+    applyCensoring(sanitizeHtml(html), {
       usernames: options.isCensorUsernames,
       subreddits: false,
       style: "box",

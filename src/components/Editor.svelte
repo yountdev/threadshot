@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
-  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
-  import CaretRight from "phosphor-svelte/lib/CaretRight";
+  import CaretLeft from "./icons/CaretLeft.svelte";
+  import CaretRight from "./icons/CaretRight.svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import {
@@ -14,7 +14,6 @@
   import { credentials } from "../lib/credentials.svelte";
   import { exportFileName, hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
-  import { sampleBskyThread } from "../lib/sampleBskyThread";
   import { editor, PREVIEW_CONTAINER_ID, PREVIEW_ID } from "../lib/editor.svelte";
   import { keptTopLevel } from "../lib/pickComments";
   import {
@@ -31,9 +30,9 @@
     fetchUserIcons,
     isRawThread,
     isUserIcons,
-    loadSampleData,
-    parseThread,
+    parseRawThread,
     RedditRequestError,
+    sortComments,
     type RawThread,
     type RedditData,
     type UserIcons,
@@ -41,14 +40,11 @@
   import { decodeStyle } from "../lib/styleCode";
   import { thumbnailFromBlob } from "../lib/thumbnail";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
-  import { sampleXPost } from "../lib/sampleXPost";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
-  import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
   import { parseMastodonParam } from "../lib/mastodon";
   import { fetchMastodonThread } from "../lib/mastodonData";
   import { CARD_WIDTH } from "../lib/frame";
-  import { sampleMastodonThread } from "../lib/sampleMastodonThread";
   import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
   import {
     allXPosts,
@@ -144,6 +140,7 @@
   let errorMessage = $state("");
   let isCredentialError = $state(false);
   let received = $state<RawThread>();
+  let parsedLocalReddit = $state<RedditData>();
 
   const media = $derived(xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0]));
   // The frame's blurred background is the first picture still shown, or the
@@ -225,17 +222,27 @@
     };
   });
 
+  // Parse bookmarklet/fragment Reddit threads once; sort changes only re-sort the cached tree.
   $effect(() => {
     if (!received) {
       return;
     }
     try {
-      data = parseThread(received, editor.commentSort, receivedIcons);
+      parsedLocalReddit = parseRawThread(received, receivedIcons);
       errorMessage = "";
     } catch {
+      parsedLocalReddit = undefined;
       errorMessage = "That page did not contain a Reddit thread this app can read.";
     }
     isLoading = false;
+  });
+
+  $effect(() => {
+    if (!parsedLocalReddit) {
+      return;
+    }
+    const [submission, comments] = parsedLocalReddit;
+    data = [submission, sortComments(comments, editor.commentSort)];
   });
 
   // Returns the effect's cleanup, which drops an answer that comes too late.
@@ -262,8 +269,10 @@
 
   $effect(() => {
     if (isXSample) {
-      xPost = sampleXPost();
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleXPost")).sampleXPost(),
+        (post) => (xPost = post)
+      );
     } else if (xPostId) {
       return load((signal) => fetchXPost(xPostId, signal), (post) => (xPost = post));
     }
@@ -271,8 +280,10 @@
 
   $effect(() => {
     if (isBskySample) {
-      showThread(sampleBskyThread());
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleBskyThread")).sampleBskyThread(),
+        showThread
+      );
     } else if (bskyRef) {
       return load((signal) => fetchBskyThread(bskyRef, signal), showThread);
     }
@@ -280,8 +291,10 @@
 
   $effect(() => {
     if (isMastodonSample) {
-      showThread(sampleMastodonThread());
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleMastodonThread")).sampleMastodonThread(),
+        showThread
+      );
     } else if (isMastodon && !mastodonRef) {
       errorMessage = "That isn't a link to a Mastodon post.";
       isLoading = false;
@@ -298,8 +311,10 @@
 
   $effect(() => {
     if (isHnSample) {
-      hnThread = sampleHnThread();
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleHnThread")).sampleHnThread(),
+        (thread) => (hnThread = thread)
+      );
     } else if (hnId) {
       return load((signal) => fetchHnThread(hnId, signal), (thread) => (hnThread = thread));
     }
@@ -514,12 +529,23 @@
   );
 
   $effect(() => {
-    if (isFromBookmark || isXCard || isHn) {
+    if (!isSample || isFromBookmark || isXCard || isHn) {
       return;
     }
-    if (isSample) {
-      data = loadSampleData(editor.commentSort);
-      isLoading = false;
+    return load(
+      async () => {
+        const { sampleRedditResponse } = await import("../lib/sampleThread");
+        const [submission, comments] = parseRawThread(sampleRedditResponse());
+        return [{ ...submission, subredditIcon: "/sample/woodworking.svg" }, comments] as RedditData;
+      },
+      (parsed) => {
+        parsedLocalReddit = parsed;
+      }
+    );
+  });
+
+  $effect(() => {
+    if (isFromBookmark || isSample || isXCard || isHn) {
       return;
     }
 
@@ -798,7 +824,7 @@
               onclick={() => (editor.previewPart = editor.shownPart - 1)}
               type="button"
             >
-              <CaretLeft size={18} weight="bold" aria-hidden="true" />
+              <CaretLeft size={18} aria-hidden="true" />
             </button>
             <span class="min-w-24 text-center text-sm text-ink-2 tabular-nums" aria-live="polite">
               Image {editor.shownPart + 1} of {editor.exportParts}
@@ -810,7 +836,7 @@
               onclick={() => (editor.previewPart = editor.shownPart + 1)}
               type="button"
             >
-              <CaretRight size={18} weight="bold" aria-hidden="true" />
+              <CaretRight size={18} aria-hidden="true" />
             </button>
           </div>
         {/if}

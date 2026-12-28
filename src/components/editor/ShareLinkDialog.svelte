@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import Export from "phosphor-svelte/lib/Export";
+  import Check from "../icons/Check.svelte";
+  import Copy from "../icons/Copy.svelte";
+  import Export from "../icons/Export.svelte";
 
   import { account, errorMessage } from "../../lib/account.svelte";
   import { editor } from "../../lib/editor.svelte";
@@ -89,10 +89,10 @@
         />
         <button class="btn btn-primary shrink-0" onclick={copy} type="button">
           {#if copyState === "copied"}
-            <Check size={20} weight="bold" aria-hidden="true" />
+            <Check size={20} aria-hidden="true" />
             Copied
           {:else}
-            <Copy size={20} weight="bold" aria-hidden="true" />
+            <Copy size={20} aria-hidden="true" />
             Copy
           {/if}
         </button>
@@ -107,7 +107,7 @@
       <div class="flex flex-wrap gap-2">
         {#if canShare}
           <button class="btn btn-secondary" onclick={share} type="button">
-            <Export size={20} weight="bold" aria-hidden="true" />
+            <Export size={20} aria-hidden="true" />
             Share link
           </button>
         {/if}

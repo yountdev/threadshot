@@ -1,7 +1,7 @@
 <script lang="ts">
-  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
-  import Plus from "phosphor-svelte/lib/Plus";
-  import XIcon from "phosphor-svelte/lib/X";
+  import LinkSimple from "../icons/LinkSimple.svelte";
+  import Plus from "../icons/Plus.svelte";
+  import XIcon from "../icons/CloseBold.svelte";
 
   import { account, errorMessage } from "../../lib/account.svelte";
   import { editor } from "../../lib/editor.svelte";
@@ -114,7 +114,7 @@
           onclick={() => (isNaming ? (isNaming = false) : startNaming())}
           type="button"
         >
-          <Plus size={14} weight="bold" aria-hidden="true" />
+          <Plus size={14} aria-hidden="true" />
           Save this style
         </button>
       {/if}
@@ -124,12 +124,12 @@
         onclick={() => account.openSheet("Sign in to save your own styles.")}
         type="button"
       >
-        <Plus size={14} weight="bold" aria-hidden="true" />
+        <Plus size={14} aria-hidden="true" />
         Save this style
       </button>
     {/if}
     <button class="btn btn-secondary btn-sm gap-1.5 px-2" onclick={copyStyleLink} type="button">
-      <LinkSimple size={14} weight="bold" aria-hidden="true" />
+      <LinkSimple size={14} aria-hidden="true" />
       <span aria-live="polite">
         {#if copyResult === "copied"}
           Link copied
@@ -188,7 +188,7 @@
             type="button"
           >
             {style.name}
-            <XIcon size={14} weight="bold" aria-hidden="true" />
+            <XIcon size={14} aria-hidden="true" />
           </button>
         </li>
       {/each}
