@@ -111,16 +111,8 @@ export const dismissPopover = (onDismiss: (refocus: boolean) => void) => {
     };
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget;
-      if (next instanceof Node) {
-        if (!node.contains(next)) {
-          onDismiss(false);
-        }
-      } else {
-        queueMicrotask(() => {
-          if (document.hasFocus() && !node.contains(document.activeElement)) {
-            onDismiss(false);
-          }
-        });
+      if (next instanceof Node && !node.contains(next)) {
+        onDismiss(false);
       }
     };
 
