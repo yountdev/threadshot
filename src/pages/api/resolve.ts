@@ -1,13 +1,18 @@
-import { reply, redditRoute } from "../../server/redditRoute";
-import { resolveShareLink } from "../../server/resolveShare";
+import { reply, redditRoute } from "../../server/redditRoute.ts";
+import { resolveShareLink } from "../../server/resolveShare.ts";
 
 const SAFE = /^[\w-]+$/;
 
 // Turns a reddit.com/r/{sub}/s/{code} share link into a post.
 export const POST = redditRoute(
   (body) => {
-    const { sub, code } = body as Record<string, string | undefined>;
-    return sub && code && SAFE.test(sub) && SAFE.test(code) ? { sub, code } : null;
+    const { sub, code } = body;
+    return typeof sub === "string" &&
+      typeof code === "string" &&
+      SAFE.test(sub) &&
+      SAFE.test(code)
+      ? { sub, code }
+      : null;
   },
   async ({ sub, code }, credentials) => {
     const resolved = await resolveShareLink(sub, code, credentials);

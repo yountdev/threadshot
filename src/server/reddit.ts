@@ -1,6 +1,6 @@
-import { checkCredentials } from "../lib/credentialRules";
-import { sha256Hex } from "./authCore";
-import { APP_VERSION, UpstreamError } from "./upstream";
+import { checkCredentials } from "../lib/credentialRules.ts";
+import { sha256Hex } from "./authCore.ts";
+import { APP_VERSION, UpstreamError } from "./upstream.ts";
 
 // Visitors bring their own Reddit app. Their credentials arrive with each
 // request, are used to get a token, and are never stored or logged here; only
@@ -30,7 +30,7 @@ export const parseCredentials = (value: unknown): RedditCredentials => {
 };
 
 const tokens = new Map<string, { token: string; expiresAt: number }>();
-const MAX_CACHED_TOKENS = 200;
+export const MAX_CACHED_TOKENS = 200;
 
 const tokenKey = ({ clientId, clientSecret }: RedditCredentials) =>
   sha256Hex(`${clientId}:${clientSecret ?? ""}`);
@@ -56,19 +56,33 @@ const requestToken = async (credentials: RedditCredentials) => {
   });
 
   if (res.status === 401 || res.status === 403) {
+    await res.body?.cancel();
     throw new CredentialsError(
       "Reddit rejected that client ID or secret. Check them at reddit.com/prefs/apps."
     );
   }
   if (!res.ok) {
+    await res.body?.cancel();
     throw new UpstreamError(res.status, `Reddit's login returned ${res.status}.`);
   }
 
-  const json = (await res.json()) as {
+  let json: {
     access_token?: string;
     expires_in?: number;
     error?: string;
   };
+  try {
+    json = (await res.json()) as {
+      access_token?: string;
+      expires_in?: number;
+      error?: string;
+    };
+  } catch {
+    throw new UpstreamError(502, "Reddit's login returned an invalid response.");
+  }
+  if (!json || typeof json !== "object") {
+    throw new UpstreamError(502, "Reddit's login returned an invalid response.");
+  }
   if (!json.access_token) {
     throw new CredentialsError(
       `Reddit did not accept those credentials${json.error ? ` (${json.error})` : ""}.`
@@ -85,7 +99,7 @@ const getToken = async (credentials: RedditCredentials, fresh = false) => {
   }
 
   const { token, expiresIn } = await requestToken(credentials);
-  if (tokens.size >= MAX_CACHED_TOKENS) {
+  if (!tokens.has(key) && tokens.size >= MAX_CACHED_TOKENS) {
     tokens.delete(tokens.keys().next().value as string);
   }
   tokens.set(key, { token, expiresAt: Date.now() + expiresIn * 1000 });
@@ -109,7 +123,11 @@ export const redditFetch = async (
 
   const res = await call(false);
   // The cached token may have been revoked or expired early; retry once.
-  return res.status === 401 ? call(true) : res;
+  if (res.status === 401) {
+    await res.body?.cancel();
+    return call(true);
+  }
+  return res;
 };
 
 // Reddit's refusals, in words a visitor can act on.

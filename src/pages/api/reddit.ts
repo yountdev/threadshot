@@ -1,7 +1,7 @@
-import { readLimitedBody } from "../../server/img";
-import { explainStatus, redditFetch } from "../../server/reddit";
-import { reply, redditRoute } from "../../server/redditRoute";
-import { countLoad } from "../../server/stats";
+import { readLimitedBody } from "../../server/img.ts";
+import { explainStatus, redditFetch } from "../../server/reddit.ts";
+import { reply, redditRoute } from "../../server/redditRoute.ts";
+import { countLoad } from "../../server/stats.ts";
 
 const SAFE = /^[\w-]+$/;
 const SORTS = new Set(["best", "confidence", "top", "new", "controversial", "old", "qa", "random"]);
@@ -9,15 +9,24 @@ const MAX_REDDIT_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export const POST = redditRoute(
   (body) => {
-    const { sub, postId, commentId, sort = "confidence" } = body as Record<string, string | undefined>;
-    const isValid =
-      sub &&
-      postId &&
-      SAFE.test(sub) &&
-      SAFE.test(postId) &&
-      (!commentId || SAFE.test(commentId)) &&
-      SORTS.has(sort);
-    return isValid ? { sub, postId, commentId, sort } : null;
+    const { sub, postId, commentId, sort = "confidence" } = body;
+    if (
+      typeof sub !== "string" ||
+      typeof postId !== "string" ||
+      !SAFE.test(sub) ||
+      !SAFE.test(postId) ||
+      typeof sort !== "string" ||
+      !SORTS.has(sort)
+    ) {
+      return null;
+    }
+    if (
+      commentId !== undefined &&
+      (typeof commentId !== "string" || (commentId !== "" && !SAFE.test(commentId)))
+    ) {
+      return null;
+    }
+    return { sub, postId, commentId: commentId || undefined, sort };
   },
   async ({ sub, postId, commentId, sort }, credentials) => {
     const path = commentId

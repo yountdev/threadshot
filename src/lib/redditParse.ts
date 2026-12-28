@@ -50,7 +50,8 @@ export const determineSubmissionType = ({
   return crosspost_parent ? "crosspost" : "external";
 };
 
-const awardCount = (awards: RawAward[]) => awards.reduce((total, award) => total + award.count, 0);
+const awardCount = (awards: RawAward[] | null | undefined) =>
+  Array.isArray(awards) ? awards.reduce((total, award) => total + award.count, 0) : 0;
 
 const parseFlair = (
   flair: RawFlair | undefined,
@@ -73,13 +74,11 @@ export const parseSubmission = (submission: RawSubmission): RedditSubmission => 
   type: "submission",
   linkType: determineSubmissionType(submission),
   flair:
-    submission.link_flair_richtext &&
-    submission.link_flair_text_color &&
-    submission.link_flair_background_color
+    submission.link_flair_richtext && submission.link_flair_text_color
       ? parseFlair(
           submission.link_flair_richtext,
           submission.link_flair_text_color,
-          submission.link_flair_background_color
+          submission.link_flair_background_color ?? ""
         )
       : undefined,
   userFlair: parseFlair(
@@ -98,7 +97,9 @@ const parseComment = (comment: RawComment): RedditComment => ({
     comment.author_flair_text_color,
     comment.author_flair_background_color
   ),
-  replyTree: comment.replies ? parseComments(comment.replies.data.children) : [],
+  replyTree: Array.isArray(comment.replies?.data?.children)
+    ? parseComments(comment.replies.data.children)
+    : [],
   awardCount: awardCount(comment.all_awardings),
 });
 
