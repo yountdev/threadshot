@@ -21,5 +21,5 @@ const width = Math.round((x - tracking) * 100) / 100;
 // Ascender height of the outlined letters (t, h, d), in font units.
 writeFileSync(
   join(__dirname, "wordmark.json"),
-  JSON.stringify({ d: paths.join(" "), width, ascender: 724 })
+  JSON.stringify({ "d": paths.join(" "), width, ascender: 724 })
 );

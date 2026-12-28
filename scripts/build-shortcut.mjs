@@ -47,6 +47,7 @@ const SHORTCUT_VERSION = 6;
 // opening the editor; THREAD_PREFIX matches src/server/expressCore.ts.
 const THREAD_PREFIX = "threadshot-thread:";
 const LINK_PREFIX = "threadshot-link ";
+/** @param {boolean} isExpress */
 const pageScript = (isExpress) => `
 const origin = ${JSON.stringify(origin)};
 const isExpress = ${isExpress};
@@ -110,18 +111,26 @@ read().then(
 `;
 
 const id = () => randomUUID().toUpperCase();
+/**
+ * @param {string} uuid
+ * @param {string} name
+ */
 const output = (uuid, name) => ({ OutputName: name, OutputUUID: uuid, Type: "ActionOutput" });
+/** @param {Record<string, unknown>} value */
 const attachment = (value) => ({ Value: value, WFSerializationType: "WFTextTokenAttachment" });
 const shortcutInput = { Type: "ExtensionInput" };
 
+/** @param {Record<string, unknown>} reference */
 const text = (reference) => ({
   Value: { string: "￼", attachmentsByRange: { "{0, 1}": reference } },
   WFSerializationType: "WFTextTokenString",
 });
 
 // Text mixing plain strings and variables, such as "Received: <type>".
+/** @param {...(string | Record<string, unknown>)} parts */
 const textOf = (...parts) => {
   let string = "";
+  /** @type {Record<string, Record<string, unknown>>} */
   const attachmentsByRange = {};
   for (const part of parts) {
     if (typeof part === "string") {
@@ -134,11 +143,20 @@ const textOf = (...parts) => {
   return { Value: { string, attachmentsByRange }, WFSerializationType: "WFTextTokenString" };
 };
 
+/**
+ * @param {string} name
+ * @param {Record<string, unknown>} [parameters]
+ */
 const action = (name, parameters = {}) => ({
   WFWorkflowActionIdentifier: `is.workflow.actions.${name}`,
   WFWorkflowActionParameters: parameters,
 });
 
+/**
+ * @param {string} group
+ * @param {number} mode
+ * @param {Record<string, unknown>} [parameters]
+ */
 const conditional = (group, mode, parameters = {}) =>
   action("conditional", {
     GroupingIdentifier: group,
@@ -204,17 +222,24 @@ const renderedImage = id();
 const isRenderedText = id();
 const EXPRESS_ON = "express mode on";
 
+/** @type {[string, string]} */
 const REDDIT_IN_SAFARI = [
   "Use Safari's Share button",
   "Reddit posts are read from the page, and a link alone can't do that. The post will open in Safari. Then tap Safari's own Share button and choose Threadshot.",
 ];
+/** @type {[string, string]} */
 const NO_POST_LINK = [
   "No link to a post",
   "Share a post from X or Reddit, or copy a post's link and run Threadshot again.",
 ];
 
+/** @param {Record<string, unknown>} reference */
 const variable = (reference) => ({ Type: "Variable", Variable: attachment(reference) });
 
+/**
+ * @param {string} uuid
+ * @param {Record<string, unknown>} input
+ */
 const toXEditor = (uuid, input) =>
   action("text.replace", {
     UUID: uuid,
@@ -224,6 +249,11 @@ const toXEditor = (uuid, input) =>
     WFReplaceTextReplace: `${X_EDITOR}$1`,
   });
 
+/**
+ * @param {string} extractedId
+ * @param {string} presentId
+ * @param {Record<string, unknown>} inputRef
+ */
 const extractHttpUrl = (extractedId, presentId, inputRef) => [
   action("text.replace", {
     UUID: extractedId,
@@ -241,6 +271,11 @@ const extractHttpUrl = (extractedId, presentId, inputRef) => [
   }),
 ];
 
+/**
+ * @param {string} group
+ * @param {Record<string, unknown>} reference
+ * @param {string} value
+ */
 const ifContains = (group, reference, value) =>
   conditional(group, IF, {
     WFCondition: CONTAINS,
@@ -249,16 +284,26 @@ const ifContains = (group, reference, value) =>
   });
 
 
+/** @param {unknown[]} items */
 const dictionaryField = (items) => ({
   Value: { WFDictionaryFieldValueItems: items },
   WFSerializationType: "WFDictionaryFieldValue",
 });
+/**
+ * @param {string} key
+ * @param {unknown} value
+ */
 const textItem = (key, value) => ({ WFItemType: 0, WFKey: textOf(key), WFValue: value });
+/**
+ * @param {string} key
+ * @param {boolean} value
+ */
 const booleanItem = (key, value) => ({
   WFItemType: 4,
   WFKey: textOf(key),
   WFValue: { Value: value, WFSerializationType: "WFNumberSubstitutableState" },
 });
+/** @param {string} key */
 const setting = (key) => ({
   ...output(settings, "Dictionary"),
   Aggrandizements: [{ Type: "WFDictionaryValueVariableAggrandizement", DictionaryKey: key }],
@@ -267,11 +312,19 @@ const EXPRESS_INPUT = "Express input";
 const expressInput = { Type: "Variable", VariableName: EXPRESS_INPUT };
 
 // Text actions feed the variable, which takes a single value.
+/**
+ * @param {string} uuid
+ * @param {unknown} value
+ */
 const setExpressInput = (uuid, value) => [
   action("gettext", { UUID: uuid, WFTextActionText: value }),
   action("setvariable", { WFVariableName: EXPRESS_INPUT, WFInput: attachment(output(uuid, "Text")) }),
 ];
 
+/**
+ * @param {string} title
+ * @param {string} message
+ */
 const alert = (title, message) =>
   action("alert", {
     WFAlertActionTitle: title,

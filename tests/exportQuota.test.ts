@@ -135,14 +135,14 @@ test("5 parallel spends at site count 49 of 50 grant exactly 1 request and persi
       checkQuota(db, `user-${i}`, { spend: true, now, visitor: `198.51.100.${i + 1}`, limits: EXPRESS_QUOTA })
     )
   );
-  const granted = results.filter((r) => r.available);
-  const refused = results.filter((r) => !r.available);
+  const granted = results.filter((res) => res.available);
+  const refused = results.filter((res) => !res.available);
   assert.equal(granted.length, 1);
   assert.equal(refused.length, 4);
-  for (const r of refused) {
-    assert.deepEqual(r, { available: false, reason: "site", retryAfter: 3600 });
+  for (const res of refused) {
+    assert.deepEqual(res, { available: false, reason: "site", retryAfter: 3600 });
   }
-  const siteRow = rows().find((r) => r.bucket_type === "site");
+  const siteRow = rows().find((row) => row.bucket_type === "site");
   assert.equal(siteRow?.count, EXPRESS_QUOTA.site);
 });
 
@@ -158,8 +158,8 @@ test("failed account or visitor cap check leaves zero partial increment on the s
     limits: EXPRESS_QUOTA,
   });
   assert.deepEqual(accountRefused, { available: false, reason: "account", retryAfter: 3600 });
-  assert.equal(rows().find((r) => r.bucket_type === "site")?.count, 5);
-  assert.equal(rows().find((r) => r.bucket_type === "visitor"), undefined);
+  assert.equal(rows().find((row) => row.bucket_type === "site")?.count, 5);
+  assert.equal(rows().find((row) => row.bucket_type === "visitor"), undefined);
 
   const ipHash = await visitorHash("203.0.113.10");
   setCount("express", "2026-11-30", "visitor", ipHash, EXPRESS_QUOTA.visitor);
@@ -170,8 +170,8 @@ test("failed account or visitor cap check leaves zero partial increment on the s
     limits: EXPRESS_QUOTA,
   });
   assert.deepEqual(visitorRefused, { available: false, reason: "account", retryAfter: 3600 });
-  assert.equal(rows().find((r) => r.bucket_type === "site")?.count, 5);
-  assert.equal(rows().find((r) => r.bucket_type === "account" && r.bucket_id === "fresh-user"), undefined);
+  assert.equal(rows().find((row) => row.bucket_type === "site")?.count, 5);
+  assert.equal(rows().find((row) => row.bucket_type === "account" && row.bucket_id === "fresh-user"), undefined);
 });
 
 test("missing client IP omits the visitor bucket so unrelated accounts do not block each other", async () => {
@@ -187,7 +187,7 @@ test("missing client IP omits the visitor bucket so unrelated accounts do not bl
       available: true,
     });
   }
-  assert.equal(rows().some((r) => r.bucket_type === "visitor"), false);
+  assert.equal(rows().some((row) => row.bucket_type === "visitor"), false);
   // A third account with no IP is still allowed (site count is 40 < 50).
   assert.deepEqual(await checkQuota(db, "user-c", { spend: true, now, visitor: undefined, limits: EXPRESS_QUOTA }), {
     available: true,
@@ -205,7 +205,7 @@ test("pruneDailyQuotas deletes rows older than 2 UTC days and keeps recent rows"
   const pruned = await pruneDailyQuotas(db, new Date("2026-12-01T04:17:00Z"));
   assert.equal(pruned, 2);
   assert.deepEqual(
-    rows().map((r) => r.day),
+    rows().map((row) => row.day),
     ["2026-11-29", "2026-11-30", "2026-12-01"]
   );
 });

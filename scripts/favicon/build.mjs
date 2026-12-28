@@ -32,6 +32,11 @@ writeFileSync(join(publicDir, "favicon.svg"), rounded);
 const browser = await chromium.launch();
 const page = await browser.newPage();
 
+/**
+ * @param {string} markup
+ * @param {number} size
+ * @returns {Promise<Buffer>}
+ */
 const render = async (markup, size) => {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(
@@ -54,6 +59,7 @@ for (const size of ICON_SIZES) {
 
 // An .ico can carry PNG images, so each size is drawn natively rather than shrunk.
 const sizes = [16, 32, 48];
+/** @type {Buffer[]} */
 const images = [];
 for (const size of sizes) images.push(await render(rounded, size));
 await browser.close();

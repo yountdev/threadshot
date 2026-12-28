@@ -36,7 +36,7 @@ const validPng = (size = 100) => {
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const view = new DataView(bytes.buffer);
   view.setUint32(8, 13);
-  bytes.set([..."IHDR"].map((c) => c.charCodeAt(0)), 12);
+  bytes.set([..."IHDR"].map((ch) => ch.charCodeAt(0)), 12);
   view.setUint32(16, 400);
   view.setUint32(20, 400);
   return bytes;
@@ -161,12 +161,12 @@ const setup = ({
     );
   const siteStats = () => sqlite.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
   const status = () => (sqlite.prepare("SELECT status FROM shares WHERE id = ?").get(id) as { status: string } | undefined)?.status;
-  return { sqlite, objects, calls, putPart, siteStats, status, setNow: (t: number) => (now = t) };
+  return { sqlite, objects, calls, putPart, siteStats, status, setNow: (ts: number) => (now = ts) };
 };
 
 test("secondary parts check SHARE_PART_LIMIT and return 429 when exhausted", async () => {
   let partCalls = 0;
-  const t = setup({
+  const harness = setup({
     parts: 4,
     limit: async (name) => {
       if (name === "SHARE_PART_LIMIT") {
@@ -177,22 +177,22 @@ test("secondary parts check SHARE_PART_LIMIT and return 429 when exhausted", asy
     },
   });
 
-  assert.equal((await t.putPart(2)).status, 200);
-  assert.equal((await t.putPart(3)).status, 200);
-  const limited = await t.putPart(4);
+  assert.equal((await harness.putPart(2)).status, 200);
+  assert.equal((await harness.putPart(3)).status, 200);
+  const limited = await harness.putPart(4);
   assert.equal(limited.status, 429);
   assert.deepEqual(await limited.json(), { error: "Too many images at once. Try again in a minute." });
   assert.deepEqual(
-    t.calls.map((c) => c.name),
+    harness.calls.map((call) => call.name),
     ["SHARE_PART_LIMIT", "SHARE_PART_LIMIT", "SHARE_PART_LIMIT"]
   );
   // Part 4 was rejected before touching R2.
-  assert.equal(t.objects.has(shareKey("aaaaaaaa", 4)), false);
+  assert.equal(harness.objects.has(shareKey("aaaaaaaa", 4)), false);
 });
 
 test("a full 20-part upload sequence succeeds and reconciles share_site_stats to actual bytes", async () => {
   const counts = { SHARE_LIMIT: 0, SHARE_PART_LIMIT: 0 };
-  const t = setup({
+  const harness = setup({
     parts: SHARE_MAX_PARTS,
     limit: async (name) => {
       counts[name]++;
@@ -202,54 +202,52 @@ test("a full 20-part upload sequence succeeds and reconciles share_site_stats to
     },
   });
 
-  assert.equal(t.siteStats().stored_bytes, SHARE_MAX_BYTES * SHARE_MAX_PARTS);
+  assert.equal(harness.siteStats().stored_bytes, SHARE_MAX_BYTES * SHARE_MAX_PARTS);
 
   const bytes = validPng(500);
   for (let part = 2; part <= SHARE_MAX_PARTS; part++) {
-    const res = await t.putPart(part, bytes);
+    const res = await harness.putPart(part, bytes);
     assert.equal(res.status, 200);
   }
-  const done = await t.putPart(1, bytes);
+  const done = await harness.putPart(1, bytes);
   assert.equal(done.status, 200);
   assert.equal(counts.SHARE_PART_LIMIT, SHARE_MAX_PARTS - 1);
   assert.equal(counts.SHARE_LIMIT, 1);
-  assert.equal(t.status(), "live");
-  assert.equal(t.siteStats().stored_bytes, SHARE_MAX_PARTS * bytes.length);
+  assert.equal(harness.status(), "live");
+  assert.equal(harness.siteStats().stored_bytes, SHARE_MAX_PARTS * bytes.length);
 });
 
 test("addPart deletes the R2 object when the share is deleted, removed, missing, or expired during put", async () => {
   for (const scenario of ["deleted", "expired", "removed", "missing", "timed-out"] as const) {
-    let t!: ReturnType<typeof setup>;
-    t = setup({
+    const harness = setup({
       parts: 3,
       onPut: () => {
         if (scenario === "missing") {
-          t.sqlite.prepare("DELETE FROM shares WHERE id = 'aaaaaaaa'").run();
+          harness.sqlite.prepare("DELETE FROM shares WHERE id = 'aaaaaaaa'").run();
         } else if (scenario === "timed-out") {
-          t.setNow(NOW + SHARE_UPLOAD_WINDOW_MS + 1);
+          harness.setNow(NOW + SHARE_UPLOAD_WINDOW_MS + 1);
         } else {
-          t.sqlite.prepare("UPDATE shares SET status = ? WHERE id = 'aaaaaaaa'").run(scenario);
+          harness.sqlite.prepare("UPDATE shares SET status = ? WHERE id = 'aaaaaaaa'").run(scenario);
         }
       },
     });
-    const res = await t.putPart(2);
+    const res = await harness.putPart(2);
     assert.equal(res.status, 404, scenario);
-    assert.equal(t.objects.has(shareKey("aaaaaaaa", 2)), false, `R2 object should be deleted for ${scenario}`);
+    assert.equal(harness.objects.has(shareKey("aaaaaaaa", 2)), false, `R2 object should be deleted for ${scenario}`);
   }
 });
 
 test("addPart preserves the R2 object when status transitions to uploading or live during put", async () => {
   for (const status of ["uploading", "live"] as const) {
-    let t!: ReturnType<typeof setup>;
-    t = setup({
+    const harness = setup({
       parts: 3,
       onPut: () => {
-        t.sqlite.prepare("UPDATE shares SET status = ? WHERE id = 'aaaaaaaa'").run(status);
+        harness.sqlite.prepare("UPDATE shares SET status = ? WHERE id = 'aaaaaaaa'").run(status);
       },
     });
-    const res = await t.putPart(2);
+    const res = await harness.putPart(2);
     assert.equal(res.status, 404, status);
-    assert.equal(t.objects.has(shareKey("aaaaaaaa", 2)), true, `R2 object should be preserved for ${status}`);
+    assert.equal(harness.objects.has(shareKey("aaaaaaaa", 2)), true, `R2 object should be preserved for ${status}`);
   }
 });
 
@@ -284,21 +282,20 @@ test("abandoning or blocking an upload immediately releases reserved bytes from 
 });
 
 test("finish does not double-decrement share_site_stats when share is concurrently deleted during put", async () => {
-  let t!: ReturnType<typeof setup>;
-  t = setup({
+  const harness = setup({
     parts: 2,
     onPut: (key) => {
       if (key === shareKey("aaaaaaaa", 1)) {
         // Simulate concurrent DELETE while part 1 is uploading: already released bytes and marked deleted.
-        t.sqlite.prepare("UPDATE share_site_stats SET stored_bytes = 500000 WHERE id = 1").run();
-        t.sqlite.prepare("UPDATE shares SET status = 'deleted' WHERE id = 'aaaaaaaa'").run();
+        harness.sqlite.prepare("UPDATE share_site_stats SET stored_bytes = 500000 WHERE id = 1").run();
+        harness.sqlite.prepare("UPDATE shares SET status = 'deleted' WHERE id = 'aaaaaaaa'").run();
       }
     },
   });
-  assert.equal((await t.putPart(2)).status, 200);
-  const res = await t.putPart(1);
+  assert.equal((await harness.putPart(2)).status, 200);
+  const res = await harness.putPart(1);
   assert.equal(res.status, 404);
   // Concurrent delete already adjusted stored_bytes to 500_000 (for other shares); finish must not touch it.
-  assert.equal(t.siteStats().stored_bytes, 500_000);
-  assert.equal(t.objects.size, 0);
+  assert.equal(harness.siteStats().stored_bytes, 500_000);
+  assert.equal(harness.objects.size, 0);
 });

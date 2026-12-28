@@ -49,7 +49,7 @@ import {
 } from "../src/server/reddit.ts";
 import { resolveShareLink } from "../src/server/resolveShare.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
-import type { ListedRawComment, RawComment, RawSubmission } from "../src/types/reddit.ts";
+import type { ListedRawComment, RawSubmission } from "../src/types/reddit.ts";
 
 const { redditRoute, reply } = await import("../src/server/redditRoute.ts");
 const { POST: redditPost } = await import("../src/pages/api/reddit.ts");
@@ -179,7 +179,7 @@ test("parseSubmission handles missing all_awardings and strips extraneous fields
 
 test("parseFlair preserves colorless flairs, plain-text fallbacks, and HTTPS-only icons", () => {
   assert.deepEqual(
-    parseFlair([{ e: "text", t: "Discussion" }], "dark", ""),
+    parseFlair([{ "e": "text", "t": "Discussion" }], "dark", ""),
     { img: undefined, text: "Discussion", textColor: "dark", backgroundColor: undefined }
   );
   assert.deepEqual(
@@ -187,11 +187,11 @@ test("parseFlair preserves colorless flairs, plain-text fallbacks, and HTTPS-onl
     { img: undefined, text: "Plain Flair", textColor: undefined, backgroundColor: undefined }
   );
   assert.deepEqual(
-    parseFlair([{ e: "emoji", u: "http://insecure.example/a.png" }, { e: "text", t: "Safe" }]),
+    parseFlair([{ "e": "emoji", "u": "http://insecure.example/a.png" }, { "e": "text", "t": "Safe" }]),
     { img: undefined, text: "Safe", textColor: undefined, backgroundColor: undefined }
   );
   assert.deepEqual(
-    parseFlair([{ e: "emoji", u: "https://emoji.redditmedia.com/abc" }]),
+    parseFlair([{ "e": "emoji", "u": "https://emoji.redditmedia.com/abc" }]),
     {
       img: "https://emoji.redditmedia.com/abc",
       text: "",
@@ -209,7 +209,7 @@ test("parseSubmission renders flairs with empty background color and plain-text 
       link_flair_text: "Question",
       link_flair_background_color: "",
       link_flair_text_color: "dark",
-      author_flair_richtext: [{ e: "text", t: "Verified" }],
+      author_flair_richtext: [{ "e": "text", "t": "Verified" }],
       author_flair_background_color: "",
       author_flair_text_color: "",
     })
@@ -301,7 +301,7 @@ test("trimRedditThread projects required fields, strips bloat, and reduces large
         ],
       },
       media_metadata: {
-        img1: { s: { u: "https://i.redd.it/img1.jpg" }, p: [{ u: bloat }] },
+        img1: { "s": { "u": "https://i.redd.it/img1.jpg" }, "p": [{ "u": bloat }] },
       },
       gallery_data: { items: [{ media_id: "img1", id: 999 }] },
       selftext: bloat,

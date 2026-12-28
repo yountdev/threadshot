@@ -88,7 +88,7 @@ test("decodeDataUrl uses Uint8Array.fromBase64 when available and falls back whe
   const encoded = Buffer.from(sample).toString("base64");
   const dataUrl = `${PNG_DATA_PREFIX}${encoded}`;
 
-  const ctor = Uint8Array as typeof Uint8Array & {
+  const ctor = Uint8Array as unknown as {
     fromBase64?: (value: string) => Uint8Array<ArrayBuffer>;
   };
   const original = ctor.fromBase64;

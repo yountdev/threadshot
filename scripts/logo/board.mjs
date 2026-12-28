@@ -17,8 +17,11 @@ const svgDir = join(logo, "svg");
 const pngDir = join(logo, "png");
 mkdirSync(pngDir, { recursive: true });
 
+/** @param {string} name */
 const file = (name) => readFileSync(join(svgDir, name), "utf8");
+/** @param {string} name */
 const uri = (name) => `data:image/svg+xml;base64,${Buffer.from(file(name)).toString("base64")}`;
+/** @param {string} path */
 const font = (path) => readFileSync(join(root, "node_modules", path)).toString("base64");
 const fonts = `@font-face{font-family:Archivo;font-weight:100 900;src:url(data:font/woff2;base64,${font("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2")})}
 @font-face{font-family:Plex;font-weight:500;src:url(data:font/woff2;base64,${font("@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2")})}
@@ -29,15 +32,20 @@ const page = await browser.newPage();
 
 // Every SVG in the kit, 1024px tall (512 for icons), on a transparent background.
 for (const name of readdirSync(svgDir).filter((entry) => entry.endsWith(".svg"))) {
-  const [, , width, height] = file(name).match(/viewBox="([^"]+)"/)[1].split(" ").map(Number);
+  const match = file(name).match(/viewBox="([^"]+)"/);
+  if (!match) {
+    throw new Error(`Missing viewBox in ${name}`);
+  }
+  const [, , width, height] = match[1].split(" ").map(Number);
   const tall = name.includes("icon") || name.includes("favicon") ? 512 : 1024;
-  const w = Math.round((width / height) * tall);
-  await page.setViewportSize({ width: w, height: tall });
-  await page.setContent(`<style>html,body{margin:0;background:transparent}</style><img src="${uri(name)}" width="${w}" height="${tall}" style="display:block">`);
+  const scaledWidth = Math.round((width / height) * tall);
+  await page.setViewportSize({ width: scaledWidth, height: tall });
+  await page.setContent(`<style>html,body{margin:0;background:transparent}</style><img src="${uri(name)}" width="${scaledWidth}" height="${tall}" style="display:block">`);
   await page.screenshot({ path: join(pngDir, name.replace(".svg", ".png")), omitBackground: true });
 }
 
 const og = readFileSync(join(root, "public", "og.png")).toString("base64");
+/** @param {string} color */
 const chip = (color) => `<span class="app" style="background:${color}"></span>`;
 const board = `<style>${fonts}
 *{box-sizing:border-box;margin:0}
@@ -74,9 +82,9 @@ figcaption{padding:12px 16px;border-top:1px solid #d3d9df;color:#3a444d;font-siz
 <p class="sub">Direction C4: viewfinder corners that close into a speech bubble. Ink and vermilion, set with Archivo ExtraBold.</p>
 <div class="grid">
 <figure><div class="scene phone"><div class="home">
-  ${[["#3b82f6","Mail"],["#22c55e","Messages"],["#f59e0b","Notes"],["#64748b","Settings"],["#a855f7","Podcasts"]].map(([c,l]) => `<div>${chip(c)}${l}</div>`).join("")}
+  ${[["#3b82f6","Mail"],["#22c55e","Messages"],["#f59e0b","Notes"],["#64748b","Settings"],["#a855f7","Podcasts"]].map(([color,label]) => `<div>${chip(color)}${label}</div>`).join("")}
   <div><img class="app" src="${uri("threadshot-app-icon.svg")}">threadshot</div>
-  ${[["#ef4444","Calendar"],["#0ea5e9","Weather"]].map(([c,l]) => `<div>${chip(c)}${l}</div>`).join("")}
+  ${[["#ef4444","Calendar"],["#0ea5e9","Weather"]].map(([color,label]) => `<div>${chip(color)}${label}</div>`).join("")}
 </div></div><figcaption>App icon on a home screen</figcaption></figure>
 <figure><div class="scene tabs">
   <div class="tab" style="background:#fff"><img src="${uri("threadshot-favicon.svg")}">threadshot.app</div>
