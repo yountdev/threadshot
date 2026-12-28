@@ -1,6 +1,6 @@
 import type { XPost } from "../types/x";
-import { fetchChecked } from "./apiFetch";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { fetchChecked } from "./apiFetch.ts";
+import { sanitizeHtml } from "./sanitizeHtml.ts";
 
 const isHttpsUrl = (value: unknown) =>
   value === undefined || (typeof value === "string" && value.startsWith("https://"));

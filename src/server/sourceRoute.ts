@@ -1,11 +1,11 @@
 import type { APIContext, APIRoute } from "astro";
 
 import type { LoadSource } from "../lib/statsEvent";
-import { isAllowedClient } from "./clientAccess";
-import { edgeCached, type LimitName, limitVisitor } from "./edge";
-import { json, NOT_CACHED } from "./http";
-import { countLoad } from "./stats";
-import { UpstreamError } from "./upstream";
+import { isAllowedClient } from "./clientAccess.ts";
+import { edgeCached, type LimitName, limitVisitor } from "./edge.ts";
+import { json, NOT_CACHED } from "./http.ts";
+import { countLoad } from "./stats.ts";
+import { UpstreamError } from "./upstream.ts";
 
 // Cache headers for Cloudflare's Cache API (see edgeCached), which keys on
 // s-maxage. Threads gain replies quickly, so they are kept for less time.

@@ -232,3 +232,31 @@ test("Algolia tree filters dead/deleted comments and caps deep recursion", async
   }
   assert.equal(depth, 100);
 });
+
+test("rejects unsupported HN item types, deleted parent stories, and network failures", async () => {
+  // Pollopt is not a supported story type
+  serve({ 50: { id: 50, type: "pollopt", by: "u", time: 10, text: "Option A" } });
+  await assert.rejects(
+    () => fetchHnThread(50),
+    (err: unknown) => err instanceof UpstreamError && err.status === 404
+  );
+
+  // Comment pointing to a deleted story -> 404
+  serve({
+    51: { id: 51, type: "comment", by: "u", time: 11, text: "orphan", parent: 52 },
+    52: { id: 52, type: "story", deleted: true, time: 10 },
+  });
+  await assert.rejects(
+    () => fetchHnThread(51),
+    (err: unknown) => err instanceof UpstreamError && err.status === 404
+  );
+
+  // Network error -> 502
+  globalThis.fetch = async () => {
+    throw new Error("socket hang up");
+  };
+  await assert.rejects(
+    () => fetchHnThread(1),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
+});

@@ -50,7 +50,7 @@ export const redditMedia = (submission: RedditSubmission | undefined): EditorMed
     ];
   }
   const videoUrl = submission?.media?.reddit_video?.fallback_url;
-  const previewUrl = submission?.preview?.images[0]?.source.url;
+  const previewUrl = submission?.preview?.images?.[0]?.source?.url;
   if (submission?.linkType === "video" && isVideoUrl(videoUrl) && previewUrl) {
     const src = proxiedImageSrc(previewUrl);
     const isGif = Boolean(submission.media?.reddit_video?.is_gif);
