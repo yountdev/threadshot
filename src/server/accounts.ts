@@ -14,7 +14,8 @@ import {
   SESSION_DAYS,
   sha256Hex,
 } from "./authCore";
-import { limitVisitor } from "./edge";
+import { limitVisitor, visitorOf } from "./edge";
+import type { AuthHandlerDeps } from "./authHandlers";
 import { fail } from "./http";
 import { isSameOrigin } from "./sameOrigin";
 
@@ -245,3 +246,13 @@ export const requireUser = async (
     return unavailable();
   }
 };
+
+export const authHandlerDeps = (context: APIContext): AuthHandlerDeps => ({
+  database,
+  nowMs,
+  recoveryCodeKey: () => env.RECOVERY_CODE_KEY || null,
+  limitAuth: () => authLimited(context),
+  limitLogout: async () => (await limitVisitor("AUTH_LIMIT", context, `logout:${visitorOf(context)}`)) > 0,
+  limitAccount: async (_ctx, key) => (await limitVisitor("ACCOUNT_LIMIT", context, key)) > 0,
+  passesTurnstile,
+});

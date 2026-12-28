@@ -41,10 +41,10 @@ export interface ShareStore {
   get(key: string): Promise<ShareStoreObjectBody | null>;
   put(
     key: string,
-    value: ArrayBuffer | Uint8Array,
+    value: ArrayBuffer,
     options?: { httpMetadata?: { contentType?: string } }
   ): Promise<unknown>;
-  delete(keys: string | string[]): Promise<unknown>;
+  delete(keys: string[]): Promise<unknown>;
 }
 
 export interface AdminPreparedStatement {
@@ -147,8 +147,8 @@ export const runAdminActionCore = async (
 
   if (action === "restore") {
     if (share.status !== "live" && share.status !== "held") {
-      await resolveReports(db, id, now).run();
-      await deleteHeldImages(store, [{ id, parts }]);
+      // Do not close open reports or clear held/ copies when a restore is
+      // rejected, so active child-safety holds remain intact.
       return { ok: false, status: 409, error: "Only a live or held link can be restored." };
     }
     if (share.expires_at <= now) {
@@ -186,8 +186,16 @@ export const runAdminActionCore = async (
         }
       }
     }
+    // Only close open reports when the share is actually restorable, so a
+    // failed restore never clears open reports or child-safety holds.
     const [, restored] = await db.batch([
-      resolveReports(db, id, now),
+      db
+        .prepare(
+          `UPDATE share_reports SET resolved_at = ?
+           WHERE share_id = ? AND resolved_at IS NULL
+             AND EXISTS (SELECT 1 FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?)`
+        )
+        .bind(now, id, id, now),
       db
         .prepare(
           `UPDATE shares SET status = 'live', reports = 0, restored_at = ?
@@ -195,10 +203,11 @@ export const runAdminActionCore = async (
         )
         .bind(now, id, now),
     ]);
-    await deleteHeldImages(store, [{ id, parts }]);
-    return restored.results.length > 0
-      ? { ok: true, message: "Link restored and its reports closed." }
-      : { ok: false, status: 409, error: "Only a live or held link can be restored." };
+    if (restored.results.length > 0) {
+      await deleteHeldImages(store, [{ id, parts }]);
+      return { ok: true, message: "Link restored and its reports closed." };
+    }
+    return { ok: false, status: 409, error: "Only a live or held link can be restored." };
   }
 
   if (action === "dismiss") {
