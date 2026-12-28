@@ -13,12 +13,12 @@ import {
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 
 // A database with every migration applied, optionally holding rows made
-// before the search migration so its backfill runs on them.
-const database = (before?: (db: DatabaseSync) => void) => {
+// before a chosen migration (defaults to 0006) so its backfill runs on them.
+const database = (before?: (db: DatabaseSync) => void, beforePrefix = "0006") => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   for (const file of readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort()) {
-    if (file.startsWith("0006") && before) {
+    if (file.startsWith(beforePrefix) && before) {
       before(db);
     }
     db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
@@ -30,8 +30,25 @@ const addUser = (db: DatabaseSync, id: string) =>
   db.prepare("INSERT INTO users (id, created_at) VALUES (?, 0)").run(id);
 
 let clock = 0;
-const addExport = (db: DatabaseSync, userId: string, id: string, sourceUrl: string, title: string) => {
-  const platform = sourceUrl.includes("x.com") ? "x" : sourceUrl.includes("reddit") ? "reddit" : "hn";
+const addExport = (
+  db: DatabaseSync,
+  userId: string,
+  id: string,
+  sourceUrl: string,
+  title: string,
+  platformOverride?: string
+) => {
+  const platform =
+    platformOverride ??
+    (sourceUrl.includes("x.com")
+      ? "x"
+      : sourceUrl.includes("reddit")
+        ? "reddit"
+        : sourceUrl.includes("ycombinator")
+          ? "hn"
+          : sourceUrl.includes("bsky.app")
+            ? "bsky"
+            : "mastodon");
   db.prepare(
     "INSERT INTO exports (id, user_id, created_at, platform, source_url, title, kind) VALUES (?, ?, ?, ?, ?, ?, 'png')"
   ).run(id, userId, ++clock, platform, sourceUrl, title);
@@ -143,4 +160,133 @@ test("the trim keeps pinned entries and takes the rest out of the index", () => 
   assert.deepEqual(list(db, "Ab-c_1", "dovetail"), ["h1"]);
   const indexed = db.prepare("SELECT COUNT(*) AS n FROM exports_search").get() as { n: number };
   assert.equal(indexed.n, 3);
+});
+
+const seedAllPlatforms = (db: DatabaseSync) => {
+  seed(db);
+  addExport(
+    db,
+    "Ab-c_1",
+    "b1",
+    "https://bsky.app/profile/alice.bsky.social/post/3k2abc",
+    "alice: sunset over the bay"
+  );
+  addExport(
+    db,
+    "Ab-c_1",
+    "b2",
+    "https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3k2def",
+    "ATProto relay notes"
+  );
+  addExport(
+    db,
+    "Ab-c_1",
+    "m1",
+    "https://mastodon.social/@bob/1122334455",
+    "bob: sourdough starter day 4"
+  );
+  addExport(
+    db,
+    "Ab-c_1",
+    "m2",
+    "https://hachyderm.io/@carol@mastodon.online/statuses/01HXYZ",
+    "carol: rust borrow checker tips"
+  );
+  addExport(
+    db,
+    "ab-C_1",
+    "b3",
+    "https://bsky.app/profile/alice.bsky.social/post/3k2other",
+    "alice: other account bluesky"
+  );
+  addExport(
+    db,
+    "ab-C_1",
+    "m3",
+    "https://mastodon.social/@bob/99887766",
+    "bob: other account mastodon"
+  );
+};
+
+test("history search indexes all five platforms including Bluesky and Mastodon handles, hosts, and aliases", () => {
+  const db = database();
+  seedAllPlatforms(db);
+
+  assert.deepEqual(search(db, "Ab-c_1", "@alice"), ["b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "alice.bsky.social"), ["b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "bluesky"), ["b2", "b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "bsky"), ["b2", "b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "z72i7hdynmk6r22z27h6tvur"), ["b2"]);
+  assert.deepEqual(search(db, "Ab-c_1", "@bob"), ["m1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "mastodon.social"), ["m1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "mastodon"), ["m2", "m1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "hachyderm.io"), ["m2"]);
+  assert.deepEqual(search(db, "Ab-c_1", "@carol"), ["m2"]);
+
+  // Cross-account isolation remains intact.
+  assert.deepEqual(search(db, "ab-C_1", "@alice"), ["b3"]);
+  assert.deepEqual(search(db, "ab-C_1", "bluesky"), ["b3"]);
+  assert.deepEqual(search(db, "ab-C_1", "@bob"), ["m3"]);
+  assert.deepEqual(search(db, "ab-C_1", "mastodon.social"), ["m3"]);
+  assert.deepEqual(search(db, "ab-C_1", "hachyderm"), []);
+});
+
+test("migration 0013 backfills pre-existing Bluesky and Mastodon exports indexed under 0006", () => {
+  const db = database(seedAllPlatforms, "0013");
+
+  assert.deepEqual(search(db, "Ab-c_1", "@alice"), ["b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "alice.bsky.social"), ["b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "bluesky"), ["b2", "b1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "@bob"), ["m1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "mastodon.social"), ["m1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "hachyderm.io"), ["m2"]);
+  assert.deepEqual(search(db, "ab-C_1", "bluesky"), ["b3"]);
+  assert.deepEqual(search(db, "ab-C_1", "mastodon.social"), ["m3"]);
+});
+
+test("updating title, source_url, platform, or user_id immediately syncs exports_search", () => {
+  const db = database();
+  seedAllPlatforms(db);
+
+  // Title update removes old text and indexes new text.
+  db.prepare("UPDATE exports SET title = ? WHERE id = ?").run("alice: aurora borealis", "b1");
+  assert.deepEqual(search(db, "Ab-c_1", "sunset"), []);
+  assert.deepEqual(search(db, "Ab-c_1", "aurora"), ["b1"]);
+
+  // source_url update removes old handle/host and indexes new handle/host.
+  db.prepare("UPDATE exports SET source_url = ? WHERE id = ?").run(
+    "https://fosstodon.org/@dave/556677",
+    "m1"
+  );
+  assert.deepEqual(search(db, "Ab-c_1", "mastodon.social"), []);
+  assert.deepEqual(search(db, "Ab-c_1", "@dave"), ["m1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "fosstodon.org"), ["m1"]);
+
+  // platform + source_url update switches platform tokens.
+  db.prepare("UPDATE exports SET platform = 'bsky', source_url = ? WHERE id = ?").run(
+    "https://bsky.app/profile/erin.bsky.social/post/3k9xyz",
+    "h1"
+  );
+  assert.deepEqual(search(db, "Ab-c_1", "hacker"), []);
+  assert.deepEqual(search(db, "Ab-c_1", "@erin"), ["h1"]);
+  assert.deepEqual(search(db, "Ab-c_1", "bluesky"), ["b2", "b1", "h1"]);
+
+  // user_id update moves ownership in exports_search.
+  db.prepare("UPDATE exports SET user_id = ? WHERE id = ?").run("ab-C_1", "b1");
+  assert.deepEqual(search(db, "Ab-c_1", "aurora"), []);
+  assert.deepEqual(search(db, "ab-C_1", "aurora"), ["b1"]);
+});
+
+test("updating pinned_at or has_thumbnail does not corrupt or duplicate exports_search rows", () => {
+  const db = database();
+  seedAllPlatforms(db);
+  const countBefore = (db.prepare("SELECT COUNT(*) AS n FROM exports_search").get() as { n: number }).n;
+
+  db.prepare("UPDATE exports SET pinned_at = 42 WHERE id = 'b1'").run();
+  db.prepare("UPDATE exports SET has_thumbnail = 1 WHERE id = 'b1'").run();
+  db.prepare("UPDATE exports SET pinned_at = NULL, has_thumbnail = 0 WHERE id = 'b1'").run();
+
+  const countAfter = (db.prepare("SELECT COUNT(*) AS n FROM exports_search").get() as { n: number }).n;
+  assert.equal(countAfter, countBefore);
+  assert.deepEqual(search(db, "Ab-c_1", "alice.bsky.social"), ["b1"]);
 });
