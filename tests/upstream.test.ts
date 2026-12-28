@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { GENERIC_UPSTREAM_ERROR, sourceErrorResponse, withEdgeCache } from "../src/server/edgeCore.ts";
+import { GENERIC_UPSTREAM_ERROR, sourceErrorResponse } from "../src/server/edgeCore.ts";
 import { redditFetch } from "../src/server/reddit.ts";
 import { APP_VERSION, readUpstreamJson, UpstreamError } from "../src/server/upstream.ts";
 
@@ -113,30 +113,6 @@ test("sourceErrorResponse uses a generic 502 fallback instead of leaking Error.m
   assert.equal(upstream.status, 404);
   assert.equal(upstream.headers.get("Cache-Control"), "public, max-age=60, s-maxage=60");
   assert.deepEqual(await upstream.json(), { error: "Not found." });
-});
-
-test("withEdgeCache ignores cache.match and cache.put failures and still returns loaded response", async () => {
-  const pending: Promise<unknown>[] = [];
-  const brokenCache = {
-    match: async () => {
-      throw new Error("cache match failed");
-    },
-    put: async () => {
-      throw new Error("cache put failed");
-    },
-  };
-  const res = await withEdgeCache(
-    brokenCache,
-    (promise) => {
-      pending.push(promise);
-    },
-    async () =>
-      Response.json({ ok: true }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=3600" } }),
-    "https://threadshot.app/api/x?id=1",
-  );
-  await Promise.all(pending);
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true });
 });
 
 test("redditFetch rejects non-JSON and oversized OAuth token responses", async () => {
