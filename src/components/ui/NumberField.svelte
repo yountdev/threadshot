@@ -42,7 +42,7 @@
   <!-- Touch browsers show no spin buttons on number inputs, so this draws its
        own and hides the desktop ones to keep one control everywhere. -->
   <div
-    class="option-control flex shrink-0 overflow-hidden rounded-ui border border-line bg-white transition-colors duration-150 hover:border-ink-2 focus-within:border-ink"
+    class="option-control flex shrink-0 overflow-hidden rounded-ui border border-control-border bg-white transition-colors duration-150 hover:border-ink-2 focus-within:border-ink"
   >
     {@render stepper(-1, "Decrease", Minus)}
     <input

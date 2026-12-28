@@ -319,7 +319,7 @@
                 class={[
                   "relative aspect-square overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
                   isFull ? "cursor-not-allowed" : "cursor-pointer",
-                  isShown ? "border-accent hover:border-accent-hover" : "border-line",
+                  isShown ? "border-accent hover:border-accent-hover" : "border-control-border",
                   !isShown && !isFull && "hover:border-ink-2",
                   isFull && "opacity-50",
                 ]}

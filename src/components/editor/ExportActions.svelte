@@ -315,7 +315,7 @@
     <div class="grid grid-cols-4 gap-2 pt-2">
       {#each pickable as item, index (item.key)}
         <button
-          class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
+          class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-control-border bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
           aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
           onclick={() => pickAnimated(item)}
           type="button"

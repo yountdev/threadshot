@@ -24,7 +24,7 @@
 <div class={["option-row flex-wrap gap-y-1 py-1", className]}>
   <span class="text-sm" id={uid}>{label}</span>
   <div
-    class="option-control ml-auto flex overflow-hidden rounded-ui border border-line"
+    class="option-control ml-auto flex overflow-hidden rounded-ui border border-control-border"
     aria-labelledby={uid}
     {@attach radioGroupKeys}
     role="radiogroup"

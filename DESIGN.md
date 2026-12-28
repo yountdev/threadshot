@@ -5,6 +5,7 @@ colors:
   ink: "#0f1419"
   ink-2: "#3a444d"
   line: "#d3d9df"
+  control-border: "#76828d"
   canvas: "#e9edf0"
   accent: "#bf3b0f"
   accent-hover: "#a2310c"
@@ -47,7 +48,8 @@ masters live in [design/logo/README.md](design/logo/README.md).
 | --- | --- | --- | --- |
 | ![ink](design/system/swatches/ink.svg) | `ink` | `#0f1419` | Body text, headings, 2px panel borders, selected tabs and segments |
 | ![ink-2](design/system/swatches/ink-2.svg) | `ink-2` | `#3a444d` | Secondary text and inactive tabs (AA on white and on `canvas`) |
-| ![line](design/system/swatches/line.svg) | `line` | `#d3d9df` | Hairline borders, dividers, field borders, pressed fills |
+| ![line](design/system/swatches/line.svg) | `line` | `#d3d9df` | Hairline borders, dividers, containers, pressed fills |
+| ![control-border](design/system/swatches/control-border.svg) | `control-border` | `#76828d` | Interactive control borders and unchecked switch tracks (3.9:1 on white, 3.3:1 on `canvas`) |
 | ![canvas](design/system/swatches/canvas.svg) | `canvas` | `#e9edf0` | Hover fills, preview backdrop, inline code |
 | ![accent](design/system/swatches/accent.svg) | `accent` | `#bf3b0f` | Primary buttons, links, focus outline, on switches |
 | ![accent-hover](design/system/swatches/accent-hover.svg) | `accent-hover` | `#a2310c` | Primary button and link hover |
@@ -87,7 +89,7 @@ exception: the header wordmark's ".app" is `ink/50` at the same 800 weight
 | `.btn-icon` | 44px square icon button, needs `aria-label` |
 | `.link` | Inline accent link |
 | `.kbd` | Keyboard keycap in hints |
-| `.field` | 44px text input with `line` border |
+| `.field` | 44px text input with `control-border` border |
 | `.panel` | Primary container, 2px ink border |
 | `.menu-item` | 40px (44px on touch) row in a small dropdown such as a history link menu |
 | `.box` | Secondary container, 1px line border |
