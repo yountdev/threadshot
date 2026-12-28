@@ -30,6 +30,7 @@ interface Seed {
 
 const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
   const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON");
   sqlite.exec(MIGRATION);
   const insert = sqlite.prepare(
     `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved, parts)
@@ -82,7 +83,9 @@ const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
   const status = (id: string) =>
     (sqlite.prepare("SELECT status FROM shares WHERE id = ?").get(id) as { status: string } | undefined)?.status;
   const ids = () => (sqlite.prepare("SELECT id FROM shares ORDER BY id").all() as { id: string }[]).map((r) => r.id);
-  return { db, bucket, cursor, objects, kv, status, ids };
+  const reportIds = () =>
+    (sqlite.prepare("SELECT id FROM share_reports ORDER BY id").all() as { id: string }[]).map((r) => r.id);
+  return { db, bucket, cursor, objects, kv, status, ids, reportIds };
 };
 
 const A = "aaaaaaaa";
@@ -313,4 +316,21 @@ test("the sweep removes leftover parts of links that aren't up", async () => {
   const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
   assert.equal(result.orphans, 2);
   assert.deepEqual([...t.objects.keys()].sort(), [`shares/${A}`, `shares/${A}/2`, `shares/${C}/99`].sort());
+});
+
+test("purging a share cascades deletion to its share_reports rows", async () => {
+  const t = setup([
+    { id: A, status: "deleted", expires_at: NOW - DELETED_KEEP_MS },
+    { id: B, status: "live" },
+  ]);
+  await report(
+    t,
+    `INSERT INTO share_reports (id, share_id, created_at, reason, reporter, resolved_at)
+     VALUES ('r1', '${A}', ${NOW - 1000}, 'spam', 'k1', ${NOW - 500}),
+            ('r2', '${B}', ${NOW - 1000}, 'spam', 'k2', ${NOW - 500})`
+  );
+  const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
+  assert.equal(result.purged, 1);
+  assert.deepEqual(t.ids(), [B]);
+  assert.deepEqual(t.reportIds(), ["r2"]);
 });

@@ -300,6 +300,19 @@ export const INSERT_SHARE_SQL = `INSERT INTO shares
     AND (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND status IN ${UP_STATUSES} AND expires_at > ?4) < ${SHARE_LIVE_MAX}
     AND NOT EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?2)`;
 
+// Marks links deleted and returns their ids and image counts, for the images to go after.
+// Open reports stay, so a link deleted while under review still shows up.
+// The row stays until it would have expired, so the page says it was
+// deleted and the day's count still holds it.
+export const deleteSharesSql = (where: string) =>
+  `UPDATE shares SET status = 'deleted'
+   WHERE ${where} AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`;
+
+// For account deletion: every record of the account's links goes, except
+// removals and links with open reports, which stay for review.
+export const ERASE_SHARES_SQL = `DELETE FROM shares
+  WHERE user_id = ? AND status <> 'removed' AND reports = 0 AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`;
+
 export interface ShareQuota {
   today: number;
   up: number;
@@ -309,7 +322,7 @@ export interface ShareQuota {
 }
 
 // Why a new link is refused, or null when it may be made.
-export const quotaRefusal = (quota: ShareQuota): { status: number; error: string } | null => {
+export const quotaRefusal = (quota: ShareQuota, parts = 1): { status: number; error: string } | null => {
   if (quota.blocked) {
     return { status: 403, error: "This account can't make public links." };
   }
@@ -319,7 +332,7 @@ export const quotaRefusal = (quota: ShareQuota): { status: number; error: string
   if (quota.up >= SHARE_LIVE_MAX) {
     return { status: 409, error: `You can have ${SHARE_LIVE_MAX} links up at once. Delete one first.` };
   }
-  if (quota.site_today >= SHARE_SITE_DAILY_CAP || quota.stored + SHARE_MAX_BYTES > SHARE_STORAGE_BUDGET) {
+  if (quota.site_today >= SHARE_SITE_DAILY_CAP || quota.stored + SHARE_MAX_BYTES * partCount(parts) > SHARE_STORAGE_BUDGET) {
     return { status: 503, error: "Links are full for today. Download the image instead." };
   }
   return null;

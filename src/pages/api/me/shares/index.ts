@@ -125,7 +125,7 @@ export const POST: APIRoute = async (context) => {
         expiresAt: now + SITE_STATS_TTL_SECONDS * 1000,
       });
 
-    const refusal = quotaRefusal({ ...user, site_today: site.site_today, stored: site.stored });
+    const refusal = quotaRefusal({ ...user, site_today: site.site_today, stored: site.stored }, entry.parts);
     if (refusal) {
       if (!cached) {
         await writeSiteStats(kv, statsKey, site, now);

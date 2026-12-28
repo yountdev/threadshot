@@ -216,6 +216,16 @@ test("quotaRefusal picks the right refusal in order", () => {
   assert.equal(quotaRefusal({ ...fine, site_today: SHARE_SITE_DAILY_CAP })?.status, 503);
   assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }), null);
   assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES + 1 })?.status, 503);
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES * SHARE_MAX_PARTS }, SHARE_MAX_PARTS), null);
+  assert.equal(
+    quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES * SHARE_MAX_PARTS + 1 }, SHARE_MAX_PARTS)?.status,
+    503
+  );
+  assert.equal(
+    quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - 50 * 1024 * 1024 }, SHARE_MAX_PARTS)?.status,
+    503
+  );
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }, 0), null);
 });
 
 test("toShare maps held to held and everything else to live", () => {

@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { requireUser } from "./accounts";
 import { isAdmin } from "./adminStats";
 import { hmacSha256Hex, sha256Hex } from "./authCore";
-import { shareKeys, UNDER_CHILD_SAFETY_SQL, UP_STATUSES } from "./sharesCore";
+import { shareKeys } from "./sharesCore";
 
 // A version without the R2 binding can't make or show links.
 export const shareStore = () => (env.SHARES as R2Bucket | undefined) ?? null;
@@ -22,18 +22,7 @@ export const deleteShareImages = async (shares: ShareImages[]) => {
   }
 };
 
-// Marks links deleted and returns their ids and image counts, for the images to go after.
-// Open reports stay, so a link deleted while under review still shows up.
-// The row stays until it would have expired, so the page says it was
-// deleted and the day's count still holds it.
-export const deleteSharesSql = (where: string) =>
-  `UPDATE shares SET status = 'deleted'
-   WHERE ${where} AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`;
-
-// For account deletion: every record of the account's links goes, except
-// removals and links with open reports, which stay for review.
-export const ERASE_SHARES_SQL = `DELETE FROM shares
-  WHERE user_id = ? AND status <> 'removed' AND reports = 0 AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`;
+export { deleteSharesSql, ERASE_SHARES_SQL } from "./sharesCore";
 
 // One person counts once per link. Keyed with a Worker secret when there is
 // one, so the hash can't be reversed by trying every address.
