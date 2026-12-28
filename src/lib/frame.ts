@@ -86,5 +86,9 @@ export const exportScale = (frameWidth: number, targetWidth?: number) => {
     return 3;
   }
   const scale = targetWidth / frameWidth;
-  return scale >= 2 ? scale : 3;
+  if (scale < 2) {
+    return 3;
+  }
+  // modern-screenshot floors width * scale; nudge by 1 ULP when IEEE-754 division underflows.
+  return Math.floor(frameWidth * scale) < targetWidth ? scale * (1 + Number.EPSILON) : scale;
 };

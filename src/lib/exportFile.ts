@@ -3,16 +3,21 @@ const SHARE_MAX_BYTES = 5 * 1024 * 1024;
 const SHARE_MAX_WIDTH = 4096;
 const SHARE_MAX_HEIGHT = 16384;
 // iOS Safari won't draw a canvas larger than this.
-const MAX_CANVAS_PIXELS = 16_777_216;
+export const MAX_CANVAS_PIXELS = 16_777_216;
+
+// Keeps the output canvas within iOS Safari's pixel area limit.
+export const canvasSafeScale = (width: number, height: number, scale: number) =>
+  width > 0 && height > 0
+    ? Math.min(scale, Math.sqrt(MAX_CANVAS_PIXELS / (width * height)) * 0.99)
+    : scale;
 
 // A long post in a frame makes a wide frame, which the usual export scale
 // would turn into an image past the link limits, so it's drawn smaller.
 export const shareScale = (width: number, height: number, scale: number) =>
   Math.min(
-    scale,
+    canvasSafeScale(width, height, scale),
     (SHARE_MAX_WIDTH - 1) / width,
-    (SHARE_MAX_HEIGHT - 1) / height,
-    Math.sqrt(MAX_CANVAS_PIXELS / (width * height)) * 0.99
+    (SHARE_MAX_HEIGHT - 1) / height
   );
 
 export const fitShareImage = async (png: Blob) => {

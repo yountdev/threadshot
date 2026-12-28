@@ -10,9 +10,9 @@
 
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif, type AnimatedKind, type ExportKind } from "../../lib/animated";
-  import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
+  import { editor, PREVIEW_CONTAINER_ID, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
-  import { planSplit, showPart } from "../../lib/splitCapture";
+  import { hasRelevantSplitMutation, planSplit, showPart } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
   import Segmented from "../ui/Segmented.svelte";
@@ -35,6 +35,8 @@
       editor.animatedProgress !== null
   );
   $effect(() => {
+    void canDownload;
+    void editor.frameEnabled;
     const limit = editor.splitLimit;
     const canSplit = editor.canSplit;
     const showsPart = showsTextPart;
@@ -76,8 +78,15 @@
     const schedule = () => {
       frame ||= requestAnimationFrame(measure);
     };
-    const observer = new MutationObserver(schedule);
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const observer = new MutationObserver((records) => {
+      if (hasRelevantSplitMutation(records)) {
+        schedule();
+      }
+    });
+    const container = document.getElementById(PREVIEW_CONTAINER_ID);
+    if (container) {
+      observer.observe(container, { childList: true, subtree: true, characterData: true });
+    }
     measure();
     return () => {
       cancelAnimationFrame(frame);

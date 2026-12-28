@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOut";
   import Play from "phosphor-svelte/lib/Play";
 
   import { applyCensoring } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
+  import { trackPendingImage } from "../../../lib/imagesLoaded";
   import type { RedditSubmission } from "../../../types/reddit";
   import CroppedImage from "./CroppedImage.svelte";
   import MediaTag from "./MediaTag.svelte";
@@ -73,10 +75,20 @@
     }
   };
 
-  const loadVideoFrame = async () => {
-    if (isVideoUrl(videoUrl)) {
-      videoThumbnail = await videoFrame(videoUrl);
+  const loadVideoFrame = async (target?: Node | null) => {
+    if (!isVideoUrl(videoUrl)) {
+      return;
     }
+    const url = videoUrl;
+    const pending = (async () => {
+      const frame = await videoFrame(url);
+      if (frame) {
+        videoThumbnail = frame;
+        await tick();
+      }
+    })();
+    trackPendingImage(pending, target);
+    await pending;
   };
 
   $effect(() => {
@@ -113,8 +125,9 @@
     data-video={videoKey}
     data-video-fit="contain"
     onload={(event) => {
-      if (!videoThumbnail && !pickedFrame && isBlack(event.currentTarget as HTMLImageElement)) {
-        loadVideoFrame();
+      const img = event.currentTarget as HTMLImageElement;
+      if (!videoThumbnail && !pickedFrame && isBlack(img)) {
+        loadVideoFrame(img);
       }
     }}
     {src}
