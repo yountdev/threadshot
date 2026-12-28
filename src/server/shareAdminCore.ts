@@ -68,30 +68,41 @@ const deleteBatchedKeys = async (store: ShareStore | null, keys: string[]) => {
   }
 };
 
+export const shouldQuarantineReport = (
+  reason: string,
+  insertedChanges: number | undefined,
+  quarantined: number | undefined
+): boolean => reason === "child-safety" && (insertedChanges ?? 0) > 0 && quarantined !== 1;
+
 // Copies all parts of a share from shares/ to held/ so the 32-day R2 lifecycle
 // rule on shares/ cannot destroy reported child-safety evidence before review.
+// Returns true only when every part is confirmed to exist under held/.
 export const quarantineShareImages = async (
   store: ShareStore | null,
   id: string,
   parts: unknown
-): Promise<number> => {
+): Promise<boolean> => {
   if (!store) {
-    return 0;
+    return false;
   }
   const count = partCount(parts);
-  let copied = 0;
+  let allHeld = true;
   for (let part = 1; part <= count; part++) {
+    const existing = await store.head(heldKey(id, part));
+    if (existing) {
+      continue;
+    }
     const object = await store.get(shareKey(id, part));
     if (!object) {
+      allHeld = false;
       continue;
     }
     const bytes = await new Response(object.body).arrayBuffer();
     await store.put(heldKey(id, part), bytes, {
       httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
     });
-    copied++;
   }
-  return copied;
+  return allHeld;
 };
 
 const deleteHeldImages = (store: ShareStore | null, shares: ShareImageRef[]) =>
@@ -153,7 +164,9 @@ export const runAdminActionCore = async (
       await db.batch([
         resolveReports(db, id, now),
         db
-          .prepare(`UPDATE shares SET status = 'expired', reports = 0 WHERE id = ? AND status IN ${LIVE_STATUSES}`)
+          .prepare(
+            `UPDATE shares SET status = 'expired', reports = 0, quarantined = 0 WHERE id = ? AND status IN ${LIVE_STATUSES}`
+          )
           .bind(id),
       ]);
       await deleteShareAndHeldImages(store, [{ id, parts }]);
@@ -178,7 +191,7 @@ export const runAdminActionCore = async (
       resolveReports(db, id, now),
       db
         .prepare(
-          `UPDATE shares SET status = 'live', reports = 0, restored_at = ?
+          `UPDATE shares SET status = 'live', reports = 0, restored_at = ?, quarantined = 0
            WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ? RETURNING id`
         )
         .bind(now, id, now),
@@ -190,7 +203,10 @@ export const runAdminActionCore = async (
   }
 
   if (action === "dismiss") {
-    await db.batch([resolveReports(db, id, now), db.prepare("UPDATE shares SET reports = 0 WHERE id = ?").bind(id)]);
+    await db.batch([
+      resolveReports(db, id, now),
+      db.prepare("UPDATE shares SET reports = 0, quarantined = 0 WHERE id = ?").bind(id),
+    ]);
     await deleteHeldImages(store, [{ id, parts }]);
     return { ok: true, message: "Reports closed." };
   }

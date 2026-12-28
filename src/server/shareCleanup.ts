@@ -29,6 +29,9 @@ export const BATCH = 1000;
 // delete to at most 1,000 keys (1 subrequest).
 export const ROW_BATCH = Math.floor(BATCH / SHARE_MAX_PARTS);
 export const SWEEP_PAGES = 2;
+// Caps nightly held/ backfill so the three orphan sweeps always retain budget
+// without altering the caller's SubrequestBudget reservation.
+export const BACKFILL_SUBREQUEST_LIMIT = 12;
 // Leaves keys alone while an upload may still be in flight.
 export const SWEEP_GRACE_MS = HOUR_MS;
 export const SWEEP_CURSOR_KEY = "share-cleanup:after";
@@ -83,42 +86,64 @@ const backfillHeld = async (
   if (!bucket.head || !bucket.get || !bucket.put) {
     return 0;
   }
-  if (budget && !budget.trySpend(1)) {
+  let localUsed = 0;
+  const canSpend = (count = 1) =>
+    localUsed + count <= BACKFILL_SUBREQUEST_LIMIT && (!budget || budget.canSpend(count));
+  const trySpend = (count = 1) => {
+    if (!canSpend(count)) {
+      return false;
+    }
+    if (budget && !budget.trySpend(count)) {
+      return false;
+    }
+    localUsed += count;
+    return true;
+  };
+  if (!trySpend(1)) {
     return 0;
   }
   const rows = (
     await db
       .prepare(
         `SELECT id, parts FROM shares
-         WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}
+         WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL} AND quarantined = 0
+         ORDER BY id
          LIMIT ?`
       )
       .bind(ROW_BATCH)
       .all<Row>()
   ).results;
   let copied = 0;
+  const quarantinedIds: string[] = [];
+  let exhausted = false;
   for (const row of rows) {
     const parts = partCount(row.parts);
+    let allHeld = true;
     for (let part = 1; part <= parts; part++) {
-      if (budget && !budget.trySpend(1)) {
-        return copied;
+      // Keep 1 subrequest reserved for the final D1 quarantined = 1 update.
+      if (!canSpend(2) || !trySpend(1)) {
+        allHeld = false;
+        exhausted = true;
+        break;
       }
       const existing = await bucket.head(heldKey(row.id, part));
       if (existing) {
         continue;
       }
-      if (budget && !budget.canSpend(2)) {
-        return copied;
-      }
-      if (budget && !budget.trySpend(1)) {
-        return copied;
+      if (!canSpend(3) || !trySpend(1)) {
+        allHeld = false;
+        exhausted = true;
+        break;
       }
       const source = await bucket.get(shareKey(row.id, part));
       if (!source) {
+        allHeld = false;
         continue;
       }
-      if (budget && !budget.trySpend(1)) {
-        return copied;
+      if (!trySpend(1)) {
+        allHeld = false;
+        exhausted = true;
+        break;
       }
       const bytes = await new Response(source.body).arrayBuffer();
       await bucket.put(heldKey(row.id, part), bytes, {
@@ -126,6 +151,18 @@ const backfillHeld = async (
       });
       copied++;
     }
+    if (allHeld) {
+      quarantinedIds.push(row.id);
+    }
+    if (exhausted) {
+      break;
+    }
+  }
+  if (quarantinedIds.length > 0 && trySpend(1)) {
+    await db
+      .prepare("UPDATE shares SET quarantined = 1 WHERE id IN (SELECT value FROM json_each(?)) RETURNING id")
+      .bind(JSON.stringify(quarantinedIds))
+      .all<{ id: string }>();
   }
   return copied;
 };
