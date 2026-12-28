@@ -12,6 +12,7 @@ import {
   isMastodonMediaUrl,
   isMastodonServer,
   mastodonHtml,
+  MAX_MEDIA_URLS,
   mediaUrlsOf,
   rememberMediaUrls,
   threadOf,
@@ -458,4 +459,99 @@ test("alphanumeric Fediverse status IDs round-trip with /@user/statuses/id", () 
     platform: "mastodon",
     url: "https://pleroma.org/@alice@remote.org/statuses/AbCdEf123",
   });
+});
+
+test("mediaUrlsOf caps at MAX_MEDIA_URLS (40) and prioritizes main and quoted media over ancestors and replies", async () => {
+  assert.equal(MAX_MEDIA_URLS, 40);
+
+  const quoted = status("99", {
+    account: account("quoted", "quoted"),
+    media_attachments: [
+      {
+        type: "image",
+        url: "https://cdn.example.net/quoted-photo.png",
+        meta: { original: { width: 100, height: 100 } },
+      },
+    ],
+  });
+  const main = status("10", {
+    in_reply_to_id: "9",
+    account: account("root", "root"),
+    media_attachments: [
+      {
+        type: "image",
+        url: "https://cdn.example.net/root-photo.png",
+        meta: { original: { width: 100, height: 100 } },
+      },
+    ],
+    quote: { state: "accepted", quoted_status: quoted },
+  });
+  const ancestors = [
+    status("8", {
+      account: account("grandparent", "gp"),
+      media_attachments: [
+        {
+          type: "image",
+          url: "https://cdn.example.net/gp-photo.png",
+          meta: { original: { width: 100, height: 100 } },
+        },
+      ],
+    }),
+    status("9", {
+      in_reply_to_id: "8",
+      account: account("parent", "parent"),
+      media_attachments: [
+        {
+          type: "image",
+          url: "https://cdn.example.net/parent-photo.png",
+          meta: { original: { width: 100, height: 100 } },
+        },
+      ],
+    }),
+  ];
+  const descendants = Array.from({ length: 40 }, (_, index) =>
+    status(String(100 + index), {
+      in_reply_to_id: "10",
+      account: account(`user${index}`, `u${index}`),
+      media_attachments: [
+        {
+          type: "image",
+          url: `https://cdn.example.net/reply-${index}.png`,
+          meta: { original: { width: 100, height: 100 } },
+        },
+      ],
+    })
+  );
+
+  const built = threadOf(main, { ancestors, descendants }, "social.example.org");
+  const urls = mediaUrlsOf(built);
+
+  // Total unique URLs in the thread is 88, capped at MAX_MEDIA_URLS (40).
+  assert.equal(urls.length, MAX_MEDIA_URLS);
+
+  // Exact priority order: main post -> quoted post -> ancestors (nearest first) -> replies.
+  assert.deepEqual(urls.slice(0, 8), [
+    "https://files.mastodon.social/avatars/root.png",
+    "https://cdn.example.net/root-photo.png",
+    "https://files.mastodon.social/avatars/quoted.png",
+    "https://cdn.example.net/quoted-photo.png",
+    "https://files.mastodon.social/avatars/parent.png",
+    "https://cdn.example.net/parent-photo.png",
+    "https://files.mastodon.social/avatars/gp.png",
+    "https://cdn.example.net/gp-photo.png",
+  ]);
+  // Remaining 32 slots hold the first 16 replies (avatar + photo each); later replies are omitted.
+  assert.equal(urls[8], "https://files.mastodon.social/avatars/u0.png");
+  assert.equal(urls[9], "https://cdn.example.net/reply-0.png");
+  assert.equal(urls[39], "https://cdn.example.net/reply-15.png");
+  assert.equal(urls.includes("https://cdn.example.net/reply-16.png"), false);
+  assert.equal(urls.includes("https://cdn.example.net/reply-39.png"), false);
+
+  // rememberMediaUrls issues at most MAX_MEDIA_URLS cache puts, keeping main and quoted media allowed.
+  const { store, verdicts } = memoryCache();
+  await rememberMediaUrls(built, verdicts);
+  assert.equal(store.size, MAX_MEDIA_URLS);
+  assert.equal(await isMastodonMediaUrl(new URL("https://cdn.example.net/root-photo.png"), verdicts), true);
+  assert.equal(await isMastodonMediaUrl(new URL("https://cdn.example.net/quoted-photo.png"), verdicts), true);
+  assert.equal(await isMastodonMediaUrl(new URL("https://cdn.example.net/reply-39.png"), verdicts), false);
 });

@@ -15,8 +15,10 @@ const MAX_CONTEXT_BYTES = 4 * 1024 * 1024;
 // The card shows up to three posts above the main one and 20 replies.
 const MAX_ANCESTORS = 3;
 export const MAX_REPLIES = 40;
-// Exact media URLs the image proxy may load, per thread.
-const MAX_MEDIA_URLS = 40;
+// Exact media URLs the image proxy may load, per thread. Kept at 40 (matching
+// MAX_FIREBASE_ITEMS) so cache writes stay within Workers Free's 50-subrequest
+// budget, leaving room for instance probes, upstream fetches, and edge caching.
+export const MAX_MEDIA_URLS = 40;
 
 const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
@@ -375,25 +377,43 @@ const parentChain = (status: RawStatus, ancestors: RawStatus[], host: string) =>
 };
 
 // Exact picture URLs the card uses that the proxy doesn't already allow.
+// Prioritizes main post and quoted post media, then ancestors, then replies,
+// capped at MAX_MEDIA_URLS so cache writes stay under the subrequest budget.
 export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] => {
   const urls = new Set<string>();
-  const visit = (post: XPost | undefined) => {
-    if (!post) {
+  const collect = (post: XPost | undefined) => {
+    if (!post || urls.size >= MAX_MEDIA_URLS) {
       return;
     }
-    const candidates = [post.author.avatar, post.card?.image, ...post.media.map((item) => item.url)];
+    const candidates = [
+      post.author.avatar,
+      post.card?.image,
+      ...post.media.map((item) => (item.url !== item.video ? item.url : undefined)),
+    ];
     for (const raw of candidates) {
+      if (urls.size >= MAX_MEDIA_URLS) {
+        return;
+      }
       const target = raw ? httpsTarget(raw) : null;
       if (target && !ALLOWED_IMAGE_HOST.test(target.hostname) && isPublicHost(target.hostname, ownHost)) {
         urls.add(target.href);
       }
     }
-    visit(post.parent);
-    visit(post.quoted);
   };
-  visit(thread.post);
-  thread.replies.forEach(visit);
-  return [...urls].slice(0, MAX_MEDIA_URLS);
+  collect(thread.post);
+  collect(thread.post.quoted);
+  for (let ancestor = thread.post.parent; ancestor && urls.size < MAX_MEDIA_URLS; ancestor = ancestor.parent) {
+    collect(ancestor);
+    collect(ancestor.quoted);
+  }
+  for (const reply of thread.replies) {
+    if (urls.size >= MAX_MEDIA_URLS) {
+      break;
+    }
+    collect(reply);
+    collect(reply.quoted);
+  }
+  return [...urls];
 };
 
 export const rememberMediaUrls = (thread: MastodonThread, verdicts: Verdicts) =>
