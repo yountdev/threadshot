@@ -22,7 +22,7 @@
   <input class="peer sr-only" role="switch" type="checkbox" {disabled} bind:checked />
   <span
     class={[
-      "relative h-6 w-10 shrink-0 rounded-full bg-line ring-1 ring-ink-2 ring-inset peer-checked:ring-transparent transition-colors duration-150 peer-checked:bg-accent peer-enabled:peer-checked:group-hover:bg-accent-hover peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform after:duration-150 peer-checked:after:translate-x-4 motion-reduce:transition-none motion-reduce:after:transition-none",
+      "relative h-6 w-10 shrink-0 rounded-full bg-control-border ring-1 ring-ink-2 ring-inset peer-checked:ring-transparent transition-colors duration-150 peer-checked:bg-accent peer-enabled:peer-checked:group-hover:bg-accent-hover peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform after:duration-150 peer-checked:after:translate-x-4 motion-reduce:transition-none motion-reduce:after:transition-none",
       description && "mt-0.5",
     ]}
   ></span>

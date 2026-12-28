@@ -110,7 +110,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
       >
         <a href="/" class="flex items-center gap-2.5">
           <LogoMark class="size-7 shrink-0" isSmall />
-          <span class="heading text-xl max-[359px]:text-lg">Threadshot<span class="text-ink/50">.app</span></span>
+          <span class="heading text-xl">Threadshot<span class="text-ink/50">.app</span></span>
           <span class="hidden text-sm font-medium text-ink-2 sm:inline">
             for X, Reddit, HN, Bluesky and Mastodon
           </span>
@@ -141,6 +141,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
                   class="group relative cursor-help rounded-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink"
                   tabindex="0"
                   aria-describedby="release-date"
+                  data-release-tooltip
                 >
                   {__BUILD_VERSION__ && (
                     <>
@@ -155,9 +156,11 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
                   <span
                     id="release-date"
                     role="tooltip"
-                    class="pointer-events-none absolute right-0 bottom-full z-20 mb-1 hidden rounded-sm border-2 border-ink bg-white px-2 py-1 text-xs whitespace-nowrap text-ink group-hover:block group-focus:block"
+                    class="absolute right-0 bottom-full z-20 hidden pb-1 group-[:not([data-dismissed]):hover]:block group-[:not([data-dismissed]):focus]:block"
                   >
-                    Released <time datetime={__BUILD_TIME__}>{releasedAt} UTC</time>
+                    <span class="block rounded-sm border-2 border-ink bg-white px-2 py-1 text-xs whitespace-nowrap text-ink">
+                      Released <time datetime={__BUILD_TIME__}>{releasedAt} UTC</time>
+                    </span>
                   </span>
                 </span>
               )
@@ -175,5 +178,36 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
       </div>
     </footer>
     <PasteAnywhere client:only="svelte" />
+    <script is:inline>
+      (() => {
+        const trigger = document.querySelector("[data-release-tooltip]");
+        if (!trigger) {
+          return;
+        }
+        let hovered = false;
+        trigger.addEventListener("pointerenter", () => {
+          hovered = true;
+        });
+        trigger.addEventListener("pointerleave", () => {
+          hovered = false;
+          if (document.activeElement !== trigger) {
+            delete trigger.dataset.dismissed;
+          }
+        });
+        trigger.addEventListener("blur", () => {
+          if (!hovered) {
+            delete trigger.dataset.dismissed;
+          }
+        });
+        document.addEventListener("keydown", (event) => {
+          if (event.key !== "Escape") {
+            return;
+          }
+          if (hovered || trigger.matches(":hover") || document.activeElement === trigger) {
+            trigger.dataset.dismissed = "";
+          }
+        });
+      })();
+    </script>
   </body>
 </html>

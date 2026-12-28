@@ -155,7 +155,7 @@ const tiles = [
           Anonymous export counts, scaled for sampling. Cached for 5 minutes.
         </p>
       </div>
-      <nav aria-label="Range" class="flex w-fit overflow-hidden rounded-ui border border-line">
+      <nav aria-label="Range" class="flex w-fit overflow-hidden rounded-ui border border-control-border">
         {RANGES.map((range) => (
           <a
             class:list={[
@@ -222,7 +222,7 @@ const tiles = [
         <div class="grid max-w-none gap-6 lg:grid-cols-2">
           <Card title="By source"><Bars label="exports by source" rows={view.source} /></Card>
           <Card title="Funnel" note="Posts loaded versus successful exports, without the sample.">
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Funnel metrics table">
               <table class="w-full text-left text-sm tabular-nums">
                 <thead>
                   <tr class="border-b border-line text-ink-2">

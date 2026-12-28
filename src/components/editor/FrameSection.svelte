@@ -91,7 +91,7 @@
           <button
             class={[
               "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
-              editor.frameColor === swatch.value ? "border-accent" : "border-line hover:border-ink-2",
+              editor.frameColor === swatch.value ? "border-accent" : "border-control-border hover:border-ink-2",
             ]}
             style:background={swatch.value}
             aria-checked={editor.frameColor === swatch.value}
@@ -107,7 +107,7 @@
           class={[
             "relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 pointer-coarse:size-9 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
             isFrameSwatch(editor.frameColor)
-              ? "border-line hover:border-ink-2"
+              ? "border-control-border hover:border-ink-2"
               : "border-accent",
           ]}
           style:background="conic-gradient(#ff4f4f, #f4c542, #2f9e6e, #1d9bf0, #7c4dff, #ff4f81, #ff4f4f)"
