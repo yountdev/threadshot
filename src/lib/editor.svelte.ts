@@ -6,7 +6,12 @@ import type { CommentSort } from "../types/reddit";
 import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
-import { captureOptions } from "./capture";
+import {
+  captureOptions,
+  resolveFontCssText,
+  withCaptureSession,
+  type CaptureSession,
+} from "./capture";
 import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
 import { zipFiles } from "./zip";
@@ -527,7 +532,10 @@ class EditorState {
       return thumbnailFromBlob(blob);
     }
     const node = this.findPreview();
-    return thumbnailFrom(await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth)));
+    const fontCssText = await resolveFontCssText(node);
+    return thumbnailFrom(
+      await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth, undefined, fontCssText))
+    );
   };
 
   // Browsers can drop downloads started in the same instant, so they're spaced.
@@ -552,13 +560,15 @@ class EditorState {
   };
 
   // A frame asks for its network's width in pixels.
-  private capturePng = (fit?: Fit) => {
+  private capturePng = async (fit?: Fit, session?: CaptureSession) => {
     const node = this.findPreview();
-    const scale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
-    return domToBlob(
-      node,
-      captureOptions(node, fit ? fit(node.offsetWidth, node.offsetHeight, scale) : scale)
-    );
+    const baseScale = exportScale(node.offsetWidth, Number(node.dataset.exportWidth) || undefined);
+    const scale = fit ? fit(node.offsetWidth, node.offsetHeight, baseScale) : baseScale;
+    if (session) {
+      return session.toBlob(node, { scale });
+    }
+    const fontCssText = await resolveFontCssText(node);
+    return domToBlob(node, captureOptions(node, scale, undefined, fontCssText));
   };
 
   renderPng = () => this.capturePng();
@@ -596,13 +606,15 @@ class EditorState {
     this.capturingPhotos = keys.length;
     await this.holdPreview();
     try {
-      for (const [index, key] of keys.entries()) {
-        this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
-        this.photoPart = index;
-        await this.settle();
-        await imagesLoaded(node);
-        blobs.push(await this.capturePng(fit));
-      }
+      await withCaptureSession(async (session) => {
+        for (const [index, key] of keys.entries()) {
+          this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
+          this.photoPart = index;
+          await this.settle();
+          await imagesLoaded(node);
+          blobs.push(await this.capturePng(fit, session));
+        }
+      });
     } finally {
       this.hiddenMedia = hidden;
       this.photoPart = 0;
@@ -626,15 +638,17 @@ class EditorState {
       if (!plan) {
         return [await this.capturePng(fit)];
       }
-      for (const index of plan.groups.keys()) {
-        const restore = showPart(node, plan, index);
-        try {
-          await this.settle();
-          blobs.push(await this.capturePng(fit));
-        } finally {
-          restore();
+      await withCaptureSession(async (session) => {
+        for (const index of plan.groups.keys()) {
+          const restore = showPart(node, plan, index);
+          try {
+            await this.settle();
+            blobs.push(await this.capturePng(fit, session));
+          } finally {
+            restore();
+          }
         }
-      }
+      });
     } finally {
       await this.settle();
       this.isCapturingParts = false;

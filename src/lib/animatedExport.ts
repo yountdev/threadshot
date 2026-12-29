@@ -16,8 +16,6 @@ import {
   Output,
   Quality,
 } from "mediabunny";
-import { domToCanvas } from "modern-screenshot";
-
 import { fetchVideo } from "../components/thread/media/videoFrame";
 import {
   animatedSize,
@@ -33,7 +31,12 @@ import {
   type AnimatedKind,
   type Rect,
 } from "./animated";
-import { captureOptions } from "./capture";
+import {
+  resolveFontCssText,
+  withCaptureSession,
+  type CaptureDriver,
+  type CaptureSession,
+} from "./capture";
 import type { MediaCrop } from "./editor.svelte";
 
 // The one video or GIF that plays in the export carries its source URL, how it
@@ -71,9 +74,18 @@ const openVideo = async (url: string) => {
 
 // Renders the card with only the item showing, as a solid shape, so its box in
 // the export, rounded corners and all, comes from the same layout as the card.
-const renderMask = async (node: HTMLElement, element: HTMLElement, scale: number) => {
-  const canvas = await domToCanvas(node, {
-    ...captureOptions(node, scale, (cloned) => {
+const renderMask = async (
+  node: HTMLElement,
+  element: HTMLElement,
+  scale: number,
+  session: CaptureSession,
+  fontCssText: string
+) => {
+  const canvas = await session.toCanvas(node, {
+    scale,
+    backgroundColor: null,
+    fontCssText,
+    onClone: (cloned) => {
       if (cloned.matches(SELECTOR)) {
         cloned.style.visibility = "visible";
         cloned.style.background = "#000";
@@ -81,8 +93,7 @@ const renderMask = async (node: HTMLElement, element: HTMLElement, scale: number
       } else {
         cloned.style.visibility = "hidden";
       }
-    }),
-    backgroundColor: null,
+    },
   });
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) {
@@ -103,6 +114,21 @@ const renderMask = async (node: HTMLElement, element: HTMLElement, scale: number
     background: getComputedStyle(element).backgroundColor,
   };
 };
+
+// Captures the base card and its video alpha mask in one shared context with
+// the same cached filtered font CSS so hidden text preserves exact layout.
+export const captureAnimatedLayers = (
+  node: HTMLElement,
+  element: HTMLElement,
+  scale: number,
+  driver?: CaptureDriver
+) =>
+  withCaptureSession(async (session) => {
+    const fontCssText = await resolveFontCssText(node);
+    const base = await session.toCanvas(node, { scale, fontCssText });
+    const maskData = await renderMask(node, element, scale, session, fontCssText);
+    return { base, maskData };
+  }, driver);
 
 const drawItem = (
   context: OffscreenCanvasRenderingContext2D,
@@ -191,7 +217,7 @@ export const exportAnimated = async (
       fromVideo ? videoGifMaxWidth({ width: node.offsetWidth, height: node.offsetHeight }, frameCount) : undefined
     );
 
-    const base = await domToCanvas(node, captureOptions(node, size.scale));
+    const { base, maskData } = await captureAnimatedLayers(node, element, size.scale);
     const cropKey = element.dataset.videoCrop;
     const item: Item = {
       track,
@@ -199,7 +225,7 @@ export const exportAnimated = async (
       start,
       duration,
       crop: cropKey ? crops[cropKey] : undefined,
-      ...(await renderMask(node, element, size.scale)),
+      ...maskData,
     };
 
     const canvas = new OffscreenCanvas(size.width, size.height);
