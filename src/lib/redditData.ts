@@ -8,9 +8,9 @@ import type {
   RedditSubmission,
 } from "../types/reddit";
 import type { Credentials } from "./credentials.svelte";
-import { parseComments, parseSubmission } from "./redditParse";
-import { sampleRedditResponse } from "./sampleThread";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { parseComments, parseSubmission } from "./redditParse.ts";
+import { sampleRedditResponse } from "./sampleThread.ts";
+import { sanitizeHtml } from "./sanitizeHtml.ts";
 
 export type RedditData = [
   RedditSubmission,
@@ -76,6 +76,15 @@ export const isUserIcons = (value: unknown): value is UserIcons =>
   value !== null &&
   !Array.isArray(value) &&
   Object.values(value).every(isImageUrl);
+
+export const sanitizeUserIcons = (value: unknown): UserIcons => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([, url]) => isImageUrl(url))
+  ) as UserIcons;
+};
 
 const MAX_ICON_USERS = 500;
 
@@ -161,11 +170,10 @@ export type RawThread = [
 // A failure that came with an explanation from our own server. `code` is
 // "credentials" when the visitor's Reddit credentials were the problem.
 export class RedditRequestError extends Error {
-  constructor(
-    message: string,
-    readonly code?: string
-  ) {
+  readonly code?: string;
+  constructor(message: string, code?: string) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -275,5 +283,5 @@ export const fetchRedditData = async (
     }
     return {};
   });
-  return parseThread(thread, "best", isUserIcons(icons) ? icons : {});
+  return parseThread(thread, "best", sanitizeUserIcons(icons));
 };

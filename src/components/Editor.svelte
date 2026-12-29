@@ -26,10 +26,10 @@
   import {
     fetchRedditData,
     isRawThread,
-    isUserIcons,
     loadSampleData,
     parseThread,
     RedditRequestError,
+    sanitizeUserIcons,
     type RawThread,
     type RedditData,
     type UserIcons,
@@ -193,7 +193,7 @@
         return;
       }
       // Older bookmarks send no pictures, which is fine.
-      receivedIcons = isUserIcons(event.data.users) ? event.data.users : {};
+      receivedIcons = sanitizeUserIcons(event.data.users);
       received = event.data.data;
       event.source?.postMessage(BOOKMARK_ACK, { targetOrigin: event.origin });
     };

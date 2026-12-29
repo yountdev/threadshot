@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { inflateRawSync } from "node:zlib";
@@ -103,6 +104,89 @@ test("off a post, the button says to click it, not a bookmark", () => {
   assert.deepEqual(opened, []);
   assert.deepEqual(alerts, ["Open a post on X first, then click the Threadshot button again."]);
   assert.doesNotMatch(backgroundScript(), /this bookmark/);
+});
+
+const captureRedditUsers = async (script: string, globalKey: "chrome" | "browser") => {
+  let injected: (() => void) | undefined;
+  const api = {
+    action: { onClicked: { addListener: (listener: (tab: { id: number }) => void) => listener({ id: 1 }) } },
+    scripting: {
+      executeScript: async ({ func, world }: { func: () => void; world: string }) => {
+        assert.equal(world, "MAIN");
+        injected = func;
+      },
+    },
+  };
+  runInNewContext(script, { [globalKey]: api, console });
+  assert.ok(injected);
+
+  const thread = [
+    { kind: "Listing", data: { children: [{ kind: "t3", data: { author_fullname: "t2_valid" } }] } },
+    {
+      kind: "Listing",
+      data: {
+        children: [
+          { kind: "t1", data: { author_fullname: "t2_amp" } },
+          { kind: "t1", data: { author_fullname: "t2_empty" } },
+          { kind: "t1", data: { author_fullname: "t2_http" } },
+          { kind: "t1", data: { author_fullname: "t2_null" } },
+        ],
+      },
+    },
+  ];
+  const accountData = {
+    t2_valid: { profile_img: "https://styles.redditmedia.com/valid.png" },
+    t2_amp: { icon_img: "https://styles.redditmedia.com/avatar.png?width=256&amp;s=abc" },
+    t2_empty: { profile_img: "", icon_img: "" },
+    t2_http: { profile_img: "http://styles.redditmedia.com/insecure.png" },
+    t2_null: { profile_img: null, icon_img: null },
+  };
+
+  let resolveMessage!: (payload: { users: Record<string, string> }) => void;
+  const posted = new Promise<{ users: Record<string, string> }>((resolve) => {
+    resolveMessage = resolve;
+  });
+  const target = {
+    postMessage: (message: { users: Record<string, string> }) => resolveMessage(message),
+    close: () => {
+      throw new Error("unexpected target.close()");
+    },
+  };
+  const fetch = async (url: string) => ({
+    ok: true,
+    status: 200,
+    json: async () => (url.startsWith("/api/user_data_by_account_ids.json") ? accountData : thread),
+  });
+  const location = new URL("https://www.reddit.com/r/woodworking/comments/abc123/test_post/");
+  const page = {
+    location,
+    alert: (message: string) => {
+      throw new Error(`unexpected alert: ${message}`);
+    },
+    open: () => target,
+  };
+  runInNewContext(`(${String(injected)})()`, {
+    ...page,
+    window: page,
+    URLSearchParams,
+    fetch,
+    addEventListener: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+  });
+  return { ...(await posted).users };
+};
+
+test("Reddit capture keeps only valid HTTPS avatars and unescapes &amp;", async () => {
+  const expected = {
+    t2_valid: "https://styles.redditmedia.com/valid.png",
+    t2_amp: "https://styles.redditmedia.com/avatar.png?width=256&s=abc",
+  };
+  assert.deepEqual(await captureRedditUsers(backgroundScript(), "chrome"), expected);
+
+  const safariScript = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
+  assert.deepEqual(await captureRedditUsers(safariScript, "browser"), expected);
 });
 
 test("each zip holds one extension at its root", () => {
