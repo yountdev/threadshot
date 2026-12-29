@@ -9,20 +9,28 @@ const MAX_REDDIT_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export const POST = redditRoute(
   (body) => {
-    const { sub, postId, commentId, sort = "confidence" } = body as Record<string, string | undefined>;
+    const { sub, postId, commentId, sort = "confidence" } = body as Record<string, unknown>;
     const isValid =
-      sub &&
-      postId &&
-      SAFE.test(sub) &&
+      (!sub || (typeof sub === "string" && SAFE.test(sub))) &&
+      typeof postId === "string" &&
       SAFE.test(postId) &&
-      (!commentId || SAFE.test(commentId)) &&
+      (!commentId || (typeof commentId === "string" && SAFE.test(commentId))) &&
+      typeof sort === "string" &&
       SORTS.has(sort);
-    return isValid ? { sub, postId, commentId, sort } : null;
+    return isValid
+      ? {
+          sub: typeof sub === "string" && sub ? sub : undefined,
+          postId: postId as string,
+          commentId: typeof commentId === "string" && commentId ? commentId : undefined,
+          sort: sort as string,
+        }
+      : null;
   },
   async ({ sub, postId, commentId, sort }, credentials) => {
+    const base = sub ? `/r/${sub}/comments/${postId}` : `/comments/${postId}`;
     const path = commentId
-      ? `/r/${sub}/comments/${postId}/title/${commentId}.json?context=10000&raw_json=1&sr_detail=1&sort=${sort}`
-      : `/r/${sub}/comments/${postId}/.json?raw_json=1&sr_detail=1&sort=${sort}`;
+      ? `${base}/title/${commentId}.json?context=10000&raw_json=1&sr_detail=1&sort=${sort}`
+      : `${base}/.json?raw_json=1&sr_detail=1&sort=${sort}`;
     const upstream = await redditFetch(path, credentials);
     if (!upstream.ok) {
       return reply({ error: explainStatus(upstream.status) }, upstream.status === 404 ? 404 : 502);

@@ -171,7 +171,7 @@ export class RedditRequestError extends Error {
 
 // What to load: a post by id, or a share link that has to be resolved first.
 export interface ThreadTarget {
-  subreddit: string;
+  subreddit: string | null;
   postId: string | null;
   commentId: string | null;
   shareCode: string | null;
@@ -238,7 +238,7 @@ export const fetchRedditData = async (
 ): Promise<RedditData> => {
   let { postId, commentId } = target;
 
-  if (!postId && target.shareCode) {
+  if (!postId && target.shareCode && target.subreddit) {
     const resolved = await resolveShare(
       target.subreddit,
       target.shareCode,
@@ -255,7 +255,7 @@ export const fetchRedditData = async (
   const thread = await post<RawThread>(
     "/api/reddit",
     {
-      sub: target.subreddit,
+      sub: target.subreddit ?? undefined,
       postId,
       commentId: commentId ?? undefined,
       sort: SORT_PARAM[sort],

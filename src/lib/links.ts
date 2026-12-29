@@ -6,20 +6,24 @@ import { isKnownMastodonHost, mastodonEditorPath, mastodonStatusFrom } from "./m
 import type { Platform } from "./platforms.ts";
 
 const X_HOSTS =
-  /^(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com$/i;
+  /^(?:www\.|mobile\.|m\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com$/i;
 // This site, so an X link with its host swapped for threadshot.app works too.
 const OWN_HOSTS = /(?:^|\.)threadshot\.app$/i;
-const X_STATUS_PATH = /^\/(?:\w+|i(?:\/web)?)\/status(?:es)?\/(\d{1,25})(?:\/|$)/;
+const X_STATUS_PATH =
+  /^\/(?:\w+|i(?:\/web|\/communities\/\d+)?)\/status(?:es)?\/(\d{1,25})(?:\/|$)/i;
 
 const HN_HOSTS = /^(?:news\.)?ycombinator\.com$/i;
 const HN_ITEM_ID = /^\d{1,10}$/;
 
 const BSKY_HOSTS = /^(?:www\.)?bsky\.app$/i;
-const BSKY_POST_PATH =
-  /^\/profile\/((?:did:(?:plc|web):[\w.:%-]+)|[\w-]+(?:\.[\w-]+)+)\/post\/([\w.~-]{1,64})\/?$/;
+const BSKY_ACTOR = /^(?:did:(?:plc|web):[\w.:%-]+|[\w-]+(?:\.[\w-]+)+)$/i;
+const BSKY_POST_PATH = /^\/profile\/([^/]+)\/post\/([\w.~-]{1,64})(?:\/|$)/;
 
 const REDDIT_POST_PATH = /^\/r\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
+const REDDIT_USER_POST_PATH = /^\/u(?:ser)?\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
 const REDDIT_SHARE_PATH = /^\/r\/([\w-]+)\/s\/([\w-]+)/;
+const REDDIT_SHORT_HOSTS = /^(?:www\.)?redd\.it$/i;
+const REDDIT_SHORT_PATH = /^\/(\w+)\/?$/;
 
 // The post id in an x.com or twitter.com link, or null for anything else.
 // `ownHost` is the host this page is served from (a preview or local copy).
@@ -38,7 +42,8 @@ const hnItemIdFrom = (url: URL, ownHost?: string): string | null => {
     OWN_HOSTS.test(url.hostname) ||
     (ownHost !== undefined && url.host === ownHost);
   const id = url.searchParams.get("id") ?? "";
-  return isHnHost && url.pathname === "/item" && HN_ITEM_ID.test(id) ? id : null;
+  const isItemPath = url.pathname === "/item" || url.pathname === "/item/";
+  return isHnHost && isItemPath && HN_ITEM_ID.test(id) ? id : null;
 };
 
 // "alice.bsky.social/3kxyz" for a bsky.app/profile/{actor}/post/{rkey} link,
@@ -49,7 +54,16 @@ export const bskyRefFrom = (url: URL, ownHost?: string): string | null => {
     OWN_HOSTS.test(url.hostname) ||
     (ownHost !== undefined && url.host === ownHost);
   const match = isBskyHost ? BSKY_POST_PATH.exec(url.pathname) : null;
-  return match ? `${match[1].toLowerCase()}/${match[2]}` : null;
+  if (!match) {
+    return null;
+  }
+  let actor: string;
+  try {
+    actor = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  return BSKY_ACTOR.test(actor) ? `${actor.toLowerCase()}/${match[2]}` : null;
 };
 
 export interface LinkTarget {
@@ -84,7 +98,12 @@ export const editorTargetFor = (
   }
   // Any host, so reddit links with the host swapped for this site work too.
   const post = REDDIT_POST_PATH.exec(url.pathname);
-  const share = REDDIT_SHARE_PATH.exec(url.pathname);
+  const userPost = post ? null : REDDIT_USER_POST_PATH.exec(url.pathname);
+  const share = post || userPost ? null : REDDIT_SHARE_PATH.exec(url.pathname);
+  const short =
+    !post && !userPost && !share && REDDIT_SHORT_HOSTS.test(url.hostname)
+      ? REDDIT_SHORT_PATH.exec(url.pathname)
+      : null;
   const params = new URLSearchParams();
   if (post) {
     params.set("sub", post[1]);
@@ -92,9 +111,17 @@ export const editorTargetFor = (
     if (post[3]) {
       params.set("commentId", post[3]);
     }
+  } else if (userPost) {
+    params.set("sub", `u_${userPost[1]}`);
+    params.set("postId", userPost[2]);
+    if (userPost[3]) {
+      params.set("commentId", userPost[3]);
+    }
   } else if (share) {
     params.set("sub", share[1]);
     params.set("share", share[2]);
+  } else if (short) {
+    params.set("postId", short[1]);
   } else {
     return mastodonTargetFor(url, true);
   }
@@ -111,14 +138,18 @@ export const mastodonTargetFor = (url: URL, isKnownOnly = false): LinkTarget | n
   return { platform: "mastodon", path: mastodonEditorPath(ref) };
 };
 
-const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/gi;
+const URL_IN_TEXT =
+  /https?:\/\/[^\s<>"']+|(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?\/[^\s<>"']+/gi;
+const HAS_SCHEME = /^https?:\/\//i;
 // Punctuation that ends a sentence rather than the link: "see x.com/a/status/1."
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/;
 
 const linksIn = (text: string): URL[] =>
   [...text.matchAll(URL_IN_TEXT)].flatMap(([match]) => {
     try {
-      return [new URL(match.replace(TRAILING_PUNCTUATION, ""))];
+      const cleaned = match.replace(TRAILING_PUNCTUATION, "");
+      const href = HAS_SCHEME.test(cleaned) ? cleaned : `https://${cleaned}`;
+      return [new URL(href)];
     } catch {
       return [];
     }
@@ -141,15 +172,10 @@ export const editorTargetInText = (
   text: string,
   ownHost?: string
 ): LinkTarget | null => {
-  for (const [match] of text.matchAll(URL_IN_TEXT)) {
-    try {
-      const link = match.replace(TRAILING_PUNCTUATION, "");
-      const target = editorTargetFor(new URL(link), ownHost);
-      if (target) {
-        return target;
-      }
-    } catch {
-      // Not a usable link; try the next one.
+  for (const url of linksIn(text)) {
+    const target = editorTargetFor(url, ownHost);
+    if (target) {
+      return target;
     }
   }
   return null;

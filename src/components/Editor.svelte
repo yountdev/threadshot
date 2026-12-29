@@ -107,7 +107,7 @@
   }
   let mastodonSourceUrl = $state("");
 
-  const hasTarget = Boolean(subreddit && (postId || shareCode));
+  const hasTarget = Boolean(postId || (subreddit && shareCode));
   // A post to load from Reddit needs the visitor's own credentials.
   const needsCredentials = $derived(
     hasTarget && !isSample && !isFromBookmark && credentials.value === null
@@ -466,7 +466,7 @@
     }
 
     const ownCredentials = credentials.value;
-    if (!subreddit || !(postId || shareCode) || !ownCredentials) {
+    if (!hasTarget || !ownCredentials) {
       return;
     }
 
