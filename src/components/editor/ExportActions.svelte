@@ -311,7 +311,9 @@
           onclick={() => pickAnimated(item)}
           type="button"
         >
-          <img class="size-full object-cover" alt="" src={item.src} />
+          {#if item.src}
+            <img class="size-full object-cover" alt="" src={item.src} />
+          {/if}
           <span
             class="absolute bottom-1 left-1 rounded-ui bg-black/60 px-1 text-xs font-semibold text-white"
           >

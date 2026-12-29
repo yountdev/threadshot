@@ -10,12 +10,18 @@
     alt,
     mediaKey,
     video,
+    videoDash,
+    videoHasAudio,
+    videoIsGif,
     class: className = "",
   }: {
     src: string;
     alt: string;
     mediaKey?: string;
     video?: string;
+    videoDash?: string;
+    videoHasAudio?: boolean;
+    videoIsGif?: boolean;
     class?: string;
   } = $props();
 
@@ -62,6 +68,9 @@
     data-keep-size
     data-video={playsInExport ? video : undefined}
     data-video-crop={playsInExport ? mediaKey : undefined}
+    data-video-dash={playsInExport ? videoDash : undefined}
+    data-video-gif={playsInExport && videoIsGif ? "true" : undefined}
+    data-video-has-audio={playsInExport && videoHasAudio !== undefined ? String(videoHasAudio) : undefined}
     onclick={openCrop}
     onkeydown={(event) => {
       if (event.key === "Enter" || event.key === " ") {

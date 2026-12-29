@@ -107,16 +107,26 @@ export const capture = (video: HTMLVideoElement) => {
   return canvas.toDataURL("image/jpeg", 0.92);
 };
 
-const firstLitFrame = async (video: HTMLVideoElement) => {
-  await once(video, "loadeddata");
+export const firstLitFrame = async (video: HTMLVideoElement): Promise<string | null> => {
+  if (video.readyState < 2) {
+    await once(video, "loadeddata");
+  }
+  const fallback = capture(video);
   const { duration } = video;
-  for (const time of [1, duration * 0.25, duration * 0.5, duration * 0.75]) {
-    await seek(video, Math.min(time, duration));
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return fallback;
+  }
+  const maxSeek = Math.max(0, duration - Math.min(0.1, duration * 0.1));
+  const candidates = new Set(
+    [1, duration * 0.25, duration * 0.5, duration * 0.75].map((time) => Math.min(time, maxSeek))
+  );
+  for (const time of candidates) {
+    await seek(video, time);
     if (!isBlack(video)) {
       return capture(video);
     }
   }
-  return null;
+  return fallback;
 };
 
 // The first frame worth showing as a data URL, or null if there isn't one, such

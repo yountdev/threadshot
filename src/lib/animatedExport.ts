@@ -35,6 +35,7 @@ import {
 } from "./animated";
 import { captureOptions } from "./capture";
 import type { MediaCrop } from "./editor.svelte";
+import { fetchRedditAudio } from "./redditAudio";
 
 // The one video or GIF that plays in the export carries its source URL, how it
 // fills its box, and its crop key, set by the media components.
@@ -55,7 +56,14 @@ interface Item {
   layer: OffscreenCanvas;
 }
 
-const openVideo = async (url: string) => {
+interface OpenVideoOptions {
+  withAudio?: boolean;
+  dashUrl?: string;
+  hasAudio?: boolean;
+  isGif?: boolean;
+}
+
+const openVideo = async (url: string, options: OpenVideoOptions = {}) => {
   const input = new Input({
     source: new BlobSource(await fetchVideo(url)),
     formats: ALL_FORMATS,
@@ -65,8 +73,39 @@ const openVideo = async (url: string) => {
     input.dispose();
     throw new Error("This browser can't read this video.");
   }
-  const audio = await input.getPrimaryAudioTrack();
-  return { input, track, audio: audio && (await audio.canDecode()) ? audio : null };
+
+  let audioInput: Input | null = null;
+  let audio: InputAudioTrack | null = null;
+  if (options.withAudio !== false) {
+    const embedded = await input.getPrimaryAudioTrack();
+    if (embedded && (await embedded.canDecode())) {
+      audio = embedded;
+    } else {
+      const audioBlob = await fetchRedditAudio(url, {
+        dashUrl: options.dashUrl,
+        hasAudio: options.hasAudio,
+        isGif: options.isGif,
+      }).catch(() => null);
+      if (audioBlob) {
+        const separate = new Input({
+          source: new BlobSource(audioBlob),
+          formats: ALL_FORMATS,
+        });
+        try {
+          const separateTrack = await separate.getPrimaryAudioTrack();
+          if (separateTrack && (await separateTrack.canDecode())) {
+            audioInput = separate;
+            audio = separateTrack;
+          } else {
+            separate.dispose();
+          }
+        } catch {
+          separate.dispose();
+        }
+      }
+    }
+  }
+  return { input, audioInput, track, audio };
 };
 
 // Renders the card with only the item showing, as a solid shape, so its box in
@@ -166,7 +205,13 @@ export const exportAnimated = async (
     throw new Error("Show just one GIF or video to make an animated export.");
   }
   const [element] = elements;
-  const { input, track, audio } = await openVideo(element.dataset.video ?? "");
+  const hasAudioAttr = element.dataset.videoHasAudio;
+  const { input, audioInput, track, audio } = await openVideo(element.dataset.video ?? "", {
+    withAudio: kind === "mp4",
+    dashUrl: element.dataset.videoDash,
+    hasAudio: hasAudioAttr === "false" ? false : hasAudioAttr === "true" ? true : undefined,
+    isGif: element.dataset.videoGif === "true",
+  });
   try {
     const start = await track.getFirstTimestamp();
     const duration = (await track.computeDuration()) - start;
@@ -225,6 +270,7 @@ export const exportAnimated = async (
       await frames.return?.();
     }
   } finally {
+    audioInput?.dispose();
     input.dispose();
   }
 };
@@ -310,9 +356,10 @@ const encodeMp4 = async (
       const audio = new AudioSampleSource({ codec, quality: HIGH });
       output.addAudioTrack(audio);
       addAudio = async () => {
-        const start = await track.getFirstTimestamp();
+        const first = await track.getFirstTimestamp();
+        const start = Number.isFinite(first) ? first : 0;
         for await (const sample of new AudioSampleSink(track).samples(start, start + duration)) {
-          sample.setTimestamp(sample.timestamp - start);
+          sample.setTimestamp(Math.max(0, sample.timestamp - start));
           await audio.add(sample);
           sample.close();
         }

@@ -330,11 +330,13 @@
                 onclick={() => editor.toggleMedia(item.key)}
                 type="button"
               >
-                <img
-                  class={["size-full object-cover", !isShown && "opacity-40 grayscale"]}
-                  alt=""
-                  src={item.src}
-                />
+                {#if item.src}
+                  <img
+                    class={["size-full object-cover", !isShown && "opacity-40 grayscale"]}
+                    alt=""
+                    src={item.src}
+                  />
+                {/if}
                 {#if isShown}
                   <span
                     class="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-accent text-white"

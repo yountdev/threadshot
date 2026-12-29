@@ -11,6 +11,7 @@ import {
   maxBytesFor,
   parseMediaTarget,
   readLimitedBody,
+  REDDIT_DASH_HOST,
   REDDIT_VIDEO_PROXY_HOST,
 } from "../../server/img";
 import { isMastodonMediaUrl } from "../../server/mastodon";
@@ -129,7 +130,12 @@ const serve = async (context: APIContext, target: URL) => {
   }
 
   const isVideoHost = ALLOWED_VIDEO_HOST.test(target.hostname);
-  const upstream = await fetchUpstream(target, isVideoHost, isVideoHost && range ? rangeHeader : null);
+  const isRedditDash = REDDIT_DASH_HOST.test(target.hostname);
+  const upstream = await fetchUpstream(
+    target,
+    isVideoHost || isRedditDash,
+    isVideoHost && range ? rangeHeader : null
+  );
   const type = upstream ? typeOf(upstream, target) : null;
   if (!upstream?.ok || !type) {
     await upstream?.body?.cancel().catch(() => undefined);

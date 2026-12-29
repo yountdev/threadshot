@@ -136,7 +136,12 @@
   let isCredentialError = $state(false);
   let received = $state<RawThread>();
 
-  const media = $derived(xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0]));
+  const media = $derived(
+    (xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0])).map((item) => ({
+      ...item,
+      src: editor.mediaThumbnails[item.key] || item.src,
+    }))
+  );
   // The frame's blurred background is the first picture still shown, or the
   // frame picked from it when it is a video.
   const blurSrc = $derived.by(() => {
