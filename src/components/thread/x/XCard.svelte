@@ -2,11 +2,16 @@
   import type { XLinkCard } from "../../../types/x";
   import { proxiedImageSrc } from "../media/proxy";
 
-  let { card }: { card: XLinkCard } = $props();
+  let { card, isFlush = false }: { card: XLinkCard; isFlush?: boolean } = $props();
   const image = $derived(proxiedImageSrc(card.image));
 </script>
 
-<div class="overflow-hidden rounded-2xl border border-ap-line">
+<div
+  class={[
+    "overflow-hidden",
+    isFlush ? "border-t border-ap-line" : "rounded-2xl border border-ap-line",
+  ]}
+>
   {#if image}
     <div class="relative">
       <img

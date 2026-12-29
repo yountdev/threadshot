@@ -4,6 +4,7 @@
   import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
+  import XCard from "./XCard.svelte";
   import XMediaGrid from "./XMediaGrid.svelte";
   import XName from "./XName.svelte";
   import XTranslatedNote from "./XTranslatedNote.svelte";
@@ -52,5 +53,7 @@
   </div>
   {#if post.media.length}
     <XMediaGrid media={post.media} {isEditable} isFlush />
+  {:else if post.card}
+    <XCard card={post.card} isFlush />
   {/if}
 </div>

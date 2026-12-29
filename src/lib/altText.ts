@@ -254,14 +254,22 @@ export const xAltText = (
   if (options.showQuotedPost && post.quoted) {
     const quotedMedia = xMedia(post.quoted.media, options.hiddenMedia);
     const quotedShown = mediaWords(quotedMedia);
+    const quotedCard = !post.quoted.media.length ? post.quoted.card : undefined;
+    const quotedDomain = quotedCard?.domain.trim();
+    const quotedAttached =
+      quotedShown ||
+      (quotedCard ? (quotedDomain ? `a link to ${quotedDomain}` : "a link") : "");
     sentences.push(
       withWords(
-        `It quotes ${xWho(post.quoted, options)}${quotedShown ? `, who posted ${quotedShown}` : ""}`,
+        `It quotes ${xWho(post.quoted, options)}${quotedAttached ? `, who posted ${quotedAttached}` : ""}`,
         xText(xBodyHtml(post.quoted, options, false), options),
         SIDE_TEXT_MAX,
       ),
     );
     sentences.push(...mediaAlts(quotedMedia, SIDE_TEXT_MAX));
+    if (quotedCard && !quotedShown && quotedCard.title.trim()) {
+      sentences.push(`The link preview reads ${said(quotedCard.title, SIDE_TEXT_MAX)}`);
+    }
   }
 
   if (options.showCommunityNote && post.communityNote) {
