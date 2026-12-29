@@ -343,30 +343,30 @@ const idFor = (prefix: string, index: number) => {
 };
 
 test("preserved/ orphan sweep deletes unreferenced old keys and keeps fresh uploads and active preserved rows", async () => {
-  const E = "eeeeeeee";
-  const F = "ffffffff";
-  const t = setup(
+  const idE = "eeeeeeee";
+  const idF = "ffffffff";
+  const harness = setup(
     [
-      { id: A, status: "removed", removed_at: NOW - 1000, preserved: 1, parts: 2 },
-      { id: B, status: "removed", removed_at: NOW - 1000, preserved: 0 },
-      { id: C, status: "live", preserved: 1 },
+      { id: ID_A, status: "removed", removed_at: NOW - 1000, preserved: 1, parts: 2 },
+      { id: ID_B, status: "removed", removed_at: NOW - 1000, preserved: 0 },
+      { id: ID_C, status: "live", preserved: 1 },
     ],
     {
-      [`preserved/${A}`]: OLD,
-      [`preserved/${A}/2`]: OLD,
-      [`preserved/${B}`]: OLD,
-      [`preserved/${C}`]: OLD,
-      [`preserved/${D}`]: OLD,
-      [`preserved/${D}/2`]: OLD,
-      [`preserved/${E}`]: new Date(NOW - SWEEP_GRACE_MS + 1000),
-      [`preserved/${F}/99`]: OLD,
+      [`preserved/${ID_A}`]: OLD,
+      [`preserved/${ID_A}/2`]: OLD,
+      [`preserved/${ID_B}`]: OLD,
+      [`preserved/${ID_C}`]: OLD,
+      [`preserved/${ID_D}`]: OLD,
+      [`preserved/${ID_D}/2`]: OLD,
+      [`preserved/${idE}`]: new Date(NOW - SWEEP_GRACE_MS + 1000),
+      [`preserved/${idF}/99`]: OLD,
     }
   );
-  const result = await cleanupShares(t.bucket, t.db, t.cursor, NOW);
+  const result = await cleanupShares(harness.bucket, harness.db, harness.cursor, NOW);
   assert.equal(result.orphans, 4);
   assert.deepEqual(
-    [...t.objects.keys()].sort(),
-    [`preserved/${A}`, `preserved/${A}/2`, `preserved/${E}`, `preserved/${F}/99`].sort()
+    [...harness.objects.keys()].sort(),
+    [`preserved/${ID_A}`, `preserved/${ID_A}/2`, `preserved/${idE}`, `preserved/${idF}/99`].sort()
   );
 });
 
