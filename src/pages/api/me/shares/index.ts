@@ -1,12 +1,11 @@
 import type { APIRoute } from "astro";
-import { env } from "cloudflare:workers";
 
 import { startOfUtcDay } from "../../../../lib/time";
 import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
-import type { QuotaStore } from "../../../../server/exportQuota";
 import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql, type ShareImages, shareStore } from "../../../../server/shares";
+import { defaultSiteStatsCache, loadSiteStats, writeSiteStats } from "../../../../server/shareSiteStats";
 import {
   cleanShareEntry,
   newShareId,
@@ -16,49 +15,11 @@ import {
   SHARE_LIVE_MAX,
   SHARE_MAX_BYTES,
   SHARE_TTL_MS,
-  SITE_STATS_KEY,
-  SITE_STATS_SQL,
-  SITE_STATS_TTL_SECONDS,
   type ShareQuota,
   USER_QUOTA_SQL,
   type ShareRow,
   toShare,
 } from "../../../../server/sharesCore";
-
-interface CachedSiteStats {
-  site_today: number;
-  stored: number;
-  expiresAt: number;
-}
-
-const readSiteStats = async (kv: QuotaStore | undefined, key: string, now: number): Promise<CachedSiteStats | null> => {
-  if (!kv) {
-    return null;
-  }
-  try {
-    const raw = JSON.parse((await kv.get(key)) ?? "null") as Partial<CachedSiteStats> | null;
-    if (
-      raw &&
-      typeof raw.site_today === "number" &&
-      typeof raw.stored === "number" &&
-      typeof raw.expiresAt === "number" &&
-      raw.expiresAt > now
-    ) {
-      return raw as CachedSiteStats;
-    }
-  } catch {
-    // Cache miss or corrupt JSON falls back to D1.
-  }
-  return null;
-};
-
-const writeSiteStats = (kv: QuotaStore | undefined, key: string, stats: CachedSiteStats, now: number) => {
-  if (!kv) {
-    return;
-  }
-  const ttl = Math.max(60, Math.ceil((stats.expiresAt - now) / 1000));
-  return kv.put(key, JSON.stringify(stats), { expirationTtl: ttl }).catch(() => undefined);
-};
 
 // The account's links that are up now, newest first.
 export const GET: APIRoute = async (context) => {
@@ -112,23 +73,16 @@ export const POST: APIRoute = async (context) => {
       return fail(userRefusal.status, userRefusal.error);
     }
 
-    const kv = env.LIMITS as QuotaStore | undefined;
-    const statsKey = `${SITE_STATS_KEY}:${dayStart}`;
-    const cached = await readSiteStats(kv, statsKey, now);
-    const site: CachedSiteStats =
-      cached ??
-      ({
-        ...((await auth.db
-          .prepare(SITE_STATS_SQL)
-          .bind(dayStart)
-          .first<Pick<ShareQuota, "site_today" | "stored">>()) ?? { site_today: 0, stored: 0 }),
-        expiresAt: now + SITE_STATS_TTL_SECONDS * 1000,
-      });
+    const cache = defaultSiteStatsCache();
+    const { stats: site, cached, key: statsKey } = await loadSiteStats(auth.db, dayStart, now, {
+      cache,
+      origin: context.url.origin,
+    });
 
     const refusal = quotaRefusal({ ...user, site_today: site.site_today, stored: site.stored });
     if (refusal) {
       if (!cached) {
-        await writeSiteStats(kv, statsKey, site, now);
+        await writeSiteStats(cache, statsKey, site, now);
       }
       return fail(refusal.status, refusal.error);
     }
@@ -153,12 +107,12 @@ export const POST: APIRoute = async (context) => {
       .run();
     if (inserted.meta.changes === 0) {
       if (!cached) {
-        await writeSiteStats(kv, statsKey, site, now);
+        await writeSiteStats(cache, statsKey, site, now);
       }
       return fail(429, "You've reached your limit for links. Try again later.");
     }
     await writeSiteStats(
-      kv,
+      cache,
       statsKey,
       {
         site_today: site.site_today + 1,

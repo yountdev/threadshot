@@ -283,13 +283,14 @@ export const USER_QUOTA_SQL = `SELECT
   (SELECT COUNT(*) FROM shares WHERE user_id = ?1 AND status IN ${UP_STATUSES} AND expires_at > ?3) AS up,
   EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?1) AS blocked`;
 
-// Site-wide counts read many rows, so they're cached in KV for a while.
+// Site-wide counts read many rows, so they're cached per data center in the
+// Cache API for a short window to bound cross-region drift.
 export const SITE_STATS_SQL = `SELECT
   (SELECT COUNT(*) FROM shares WHERE created_at >= ?1) AS site_today,
   (SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0) FROM shares WHERE status IN ${UP_STATUSES})
     + (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE preserved = 1 AND status = 'removed') AS stored`;
 export const SITE_STATS_KEY = "shares:site-stats";
-export const SITE_STATS_TTL_SECONDS = 600;
+export const SITE_STATS_TTL_SECONDS = 60;
 
 // The insert re-checks the account's caps, so parallel requests can't pass
 // them together.

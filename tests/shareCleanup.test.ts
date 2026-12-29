@@ -314,3 +314,56 @@ test("the sweep removes leftover parts of links that aren't up", async () => {
   assert.equal(result.orphans, 2);
   assert.deepEqual([...t.objects.keys()].sort(), [`shares/${A}`, `shares/${A}/2`, `shares/${C}/99`].sort());
 });
+
+test("single-night sweep without a saved cursor skips unnecessary cursor deletes", async () => {
+  const t = setup([], { [`shares/${B}`]: undefined });
+  let writes = 0;
+  let deletes = 0;
+  const cursor = {
+    get: async () => null,
+    put: async () => {
+      writes++;
+    },
+    delete: async () => {
+      deletes++;
+    },
+  };
+  const result = await cleanupShares(t.bucket, t.db, cursor, NOW);
+  assert.equal(result.orphans, 1);
+  assert.equal(writes, 0);
+  assert.equal(deletes, 0);
+});
+
+test("cursor read, write, and delete errors are logged without aborting share cleanup", async () => {
+  const total = SWEEP_PAGES * BATCH + 1;
+  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+  const keys: Record<string, undefined> = {};
+  for (let i = 0; i < total; i++) {
+    keys[`shares/aaaaa${alphabet[Math.floor(i / 1024)]}${alphabet[Math.floor(i / 32) % 32]}${alphabet[i % 32]}`] =
+      undefined;
+  }
+  const t = setup([], keys);
+  const failingPutCursor = {
+    get: async () => null,
+    put: async () => {
+      throw new Error("KV write limit exceeded");
+    },
+    delete: async () => {
+      throw new Error("KV delete limit exceeded");
+    },
+  };
+  const first = await cleanupShares(t.bucket, t.db, failingPutCursor, NOW);
+  assert.equal(first.orphans, SWEEP_PAGES * BATCH);
+
+  const failingDeleteCursor = {
+    get: async () => "shares/aaaaaaaa",
+    put: async () => {
+      throw new Error("KV write limit exceeded");
+    },
+    delete: async () => {
+      throw new Error("KV delete limit exceeded");
+    },
+  };
+  const second = await cleanupShares(t.bucket, t.db, failingDeleteCursor, NOW);
+  assert.equal(second.orphans, 1);
+});
