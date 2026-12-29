@@ -392,17 +392,37 @@ const fetchFxJson = async <T>(url: string, id: string): Promise<T | null> => {
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 };
 
-const fetchFxRaw = async (id: string, xStatus?: number): Promise<RawPost> => {
-  const v2 = (await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id))?.status;
-  const tweet = v2 ?? statusOfFxTweet((await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id))?.tweet);
+type XSource = "syndication" | "fx_v2" | "fx_v1";
+
+interface RawFetch {
+  data: RawPost;
+  source: XSource;
+}
+
+const fetchFxRaw = async (
+  id: string,
+  preferred: "fx_v2" | "fx_v1" = "fx_v2",
+  xStatus?: number,
+): Promise<RawFetch> => {
+  if (preferred !== "fx_v1") {
+    const v2 = (await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id))?.status;
+    const data = v2 && rawOfFx(v2);
+    if (data) {
+      return { data, source: "fx_v2" };
+    }
+  }
+  const tweet = statusOfFxTweet((await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id))?.tweet);
   const data = tweet && rawOfFx(tweet);
   if (!data) {
     throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
   }
-  return data;
+  return { data, source: "fx_v1" };
 };
 
-const fetchRaw = async (id: string): Promise<RawPost> => {
+const fetchRaw = async (id: string, preferred: XSource = "syndication"): Promise<RawFetch> => {
+  if (preferred !== "syndication") {
+    return fetchFxRaw(id, preferred);
+  }
   const url = new URL(SYNDICATION_URL);
   url.searchParams.set("id", id);
   url.searchParams.set("lang", "en");
@@ -415,7 +435,7 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
     throw new UpstreamError(404, "X could not find that post.");
   }
   if (!res?.ok) {
-    return fetchFxRaw(id, res?.status);
+    return fetchFxRaw(id, "fx_v2", res?.status);
   }
   const data = (await res.json().catch(() => null)) as RawPost | null;
   if (data?.__typename === "TweetTombstone") {
@@ -424,7 +444,7 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
   if (!data?.id_str || !data.user) {
     throw new UpstreamError(404, "X could not find that post.");
   }
-  return data;
+  return { data, source: "syndication" };
 };
 
 // What a facet should cover in the text, to tell whether its positions count
@@ -543,13 +563,14 @@ export const MAX_ANCESTORS = 3;
 // mark of a long post, so both are loaded on their own. If that fails, the
 // version X sent is still good enough to show.
 export const fetchXPost = async (id: string): Promise<XPost> => {
-  const data = await fetchRaw(id);
+  const { data, source: initialSource } = await fetchRaw(id);
   const reload = (post?: RawPost) =>
-    post && fetchRaw(post.id_str).catch(() => post);
+    post && fetchRaw(post.id_str, initialSource).then((result) => result.data).catch(() => post);
   // Each loaded parent arrives with its own parent, so the thread is walked
   // one post at a time. A parent that fails to load has no parent of its own,
   // which ends the walk there.
   const loadAncestors = async () => {
+    let source = initialSource;
     let child: RawPost = data;
     for (let i = 0; i < MAX_ANCESTORS; i++) {
       const sent = child.parent;
@@ -557,7 +578,11 @@ export const fetchXPost = async (id: string): Promise<XPost> => {
       if (!parentId) {
         return;
       }
-      const parent = await fetchRaw(parentId).catch(() => sent);
+      const loaded = await fetchRaw(parentId, source).catch(() => undefined);
+      if (loaded) {
+        source = loaded.source;
+      }
+      const parent = loaded?.data ?? sent;
       child.parent = parent;
       if (!parent) {
         return;
@@ -566,10 +591,11 @@ export const fetchXPost = async (id: string): Promise<XPost> => {
     }
     child.parent = undefined;
   };
+  const isSyndication = initialSource === "syndication";
   [, data.quoted_tweet, data.note] = await Promise.all([
     loadAncestors(),
-    reload(data.quoted_tweet),
-    data.note ?? fetchNote(data.id_str),
+    isSyndication ? reload(data.quoted_tweet) : data.quoted_tweet,
+    isSyndication ? (data.note ?? fetchNote(data.id_str)) : data.note,
   ]);
   // Full text only for the post being imaged — parent/quoted keep syndication's
   // short form so one load does not fan out to three FxTwitter status calls.
@@ -611,17 +637,21 @@ interface FxStatus {
 
 // A post from FxTwitter's /status route: its reply target is a screen name
 // and an id, and its card is only a type.
-type FxTweet = Omit<FxStatus, "replying_to" | "card"> & {
+type FxTweet = Omit<FxStatus, "replying_to" | "card" | "quote"> & {
   replying_to?: string | null;
   replying_to_status?: string;
+  quote?: FxTweet | null;
 };
 
-const statusOfFxTweet = (tweet: FxTweet | undefined): FxStatus | undefined =>
-  tweet && {
-    ...tweet,
-    replying_to: tweet.replying_to ? { screen_name: tweet.replying_to, status: tweet.replying_to_status } : null,
-    card: null,
-  };
+const statusOfFxTweet = (tweet: FxTweet | null | undefined): FxStatus | undefined =>
+  tweet
+    ? {
+        ...tweet,
+        replying_to: tweet.replying_to ? { screen_name: tweet.replying_to, status: tweet.replying_to_status } : null,
+        quote: statusOfFxTweet(tweet.quote),
+        card: null,
+      }
+    : undefined;
 
 const REPLIES_URL = "https://api.fxtwitter.com/2/conversation/";
 // Cap conversation fan-out: enough for a thread image, not a scrape dump.

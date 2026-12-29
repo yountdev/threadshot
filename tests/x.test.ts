@@ -149,6 +149,65 @@ test("loads the post from FxTwitter when X refuses", async () => {
 });
 
 test("loads the post from FxTwitter's status route when its v2 route refuses", async () => {
+  const fxAuthor = {
+    name: "Ines",
+    screen_name: "ines",
+    avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+    verification: { verified: true, type: "individual" },
+  };
+  const v1Tweets: Record<string, unknown> = {
+    "9": {
+      id: "9",
+      created_timestamp: 1690313015,
+      raw_text: { text: "@bob hello there", display_text_range: [5, 16], facets: [] },
+      author: fxAuthor,
+      replying_to: "bob",
+      replying_to_status: "8",
+      twitter_card: "summary",
+      card: { url: "https://example.com/main", title: "Unconverted main card", domain: "example.com" },
+      likes: 4,
+      quote: {
+        id: "90",
+        created_timestamp: 1690313000,
+        raw_text: { text: "@carol quoted reply", display_text_range: [7, 19], facets: [] },
+        author: fxAuthor,
+        replying_to: "carol",
+        replying_to_status: "89",
+        card: { url: "https://example.com/q", title: "Unconverted quote card", domain: "example.com" },
+      },
+    },
+    "8": {
+      id: "8",
+      created_timestamp: 1690312900,
+      raw_text: { text: "@ann parent one", display_text_range: [5, 15], facets: [] },
+      author: { ...fxAuthor, screen_name: "bob" },
+      replying_to: "ann",
+      replying_to_status: "7",
+      quote: {
+        id: "80",
+        created_timestamp: 1690312850,
+        raw_text: { text: "@dan parent quote", display_text_range: [5, 17], facets: [] },
+        author: fxAuthor,
+        replying_to: "dan",
+        replying_to_status: "79",
+        card: { url: "https://example.com/pq", title: "Unconverted parent quote card", domain: "example.com" },
+      },
+    },
+    "7": {
+      id: "7",
+      created_timestamp: 1690312800,
+      raw_text: { text: "@eve parent two", display_text_range: [5, 15], facets: [] },
+      author: { ...fxAuthor, screen_name: "ann" },
+      replying_to: "eve",
+      replying_to_status: "6",
+    },
+    "6": {
+      id: "6",
+      created_timestamp: 1690312700,
+      raw_text: { text: "root post", display_text_range: [0, 9], facets: [] },
+      author: { ...fxAuthor, screen_name: "eve" },
+    },
+  };
   const asked: string[] = [];
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
@@ -159,31 +218,114 @@ test("loads the post from FxTwitter's status route when its v2 route refuses", a
     if (url.pathname.startsWith("/2/status/")) {
       return Response.json({}, { status: 403 });
     }
-    return Response.json({
-      code: 200,
-      tweet: {
-        id: "9",
-        created_timestamp: 1690313015,
-        raw_text: { text: "@bob hello there", display_text_range: [5, 16], facets: [] },
-        author: {
-          name: "Ines",
-          screen_name: "ines",
-          avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
-          verification: { verified: true, type: "individual" },
-        },
-        replying_to: "bob",
-        replying_to_status: "8",
-        twitter_card: "summary",
-        likes: 4,
-      },
-    });
+    const id = url.pathname.split("/").pop() ?? "";
+    return id in v1Tweets
+      ? Response.json({ code: 200, tweet: v1Tweets[id] })
+      : Response.json({}, { status: 404 });
   };
   const post = await fetchXPost("9");
   assert.equal(post.html, "<p>hello there</p>");
   assert.equal(post.replyingTo, "bob");
   assert.equal(post.author.verified, "blue");
   assert.equal(post.card, undefined);
-  assert.ok(asked.includes("https://api.fxtwitter.com/status/9"));
+  assert.equal(post.quoted?.html, "<p>quoted reply</p>");
+  assert.equal(post.quoted?.replyingTo, "carol");
+  assert.equal(post.quoted?.card, undefined);
+  assert.equal(post.parent?.html, "<p>parent one</p>");
+  assert.equal(post.parent?.quoted?.html, "<p>parent quote</p>");
+  assert.equal(post.parent?.quoted?.replyingTo, "dan");
+  assert.equal(post.parent?.quoted?.card, undefined);
+  assert.equal(post.parent?.parent?.html, "<p>parent two</p>");
+  assert.equal(post.parent?.parent?.parent?.html, "<p>root post</p>");
+  assert.deepEqual(asked, [
+    "https://cdn.syndication.twimg.com/tweet-result",
+    "https://api.fxtwitter.com/2/status/9",
+    "https://api.fxtwitter.com/status/9",
+    "https://api.fxtwitter.com/status/8",
+    "https://api.fxtwitter.com/status/7",
+    "https://api.fxtwitter.com/status/6",
+  ]);
+});
+
+test("carries mid-chain fx_v2 -> fx_v1 fallback to remaining ancestors and resets on next request", async () => {
+  const fxAuthor = {
+    name: "Ines",
+    screen_name: "ines",
+    avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+  };
+  let syndicationUp = false;
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    asked.push(url.origin + url.pathname);
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      if (!syndicationUp) {
+        return Response.json({ error: "Forbidden." }, { status: 403 });
+      }
+      return Response.json({
+        __typename: "Tweet",
+        id_str: "100",
+        created_at: "2023-07-25T19:23:35.000Z",
+        text: "recovered",
+        user,
+      });
+    }
+    if (url.pathname === "/2/status/100") {
+      return Response.json({
+        status: {
+          id: "100",
+          created_timestamp: 1690313015,
+          raw_text: { text: "main", facets: [] },
+          author: fxAuthor,
+          replying_to: { screen_name: "bob", status: "99" },
+        },
+      });
+    }
+    if (url.pathname.startsWith("/2/status/")) {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname === "/status/99") {
+      return Response.json({
+        tweet: {
+          id: "99",
+          created_timestamp: 1690313000,
+          raw_text: { text: "parent 1", facets: [] },
+          author: fxAuthor,
+          replying_to: "ann",
+          replying_to_status: "98",
+        },
+      });
+    }
+    if (url.pathname === "/status/98") {
+      return Response.json({
+        tweet: {
+          id: "98",
+          created_timestamp: 1690312900,
+          raw_text: { text: "parent 2", facets: [] },
+          author: fxAuthor,
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  const first = await fetchXPost("100");
+  assert.equal(first.html, "<p>main</p>");
+  assert.equal(first.parent?.html, "<p>parent 1</p>");
+  assert.equal(first.parent?.parent?.html, "<p>parent 2</p>");
+  assert.deepEqual(asked, [
+    "https://cdn.syndication.twimg.com/tweet-result",
+    "https://api.fxtwitter.com/2/status/100",
+    "https://api.fxtwitter.com/2/status/99",
+    "https://api.fxtwitter.com/status/99",
+    "https://api.fxtwitter.com/status/98",
+  ]);
+
+  asked.length = 0;
+  syndicationUp = true;
+  const second = await fetchXPost("100");
+  assert.equal(second.html, "<p>recovered</p>");
+  assert.equal(asked[0], "https://cdn.syndication.twimg.com/tweet-result");
 });
 
 test("reports X's refusal when FxTwitter fails too", async () => {
