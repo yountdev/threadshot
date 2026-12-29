@@ -236,7 +236,7 @@
     class="mb-2"
     label="Format"
     options={formatOptions} bind:value={() => format, (value) => (chosenFormat = value)}
-    disabled={editor.isDownloading}
+    disabled={isExporting}
   />
 {/if}
 {#if editor.postMedia.length > 1 && !isAnimated}
@@ -246,7 +246,7 @@
     label="Images"
     options={pictureLayouts}
     bind:value={() => (editor.splitPhotos ? "each" : "together"), (value) => (editor.splitPhotos = value === "each")}
-    disabled={editor.isDownloading}
+    disabled={isExporting}
   />
 {/if}
 {#if editor.splitParts > 1 && !isAnimated && !editor.isSplittingPhotos}
@@ -256,7 +256,7 @@
     label="Long text"
     options={textLayouts}
     bind:value={() => (editor.splitText ? "split" : "one"), (value) => (editor.splitText = value === "split")}
-    disabled={editor.isDownloading}
+    disabled={isExporting}
   />
 {/if}
 <div class="flex gap-2">
@@ -265,7 +265,7 @@
     aria-controls={pickerOpens ? "animated-picker" : undefined}
     aria-expanded={pickerOpens ? isPickingAnimated : undefined}
     disabled={!canDownload ||
-      editor.isDownloading ||
+      isExporting ||
       (isAnimated && editor.animatedStatus === "unavailable")}
     onclick={exportPrimary}
     type="button"
@@ -282,7 +282,7 @@
     <button
       class="btn btn-secondary shrink-0 px-0 size-11"
       aria-label={shareLabel}
-      disabled={!canDownload || editor.isDownloading}
+      disabled={!canDownload || isExporting}
       onclick={() => editor.download(true)}
       title={shareLabel}
       type="button"
@@ -308,6 +308,7 @@
         <button
           class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
           aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
+          disabled={isExporting}
           onclick={() => pickAnimated(item)}
           type="button"
         >
@@ -329,7 +330,7 @@
     {#if editor.post && editor.alt}
       <button
         class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
-        disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+        disabled={!canDownload || isExporting}
         onclick={editor.getLink}
         type="button"
       >
@@ -345,7 +346,7 @@
     {#if canUpload}
       <button
         class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
-        disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+        disabled={!canDownload || isExporting}
         onclick={editor.uploadToPhotoService}
         type="button"
       >

@@ -1,4 +1,6 @@
-import { applyPalette, GIFEncoder, quantize } from "gifenc";
+import gifenc from "gifenc";
+
+const { applyPalette, GIFEncoder, quantize } = gifenc;
 import {
   ALL_FORMATS,
   AudioSampleSink,
@@ -18,7 +20,7 @@ import {
 } from "mediabunny";
 import { domToCanvas } from "modern-screenshot";
 
-import { fetchVideo } from "../components/thread/media/videoFrame";
+import { fetchVideo } from "../components/thread/media/videoFrame.ts";
 import {
   animatedSize,
   frameRate,
@@ -32,9 +34,9 @@ import {
   videoGifMaxWidth,
   type AnimatedKind,
   type Rect,
-} from "./animated";
-import { captureOptions } from "./capture";
-import type { MediaCrop } from "./editor.svelte";
+} from "./animated.ts";
+import { captureOptions } from "./capture.ts";
+import type { MediaCrop } from "./editorCore";
 
 // The one video or GIF that plays in the export carries its source URL, how it
 // fills its box, and its crop key, set by the media components.
@@ -55,19 +57,45 @@ interface Item {
   layer: OffscreenCanvas;
 }
 
-const openVideo = async (url: string) => {
-  const input = new Input({
+interface VideoTrackLike {
+  canDecode(): Promise<boolean>;
+}
+
+interface VideoInputLike {
+  getPrimaryVideoTrack(): Promise<VideoTrackLike | null>;
+  getPrimaryAudioTrack(): Promise<VideoTrackLike | null>;
+  dispose(): void;
+}
+
+const createVideoInput = async (url: string) =>
+  new Input({
     source: new BlobSource(await fetchVideo(url)),
     formats: ALL_FORMATS,
   });
-  const track = await input.getPrimaryVideoTrack();
-  if (!track || !(await track.canDecode())) {
+
+export const openVideoWith = async <TInput extends VideoInputLike>(
+  url: string,
+  createInput: (url: string) => Promise<TInput>
+) => {
+  const input = await createInput(url);
+  try {
+    const track = (await input.getPrimaryVideoTrack()) as NonNullable<
+      Awaited<ReturnType<TInput["getPrimaryVideoTrack"]>>
+    > | null;
+    if (!track || !(await track.canDecode())) {
+      throw new Error("This browser can't read this video.");
+    }
+    const audio = (await input.getPrimaryAudioTrack()) as NonNullable<
+      Awaited<ReturnType<TInput["getPrimaryAudioTrack"]>>
+    > | null;
+    return { input, track, audio: audio && (await audio.canDecode()) ? audio : null };
+  } catch (error) {
     input.dispose();
-    throw new Error("This browser can't read this video.");
+    throw error;
   }
-  const audio = await input.getPrimaryAudioTrack();
-  return { input, track, audio: audio && (await audio.canDecode()) ? audio : null };
 };
+
+export const openVideo = (url: string) => openVideoWith(url, createVideoInput);
 
 // Renders the card with only the item showing, as a solid shape, so its box in
 // the export, rounded corners and all, comes from the same layout as the card.
@@ -283,6 +311,27 @@ const encodeGif = async (
   return new Blob([new Uint8Array(gif.bytes())], { type: "image/gif" });
 };
 
+export interface AudioSampleLike {
+  timestamp: number;
+  setTimestamp(timestamp: number): void;
+  close(): void;
+}
+
+export const muxAudioSamples = async <TSample extends AudioSampleLike>(
+  samples: AsyncIterable<TSample>,
+  start: number,
+  add: (sample: TSample) => Promise<void>
+) => {
+  for await (const sample of samples) {
+    try {
+      sample.setTimestamp(sample.timestamp - start);
+      await add(sample);
+    } finally {
+      sample.close();
+    }
+  }
+};
+
 const encodeMp4 = async (
   canvas: OffscreenCanvas,
   item: Item,
@@ -311,11 +360,11 @@ const encodeMp4 = async (
       output.addAudioTrack(audio);
       addAudio = async () => {
         const start = await track.getFirstTimestamp();
-        for await (const sample of new AudioSampleSink(track).samples(start, start + duration)) {
-          sample.setTimestamp(sample.timestamp - start);
-          await audio.add(sample);
-          sample.close();
-        }
+        await muxAudioSamples(
+          new AudioSampleSink(track).samples(start, start + duration),
+          start,
+          (sample) => audio.add(sample)
+        );
       };
     }
   }

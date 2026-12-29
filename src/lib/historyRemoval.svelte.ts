@@ -1,14 +1,7 @@
 import { tick } from "svelte";
 
 import { account, errorMessage, type HistoryEntry } from "./account.svelte";
-import { DelayedDeletes } from "./delayedDeletes";
-
-interface List {
-  get: () => HistoryEntry[];
-  set: (entries: HistoryEntry[]) => void;
-  onError: (message: string) => void;
-  onChange?: (before: string[], after: string[]) => void;
-}
+import { HistoryRemovalCore, type HistoryRemovalList } from "./historyRemovalCore";
 
 const deleteButton = (id: string) =>
   document.querySelector<HTMLElement>(`[data-history-id="${CSS.escape(id)}"] [data-history-delete]`);
@@ -21,112 +14,69 @@ export class HistoryRemoval {
   last = $state<HistoryEntry | null>(null);
   undoButton = $state<HTMLButtonElement>();
 
-  #list: List;
-  #removed: Record<string, { entry: HistoryEntry; index: number }> = {};
-  #deletes = new DelayedDeletes(
-    async (id, keepalive) => {
-      if (this.last?.id === id) {
-        this.last = null;
-      }
-      await account.deleteExport(id, keepalive);
-      delete this.#removed[id];
-    },
-    (id, problem) => {
-      this.#restore(id);
-      this.#list.onError(errorMessage(problem));
-    }
-  );
+  #core: HistoryRemovalCore;
 
-  constructor(list: List) {
-    this.#list = list;
+  constructor(list: HistoryRemovalList) {
+    this.#core = new HistoryRemovalCore(list, {
+      deleteExport: (id, keepalive) => account.deleteExport(id, keepalive),
+      errorMessage,
+      tick,
+      onLastChange: (entry) => {
+        this.last = entry;
+      },
+      findNeighborId: (id) => {
+        const rows = [...document.querySelectorAll<HTMLElement>("[data-history-id]")];
+        const at = rows.findIndex((row) => row.dataset.historyId === id);
+        return (rows[at + 1] ?? rows[at - 1])?.dataset.historyId;
+      },
+      focusDeleteButton: (id) => {
+        const button = deleteButton(id);
+        if (!button) {
+          return false;
+        }
+        button.focus();
+        return true;
+      },
+      focusUndoButton: () => {
+        this.undoButton?.focus();
+      },
+      listenPageLeave: (leave) => {
+        const hidden = () => {
+          if (document.visibilityState === "hidden") {
+            leave();
+          }
+        };
+        addEventListener("pagehide", leave);
+        document.addEventListener("visibilitychange", hidden);
+        return () => {
+          leave();
+          removeEventListener("pagehide", leave);
+          document.removeEventListener("visibilitychange", hidden);
+        };
+      },
+    });
   }
 
-  // Sends a waiting delete when the page goes away, so it isn't lost.
   listen() {
-    const leave = () => this.#deletes.flush(true);
-    const hidden = () => {
-      if (document.visibilityState === "hidden") {
-        leave();
-      }
-    };
-    addEventListener("pagehide", leave);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      leave();
-      removeEventListener("pagehide", leave);
-      document.removeEventListener("visibilitychange", hidden);
-    };
+    return this.#core.listen();
   }
 
-  remove = async (id: string) => {
-    const entries = this.#list.get();
-    const index = entries.findIndex((entry) => entry.id === id);
-    if (index === -1) {
-      return;
-    }
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-history-id]")];
-    const at = rows.findIndex((row) => row.dataset.historyId === id);
-    const neighbor = (rows[at + 1] ?? rows[at - 1])?.dataset.historyId;
-
-    const entry = entries[index];
-    this.#removed[id] = { entry, index };
-    this.#list.set(entries.filter((item) => item.id !== id));
-    this.#list.onChange?.(entry.tags, []);
-    this.#deletes.schedule(id);
-    this.last = entry;
-
-    await tick();
-    const next = neighbor ? deleteButton(neighbor) : null;
-    if (next) {
-      next.focus();
-    } else {
-      this.undoButton?.focus();
-    }
-  };
-
-  undo = async () => {
-    const id = this.#deletes.cancel();
-    this.last = null;
-    if (id === null || !this.#restore(id)) {
-      return;
-    }
-    await tick();
-    deleteButton(id)?.focus();
-  };
+  remove = (id: string) => this.#core.remove(id);
+  undo = () => this.#core.undo();
 
   flush() {
-    this.last = null;
-    this.#deletes.flush();
+    this.#core.flush();
   }
 
-  // Clearing everything deletes this entry too, so don't send it twice.
   forget() {
-    this.#deletes.cancel();
-    this.#removed = {};
-    this.last = null;
+    this.#core.forget();
   }
 
   hold() {
-    this.#deletes.hold();
+    this.#core.hold();
   }
 
   release() {
-    this.#deletes.release();
-  }
-
-  #restore(id: string) {
-    const removed = this.#removed[id];
-    if (!removed) {
-      return false;
-    }
-    delete this.#removed[id];
-    const entries = [...this.#list.get()];
-    if (entries.some((item) => item.id === id)) {
-      return false;
-    }
-    entries.splice(Math.min(removed.index, entries.length), 0, removed.entry);
-    this.#list.set(entries);
-    this.#list.onChange?.([], removed.entry.tags);
-    return true;
+    this.#core.release();
   }
 }

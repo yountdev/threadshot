@@ -1,4 +1,4 @@
-import { bodyBlocks, groupParagraphs, MAX_PARTS, partsNeeded } from "./splitPost";
+import { bodyBlocks, groupParagraphs, MAX_PARTS, partsNeeded } from "./splitPost.ts";
 
 // Shows one part of a long post in the preview at a time, so each can be
 // captured as its own image. Every image keeps the header and the
@@ -138,7 +138,7 @@ export const showPart = (root: HTMLElement, plan: SplitPlan, index: number) => {
 
 // The "2/3" under the text on each image. Returns a function that removes it.
 const addPartMarker = (index: number, total: number, after: Element) => {
-  const marker = document.createElement("p");
+  const marker = (after.ownerDocument ?? document).createElement("p");
   marker.className = "split-marker";
   marker.textContent = `${index + 1}/${total}`;
   after.after(marker);
