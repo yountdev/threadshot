@@ -4,8 +4,10 @@ import { test } from "node:test";
 import {
   ALLOWED_IMAGE_HOST,
   allowedImageType,
+  httpsTarget,
   MAX_IMAGE_BYTES,
   parseImageTarget,
+  parseMediaTarget,
   readLimitedBody,
   REDDIT_VIDEO_PROXY_HOST,
 } from "../src/server/img.ts";
@@ -146,4 +148,76 @@ test("readLimitedBody returns bytes within the cap and accepts Request objects",
     body: "x".repeat(128),
   });
   assert.equal(await readLimitedBody(largeReq, 64), null);
+});
+
+test("httpsTarget and parseMediaTarget strip URL fragments across all hosts", () => {
+  assert.equal(
+    httpsTarget("https://cdn.example.net/media/pic.jpg#frag")?.href,
+    "https://cdn.example.net/media/pic.jpg"
+  );
+  const cases = [
+    ["https://pbs.twimg.com/media/abc.jpg?format=jpg&name=large#1", "https://pbs.twimg.com/media/abc.jpg?format=jpg&name=large"],
+    ["https://video.twimg.com/ext_tw_video/1/pu/vid/a.mp4?tag=12#2", "https://video.twimg.com/ext_tw_video/1/pu/vid/a.mp4?tag=12"],
+    ["https://i.redd.it/abc.jpg#frag1", "https://i.redd.it/abc.jpg"],
+    ["https://preview.redd.it/abc.jpg?width=640&s=sig123#frag2", "https://preview.redd.it/abc.jpg?width=640&s=sig123"],
+    ["https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:x/cid@jpeg#frag3", "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:x/cid@jpeg"],
+  ] as const;
+
+  for (const [raw, expected] of cases) {
+    assert.equal(parseMediaTarget(raw)?.href, expected, raw);
+  }
+  assert.equal(
+    parseImageTarget("https://i.redd.it/abc.jpg#section")?.href,
+    "https://i.redd.it/abc.jpg"
+  );
+});
+
+test("parseMediaTarget strips query parameters on static-path hosts", () => {
+  const cases = [
+    ["https://i.redd.it/abc.jpg?cb=1&foo=bar", "https://i.redd.it/abc.jpg"],
+    ["https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:x/cid@jpeg?cb=2", "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:x/cid@jpeg"],
+    ["https://video.bsky.app/watch/x/thumbnail.jpg?v=1&cb=3", "https://video.bsky.app/watch/x/thumbnail.jpg"],
+    ["https://video.cdn.bsky.app/hls/x/thumbnail.jpg?token=junk", "https://video.cdn.bsky.app/hls/x/thumbnail.jpg"],
+    ["https://www.redditstatic.com/desktop2x/img/favicon/icon.png?cb=4", "https://www.redditstatic.com/desktop2x/img/favicon/icon.png"],
+    ["https://redditstatic.com/icon.png?cb=5", "https://redditstatic.com/icon.png"],
+  ] as const;
+
+  for (const [raw, expected] of cases) {
+    assert.equal(parseMediaTarget(raw)?.href, expected, raw);
+    assert.equal(parseImageTarget(raw)?.href, expected, raw);
+  }
+});
+
+test("parseMediaTarget preserves signed Reddit preview params in original order and strips junk", () => {
+  assert.equal(
+    parseMediaTarget("https://preview.redd.it/abc.jpg?width=640&crop=smart&auto=webp&s=deadbeef1234")?.href,
+    "https://preview.redd.it/abc.jpg?width=640&crop=smart&auto=webp&s=deadbeef1234"
+  );
+  // Original order is preserved even when `s` appears first.
+  assert.equal(
+    parseMediaTarget("https://external-preview.redd.it/abc.jpg?s=sig_1-2&height=360&format=pjpg&v=enabled&frame=1&blur=40")?.href,
+    "https://external-preview.redd.it/abc.jpg?s=sig_1-2&height=360&format=pjpg&v=enabled&frame=1&blur=40"
+  );
+  // Unknown parameters and duplicate keys are dropped without reordering valid ones.
+  assert.equal(
+    parseMediaTarget("https://preview.redd.it/abc.gif?format=mp4&cb=999&s=abc123&utm_source=x&s=evil#frag")?.href,
+    "https://preview.redd.it/abc.gif?format=mp4&s=abc123"
+  );
+  assert.equal(
+    parseMediaTarget("https://i.redditmedia.com/abc.jpg?w=100&width=640&s=abc123")?.href,
+    "https://i.redditmedia.com/abc.jpg?width=640&s=abc123"
+  );
+  // Without a valid signature parameter `s`, all query parameters are stripped.
+  assert.equal(
+    parseMediaTarget("https://preview.redd.it/abc.jpg?width=640&cb=1")?.href,
+    "https://preview.redd.it/abc.jpg"
+  );
+  assert.equal(
+    parseMediaTarget("https://external-preview.redd.it/abc.jpg?width=640&s=")?.href,
+    "https://external-preview.redd.it/abc.jpg"
+  );
+  assert.equal(
+    parseMediaTarget("https://preview.redd.it/abc.jpg?width=640&s=bad!sig")?.href,
+    "https://preview.redd.it/abc.jpg"
+  );
 });

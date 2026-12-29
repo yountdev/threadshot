@@ -4,11 +4,14 @@ import { test } from "node:test";
 import { canExportLongVideos } from "../src/server/adminStats.ts";
 import { allowedImageType, maxBytesFor, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, parseMediaTarget } from "../src/server/img.ts";
 import {
+  bufferResponse,
   contentRange,
+  createMediaBudgetGuard,
   declaredLength,
   mediaKey,
   parseRange,
   resolveRange,
+  storeImageIfAllowed,
 } from "../src/server/mediaCache.ts";
 import { pickVariant } from "../src/server/x.ts";
 import { isTooLong, maxSeconds } from "../src/lib/animated.ts";
@@ -118,4 +121,151 @@ test("5-minute limit applies to MP4 only", () => {
   assert.equal(isTooLong("mp4", 120, false, true), false);
   assert.equal(isTooLong("mp4", 301, false, true), true);
   assert.equal(isTooLong("gif", 25, true, true), true);
+});
+
+test("fragment and junk-query variants resolve to one canonical mediaKey across hosts", async () => {
+  const pairs: [string, string][] = [
+    ["https://pbs.twimg.com/media/a.jpg?format=jpg&name=small", "https://pbs.twimg.com/media/a.jpg?format=jpg&name=small&cb=1#frag"],
+    ["https://i.redd.it/abc.jpg", "https://i.redd.it/abc.jpg?cb=1#2"],
+    ["https://preview.redd.it/a.gif?format=mp4&s=abc", "https://preview.redd.it/a.gif?format=mp4&junk=1&s=abc#part"],
+    ["https://external-preview.redd.it/a.jpg?width=640&s=sig1", "https://external-preview.redd.it/a.jpg?width=640&cb=2&s=sig1#top"],
+    ["https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:x/cid@jpeg", "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:x/cid@jpeg?cb=3#frag"],
+  ];
+
+  for (const [base, variant] of pairs) {
+    const first = parseMediaTarget(base);
+    const second = parseMediaTarget(variant);
+    assert.ok(first, base);
+    assert.ok(second, variant);
+    assert.equal(first.href, second.href);
+    assert.equal(await mediaKey(first.href), await mediaKey(second.href));
+  }
+});
+
+test("media budget guard enforces soft R2 storage cap, tracks bursts, and fails closed on errors", async () => {
+  let listCalls = 0;
+  let storedSizes = [400, 300];
+  let shouldThrow = false;
+  const store: Pick<R2Bucket, "list"> = {
+    async list() {
+      listCalls += 1;
+      if (shouldThrow) {
+        throw new Error("R2 unavailable");
+      }
+      return {
+        objects: storedSizes.map((size, index) => ({
+          key: `media/${index}`,
+          uploaded: new Date(0),
+          size,
+        })),
+        truncated: false,
+      };
+    },
+  };
+
+  const guard = createMediaBudgetGuard({ budget: 1000, ttlMs: 60_000 });
+  assert.equal(await guard.canStore(store, 200, 1_000), true);
+  assert.equal(listCalls, 1);
+
+  // Within TTL, local recordWrite updates the cached estimate immediately without re-listing.
+  guard.recordWrite(200);
+  assert.equal(await guard.canStore(store, 150, 2_000), false);
+  assert.equal(await guard.canStore(store, 100, 2_000), true);
+  assert.equal(listCalls, 1);
+
+  // After TTL expires, the guard re-measures from R2.
+  storedSizes = [100];
+  assert.equal(await guard.canStore(store, 500, 70_000), true);
+  assert.equal(listCalls, 2);
+
+  // R2 list error fails closed without throwing.
+  guard.reset();
+  shouldThrow = true;
+  assert.equal(await guard.canStore(store, 100, 80_000), false);
+});
+
+test("storeImageIfAllowed skips R2 put when rate limit or budget trips while response and edge cache still work", async () => {
+  const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
+  const puts: string[] = [];
+  let bucketBytes = 0;
+  const store: Pick<R2Bucket, "list" | "put"> = {
+    async list() {
+      return {
+        objects: bucketBytes > 0 ? [{ key: "media/existing", uploaded: new Date(0), size: bucketBytes }] : [],
+        truncated: false,
+      };
+    },
+    async put(key) {
+      puts.push(key);
+      return { key, uploaded: new Date(0), size: bytes.byteLength };
+    },
+  };
+
+  const guard = createMediaBudgetGuard({ budget: 10, ttlMs: 60_000 });
+
+  // Rate limit tripped: store.put is skipped, while upstream response can still be served and edge-cached.
+  const rateLimited = await storeImageIfAllowed({
+    store,
+    key: "media/rate-limited",
+    bytes,
+    type: "image/png",
+    isRateLimited: async () => true,
+    budgetGuard: guard,
+    now: 1_000,
+  });
+  assert.equal(rateLimited, false);
+  assert.deepEqual(puts, []);
+  const response = bufferResponse(bytes, "image/png", "miss");
+  assert.equal(response.status, 200);
+
+  // Under limit and budget: writes once and records bytes.
+  const stored = await storeImageIfAllowed({
+    store,
+    key: "media/ok",
+    bytes,
+    type: "image/png",
+    isRateLimited: async () => false,
+    budgetGuard: guard,
+    now: 1_000,
+  });
+  assert.equal(stored, true);
+  assert.deepEqual(puts, ["media/ok"]);
+
+  // Budget tripped (4 + 4 + 4 > 10): third write is skipped cleanly.
+  const second = await storeImageIfAllowed({
+    store,
+    key: "media/ok-2",
+    bytes,
+    type: "image/png",
+    isRateLimited: async () => false,
+    budgetGuard: guard,
+    now: 1_000,
+  });
+  assert.equal(second, true);
+  const overBudget = await storeImageIfAllowed({
+    store,
+    key: "media/over-budget",
+    bytes,
+    type: "image/png",
+    isRateLimited: async () => false,
+    budgetGuard: guard,
+    now: 1_000,
+  });
+  assert.equal(overBudget, false);
+  assert.deepEqual(puts, ["media/ok", "media/ok-2"]);
+
+  // Existing R2 usage over budget also skips put.
+  guard.reset();
+  bucketBytes = 10;
+  const alreadyFull = await storeImageIfAllowed({
+    store,
+    key: "media/full",
+    bytes,
+    type: "image/png",
+    isRateLimited: async () => false,
+    budgetGuard: guard,
+    now: 2_000,
+  });
+  assert.equal(alreadyFull, false);
+  assert.deepEqual(puts, ["media/ok", "media/ok-2"]);
 });

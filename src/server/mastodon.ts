@@ -159,6 +159,7 @@ export const isMastodonMediaUrl = async (target: URL, verdicts: Verdicts) =>
   !target.port &&
   !target.username &&
   !target.password &&
+  !target.hash &&
   isPublicHost(target.hostname, ownHostOf(verdicts.origin)) &&
   (await readVerdict(verdicts, "media-url", target.href)) === true;
 

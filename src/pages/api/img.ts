@@ -19,12 +19,14 @@ import {
   bufferResponse,
   type ByteRange,
   CACHE_HEADER,
+  createMediaBudgetGuard,
   declaredLength,
   limitedStream,
   mediaKey,
   objectResponse,
   parseRange,
   resolveRange,
+  storeImageIfAllowed,
   storeUpstream,
   unsatisfiableResponse,
 } from "../../server/mediaCache";
@@ -91,6 +93,7 @@ export const GET: APIRoute = async (context) => {
 // parallel requests for one video don't each download it.
 const storing = new Map<string, Promise<unknown>>();
 const filling = new Set<string>();
+const mediaBudget = createMediaBudgetGuard();
 
 const serve = async (context: APIContext, target: URL) => {
   const { request, url } = context;
@@ -148,7 +151,16 @@ const serve = async (context: APIContext, target: URL) => {
       return passThrough(upstream, bytes, type);
     }
     if (store) {
-      waitUntil(store.put(key, bytes, { httpMetadata: { contentType: type } }).catch(() => undefined));
+      waitUntil(
+        storeImageIfAllowed({
+          store,
+          key,
+          bytes,
+          type,
+          isRateLimited: async () => Boolean(await limitVisitor("IMG_STORE_LIMIT", context)),
+          budgetGuard: mediaBudget,
+        }).catch(() => false)
+      );
     }
     const response = bufferResponse(bytes, type, "miss");
     waitUntil(cache.put(new Request(cacheUrl), response.clone()).catch(() => undefined));
@@ -162,8 +174,20 @@ const serve = async (context: APIContext, target: URL) => {
     await upstream.body?.cancel().catch(() => undefined);
     return new Response("Upstream media too large", { status: 502, headers: NOT_CACHED });
   }
-  if (store && !storing.has(key) && !(await limitVisitor("VIDEO_STORE_LIMIT", context))) {
-    const job = storeVideo(store, key, target, maxBytes).finally(() => storing.delete(key));
+  if (
+    store &&
+    !storing.has(key) &&
+    !(await limitVisitor("VIDEO_STORE_LIMIT", context)) &&
+    (await mediaBudget.canStore(store, declared ?? MAX_IMAGE_BYTES))
+  ) {
+    const job = storeVideo(store, key, target, maxBytes)
+      .then((stored) => {
+        if (stored && declared !== null) {
+          mediaBudget.recordWrite(declared);
+        }
+        return stored;
+      })
+      .finally(() => storing.delete(key));
     storing.set(key, job);
     waitUntil(job);
   }

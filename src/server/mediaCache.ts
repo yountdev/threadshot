@@ -13,6 +13,116 @@ export const mediaKey = async (url: string) => `media/${await sha256Hex(url)}`;
 
 export const MEDIA_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
 
+// Soft R2 storage budget for MEDIA (1 GiB of the shared 10 GiB R2 free tier,
+// leaving room for SHARES and THUMBNAILS).
+export const MEDIA_STORAGE_BUDGET = 1024 * 1024 * 1024;
+const MEDIA_BUDGET_TTL_MS = 5 * 60 * 1000;
+const MEDIA_BUDGET_MAX_PAGES = 20;
+
+export interface MediaBudgetGuard {
+  canStore(store: Pick<R2Bucket, "list">, incomingBytes: number, now?: number): Promise<boolean>;
+  recordWrite(bytes: number): void;
+  reset(): void;
+}
+
+export const createMediaBudgetGuard = ({
+  budget = MEDIA_STORAGE_BUDGET,
+  ttlMs = MEDIA_BUDGET_TTL_MS,
+  maxPages = MEDIA_BUDGET_MAX_PAGES,
+}: {
+  budget?: number;
+  ttlMs?: number;
+  maxPages?: number;
+} = {}): MediaBudgetGuard => {
+  let usedBytes: number | null = null;
+  let measuredAt = 0;
+  let inFlight: Promise<number | null> | null = null;
+
+  const measure = async (store: Pick<R2Bucket, "list">): Promise<number | null> => {
+    try {
+      let total = 0;
+      let cursor: string | undefined;
+      for (let page = 0; page < maxPages; page += 1) {
+        const listed = await store.list({ prefix: "media/", cursor, limit: 1000 });
+        for (const object of listed.objects) {
+          total += object.size ?? 0;
+          if (total > budget) {
+            return total;
+          }
+        }
+        if (!listed.truncated || !listed.cursor) {
+          return total;
+        }
+        cursor = listed.cursor;
+      }
+      // Still truncated after the page cap: fail closed to protect the bucket.
+      return budget + 1;
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    async canStore(store, incomingBytes, now = Date.now()) {
+      if (incomingBytes <= 0 || incomingBytes > budget) {
+        return false;
+      }
+      if (usedBytes === null || now - measuredAt >= ttlMs) {
+        inFlight ??= measure(store).finally(() => {
+          inFlight = null;
+        });
+        const measured = await inFlight;
+        if (measured === null) {
+          return false;
+        }
+        usedBytes = measured;
+        measuredAt = now;
+      }
+      return usedBytes + incomingBytes <= budget;
+    },
+    recordWrite(bytes) {
+      if (usedBytes !== null && bytes > 0) {
+        usedBytes += bytes;
+      }
+    },
+    reset() {
+      usedBytes = null;
+      measuredAt = 0;
+      inFlight = null;
+    },
+  };
+};
+
+// Best-effort gated image write to R2 MEDIA: skips store.put whenever the
+// per-visitor write cap or soft R2 storage budget trips.
+export const storeImageIfAllowed = async ({
+  store,
+  key,
+  bytes,
+  type,
+  isRateLimited,
+  budgetGuard,
+  now,
+}: {
+  store: Pick<R2Bucket, "list" | "put">;
+  key: string;
+  bytes: ArrayBuffer;
+  type: string;
+  isRateLimited: () => Promise<boolean>;
+  budgetGuard: MediaBudgetGuard;
+  now?: number;
+}): Promise<boolean> => {
+  if (await isRateLimited()) {
+    return false;
+  }
+  if (!(await budgetGuard.canStore(store, bytes.byteLength, now))) {
+    return false;
+  }
+  await store.put(key, bytes, { httpMetadata: { contentType: type } });
+  budgetGuard.recordWrite(bytes.byteLength);
+  return true;
+};
+
 export type ByteRange = { offset: number; length?: number } | { suffix: number };
 
 interface ResolvedRange {
