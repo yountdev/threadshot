@@ -197,140 +197,140 @@ const setup = () => {
   return { sqlite, db, store, objects, calls, putObject, seedShare, seedReport, readText, getShare };
 };
 
-const A = "aaaaaaaa";
-const B = "bbbbbbbb";
+const ID_A = "aaaaaaaa";
+const ID_B = "bbbbbbbb";
 
 test("report-time quarantine copies single-part and multi-part shares into held/", async () => {
-  const t = setup();
-  t.putObject(shareKey(A, 1), "single-img", OLD, "image/jpeg");
-  t.putObject(shareKey(B, 1), "part-1", OLD, "image/png");
-  t.putObject(shareKey(B, 2), "part-2", OLD, "image/png");
-  t.putObject(shareKey(B, 3), "part-3", OLD, "image/png");
+  const ctx = setup();
+  ctx.putObject(shareKey(ID_A, 1), "single-img", OLD, "image/jpeg");
+  ctx.putObject(shareKey(ID_B, 1), "part-1", OLD, "image/png");
+  ctx.putObject(shareKey(ID_B, 2), "part-2", OLD, "image/png");
+  ctx.putObject(shareKey(ID_B, 3), "part-3", OLD, "image/png");
 
-  assert.equal(await quarantineShareImages(t.store, A, 1), true);
-  assert.equal(await quarantineShareImages(t.store, B, 3), true);
+  assert.equal(await quarantineShareImages(ctx.store, ID_A, 1), true);
+  assert.equal(await quarantineShareImages(ctx.store, ID_B, 3), true);
 
-  assert.equal(t.readText(heldKey(A, 1)), "single-img");
-  assert.equal(t.objects.get(heldKey(A, 1))?.contentType, "image/jpeg");
-  assert.equal(t.readText(heldKey(B, 1)), "part-1");
-  assert.equal(t.readText(heldKey(B, 2)), "part-2");
-  assert.equal(t.readText(heldKey(B, 3)), "part-3");
+  assert.equal(ctx.readText(heldKey(ID_A, 1)), "single-img");
+  assert.equal(ctx.objects.get(heldKey(ID_A, 1))?.contentType, "image/jpeg");
+  assert.equal(ctx.readText(heldKey(ID_B, 1)), "part-1");
+  assert.equal(ctx.readText(heldKey(ID_B, 2)), "part-2");
+  assert.equal(ctx.readText(heldKey(ID_B, 3)), "part-3");
 });
 
 test("post-day-32 remove-csam preserves all parts from held/ even after shares/ is deleted by R2 lifecycle", async () => {
-  const t = setup();
+  const ctx = setup();
   const afterDay32 = NOW + 35 * DAY_MS;
-  t.seedShare({ id: A, status: "held", expires_at: NOW + 30 * DAY_MS, parts: 2, reports: 1 });
-  t.seedReport("r1", A, "child-safety");
-  t.putObject(shareKey(A, 1), "img-1");
-  t.putObject(shareKey(A, 2), "img-2");
-  await quarantineShareImages(t.store, A, 2);
+  ctx.seedShare({ id: ID_A, status: "held", expires_at: NOW + 30 * DAY_MS, parts: 2, reports: 1 });
+  ctx.seedReport("r1", ID_A, "child-safety");
+  ctx.putObject(shareKey(ID_A, 1), "img-1");
+  ctx.putObject(shareKey(ID_A, 2), "img-2");
+  await quarantineShareImages(ctx.store, ID_A, 2);
 
   // Simulate the 32-day R2 lifecycle rule deleting shares/ objects.
-  await t.store.delete([shareKey(A, 1), shareKey(A, 2)]);
-  assert.equal(t.objects.has(shareKey(A, 1)), false);
-  assert.equal(t.objects.has(shareKey(A, 2)), false);
+  await ctx.store.delete([shareKey(ID_A, 1), shareKey(ID_A, 2)]);
+  assert.equal(ctx.objects.has(shareKey(ID_A, 1)), false);
+  assert.equal(ctx.objects.has(shareKey(ID_A, 2)), false);
 
-  const res = await runAdminActionCore(t.db, t.store, A, "remove-csam", afterDay32);
+  const res = await runAdminActionCore(ctx.db, ctx.store, ID_A, "remove-csam", afterDay32);
   assert.equal(res.ok, true);
   if (res.ok) {
     assert.match(res.message, /image preserved/);
   }
-  assert.equal(t.readText(preservedKey(A, 1)), "img-1");
-  assert.equal(t.readText(preservedKey(A, 2)), "img-2");
-  assert.equal(t.objects.has(heldKey(A, 1)), false);
-  assert.equal(t.objects.has(heldKey(A, 2)), false);
-  assert.deepEqual(t.getShare(A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
+  assert.equal(ctx.readText(preservedKey(ID_A, 1)), "img-1");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-2");
+  assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
+  assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
 });
 
 test("dismiss and remove delete held/ copies from R2", async () => {
-  const t = setup();
-  t.seedShare({ id: A, status: "held", parts: 2, reports: 1, quarantined: 1 });
-  t.seedReport("r1", A, "child-safety");
-  t.putObject(shareKey(A, 1), "a1");
-  t.putObject(shareKey(A, 2), "a2");
-  t.putObject(heldKey(A, 1), "a1");
-  t.putObject(heldKey(A, 2), "a2");
+  const ctx = setup();
+  ctx.seedShare({ id: ID_A, status: "held", parts: 2, reports: 1, quarantined: 1 });
+  ctx.seedReport("r1", ID_A, "child-safety");
+  ctx.putObject(shareKey(ID_A, 1), "a1");
+  ctx.putObject(shareKey(ID_A, 2), "a2");
+  ctx.putObject(heldKey(ID_A, 1), "a1");
+  ctx.putObject(heldKey(ID_A, 2), "a2");
 
-  const dismissRes = await runAdminActionCore(t.db, t.store, A, "dismiss", NOW);
+  const dismissRes = await runAdminActionCore(ctx.db, ctx.store, ID_A, "dismiss", NOW);
   assert.equal(dismissRes.ok, true);
-  assert.equal(t.objects.has(heldKey(A, 1)), false);
-  assert.equal(t.objects.has(heldKey(A, 2)), false);
-  assert.equal(t.objects.has(shareKey(A, 1)), true);
-  assert.equal(t.getShare(A)?.quarantined, 0);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
+  assert.equal(ctx.objects.has(shareKey(ID_A, 1)), true);
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 0);
 
-  t.seedShare({ id: B, status: "held", parts: 2, reports: 1 });
-  t.seedReport("r2", B, "child-safety");
-  t.putObject(shareKey(B, 1), "b1");
-  t.putObject(shareKey(B, 2), "b2");
-  t.putObject(heldKey(B, 1), "b1");
-  t.putObject(heldKey(B, 2), "b2");
+  ctx.seedShare({ id: ID_B, status: "held", parts: 2, reports: 1 });
+  ctx.seedReport("r2", ID_B, "child-safety");
+  ctx.putObject(shareKey(ID_B, 1), "b1");
+  ctx.putObject(shareKey(ID_B, 2), "b2");
+  ctx.putObject(heldKey(ID_B, 1), "b1");
+  ctx.putObject(heldKey(ID_B, 2), "b2");
 
-  const removeRes = await runAdminActionCore(t.db, t.store, B, "remove", NOW);
+  const removeRes = await runAdminActionCore(ctx.db, ctx.store, ID_B, "remove", NOW);
   assert.equal(removeRes.ok, true);
-  assert.equal(t.objects.has(shareKey(B, 1)), false);
-  assert.equal(t.objects.has(shareKey(B, 2)), false);
-  assert.equal(t.objects.has(heldKey(B, 1)), false);
-  assert.equal(t.objects.has(heldKey(B, 2)), false);
+  assert.equal(ctx.objects.has(shareKey(ID_B, 1)), false);
+  assert.equal(ctx.objects.has(shareKey(ID_B, 2)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_B, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_B, 2)), false);
 });
 
 test("restore expires past-expiry shares and re-copies missing shares/ from held/ for unexpired shares", async () => {
-  const t = setup();
+  const ctx = setup();
   // Unexpired held share whose shares/ copy is missing -> restored and re-copied from held/.
-  t.seedShare({ id: A, status: "held", expires_at: NOW + DAY_MS, parts: 2, reports: 1, quarantined: 1 });
-  t.seedReport("r1", A, "child-safety");
-  t.putObject(heldKey(A, 1), "restored-1");
-  t.putObject(heldKey(A, 2), "restored-2");
+  ctx.seedShare({ id: ID_A, status: "held", expires_at: NOW + DAY_MS, parts: 2, reports: 1, quarantined: 1 });
+  ctx.seedReport("r1", ID_A, "child-safety");
+  ctx.putObject(heldKey(ID_A, 1), "restored-1");
+  ctx.putObject(heldKey(ID_A, 2), "restored-2");
 
-  const okRes = await runAdminActionCore(t.db, t.store, A, "restore", NOW);
+  const okRes = await runAdminActionCore(ctx.db, ctx.store, ID_A, "restore", NOW);
   assert.equal(okRes.ok, true);
-  assert.deepEqual(t.getShare(A), { status: "live", preserved: 0, reports: 0, quarantined: 0 });
-  assert.equal(t.readText(shareKey(A, 1)), "restored-1");
-  assert.equal(t.readText(shareKey(A, 2)), "restored-2");
-  assert.equal(t.objects.has(heldKey(A, 1)), false);
-  assert.equal(t.objects.has(heldKey(A, 2)), false);
+  assert.deepEqual(ctx.getShare(ID_A), { status: "live", preserved: 0, reports: 0, quarantined: 0 });
+  assert.equal(ctx.readText(shareKey(ID_A, 1)), "restored-1");
+  assert.equal(ctx.readText(shareKey(ID_A, 2)), "restored-2");
+  assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
 
   // Past-expiry held share -> rejected (409), marked expired, reports closed, held/ deleted.
-  t.seedShare({ id: B, status: "held", expires_at: NOW - 1, parts: 1, reports: 1, quarantined: 1 });
-  t.seedReport("r2", B, "child-safety");
-  t.putObject(heldKey(B, 1), "expired-img");
+  ctx.seedShare({ id: ID_B, status: "held", expires_at: NOW - 1, parts: 1, reports: 1, quarantined: 1 });
+  ctx.seedReport("r2", ID_B, "child-safety");
+  ctx.putObject(heldKey(ID_B, 1), "expired-img");
 
-  const expiredRes = await runAdminActionCore(t.db, t.store, B, "restore", NOW);
+  const expiredRes = await runAdminActionCore(ctx.db, ctx.store, ID_B, "restore", NOW);
   assert.equal(expiredRes.ok, false);
   if (!expiredRes.ok) {
     assert.equal(expiredRes.status, 409);
   }
-  assert.deepEqual(t.getShare(B), { status: "expired", preserved: 0, reports: 0, quarantined: 0 });
-  assert.equal(t.objects.has(heldKey(B, 1)), false);
-  assert.equal(t.objects.has(shareKey(B, 1)), false);
+  assert.deepEqual(ctx.getShare(ID_B), { status: "expired", preserved: 0, reports: 0, quarantined: 0 });
+  assert.equal(ctx.objects.has(heldKey(ID_B, 1)), false);
+  assert.equal(ctx.objects.has(shareKey(ID_B, 1)), false);
 });
 
 test("cleanupShares backfills missing held/ objects and sweeps orphaned held/ objects", async () => {
-  const t = setup();
+  const ctx = setup();
   // A has an open child-safety report but is missing held/ part 2 -> backfill copies it.
-  t.seedShare({ id: A, status: "held", parts: 2, reports: 1 });
-  t.seedReport("r1", A, "child-safety");
-  t.putObject(shareKey(A, 1), "a1");
-  t.putObject(shareKey(A, 2), "a2");
-  t.putObject(heldKey(A, 1), "a1");
+  ctx.seedShare({ id: ID_A, status: "held", parts: 2, reports: 1 });
+  ctx.seedReport("r1", ID_A, "child-safety");
+  ctx.putObject(shareKey(ID_A, 1), "a1");
+  ctx.putObject(shareKey(ID_A, 2), "a2");
+  ctx.putObject(heldKey(ID_A, 1), "a1");
 
   // B had its child-safety report resolved -> its old held/ object is an orphan and must be swept.
-  t.seedShare({ id: B, status: "live", parts: 1, reports: 0 });
-  t.seedReport("r2", B, "child-safety", NOW - 100);
-  t.putObject(shareKey(B, 1), "b1");
-  t.putObject(heldKey(B, 1), "b1", OLD);
+  ctx.seedShare({ id: ID_B, status: "live", parts: 1, reports: 0 });
+  ctx.seedReport("r2", ID_B, "child-safety", NOW - 100);
+  ctx.putObject(shareKey(ID_B, 1), "b1");
+  ctx.putObject(heldKey(ID_B, 1), "b1", OLD);
 
   // Fresh unreferenced held/ upload within grace period is kept.
-  const C = "cccccccc";
-  t.putObject(heldKey(C, 1), "fresh", new Date(NOW - SWEEP_GRACE_MS + 1000));
+  const idC = "cccccccc";
+  ctx.putObject(heldKey(idC, 1), "fresh", new Date(NOW - SWEEP_GRACE_MS + 1000));
 
-  const result = await cleanupShares(t.store, t.db, null, NOW);
+  const result = await cleanupShares(ctx.store, ctx.db, null, NOW);
   assert.equal(result.orphans, 1);
-  assert.equal(t.readText(heldKey(A, 1)), "a1");
-  assert.equal(t.readText(heldKey(A, 2)), "a2");
-  assert.equal(t.getShare(A)?.quarantined, 1);
-  assert.equal(t.objects.has(heldKey(B, 1)), false);
-  assert.equal(t.objects.has(heldKey(C, 1)), true);
+  assert.equal(ctx.readText(heldKey(ID_A, 1)), "a1");
+  assert.equal(ctx.readText(heldKey(ID_A, 2)), "a2");
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 1);
+  assert.equal(ctx.objects.has(heldKey(ID_B, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(idC, 1)), true);
 });
 
 const idFor = (prefix: string, index: number) => {
@@ -339,71 +339,71 @@ const idFor = (prefix: string, index: number) => {
 };
 
 test("already-quarantined shares cause zero R2 head calls in backfillHeld", async () => {
-  const t = setup();
+  const ctx = setup();
   for (let i = 0; i < 10; i++) {
     const id = idFor("qaaaa", i);
-    t.seedShare({ id, status: "held", parts: 3, reports: 1, quarantined: 1 });
-    t.seedReport(`rq-${i}`, id, "child-safety");
-    for (let p = 1; p <= 3; p++) {
-      t.putObject(heldKey(id, p), `held-${i}-${p}`);
+    ctx.seedShare({ id, status: "held", parts: 3, reports: 1, quarantined: 1 });
+    ctx.seedReport(`rq-${i}`, id, "child-safety");
+    for (let part = 1; part <= 3; part++) {
+      ctx.putObject(heldKey(id, part), `held-${i}-${part}`);
     }
   }
 
-  await cleanupShares(t.store, t.db, null, NOW);
-  assert.equal(t.calls.head, 0);
-  assert.equal(t.calls.get, 0);
-  assert.equal(t.calls.put, 0);
+  await cleanupShares(ctx.store, ctx.db, null, NOW);
+  assert.equal(ctx.calls.head, 0);
+  assert.equal(ctx.calls.get, 0);
+  assert.equal(ctx.calls.put, 0);
 
   // An unquarantined share gets backfilled and marked quarantined = 1 on run 1,
   // then causes zero R2 head calls on run 2.
-  t.seedShare({ id: A, status: "held", parts: 2, reports: 1, quarantined: 0 });
-  t.seedReport("ra", A, "child-safety");
-  t.putObject(shareKey(A, 1), "a1");
-  t.putObject(shareKey(A, 2), "a2");
+  ctx.seedShare({ id: ID_A, status: "held", parts: 2, reports: 1, quarantined: 0 });
+  ctx.seedReport("ra", ID_A, "child-safety");
+  ctx.putObject(shareKey(ID_A, 1), "a1");
+  ctx.putObject(shareKey(ID_A, 2), "a2");
 
-  await cleanupShares(t.store, t.db, null, NOW);
-  assert.equal(t.getShare(A)?.quarantined, 1);
-  assert.equal(t.calls.head, 2);
-  assert.equal(t.calls.put, 2);
+  await cleanupShares(ctx.store, ctx.db, null, NOW);
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 1);
+  assert.equal(ctx.calls.head, 2);
+  assert.equal(ctx.calls.put, 2);
 
-  t.calls.head = 0;
-  t.calls.get = 0;
-  t.calls.put = 0;
-  await cleanupShares(t.store, t.db, null, NOW);
-  assert.equal(t.calls.head, 0);
-  assert.equal(t.calls.get, 0);
-  assert.equal(t.calls.put, 0);
+  ctx.calls.head = 0;
+  ctx.calls.get = 0;
+  ctx.calls.put = 0;
+  await cleanupShares(ctx.store, ctx.db, null, NOW);
+  assert.equal(ctx.calls.head, 0);
+  assert.equal(ctx.calls.get, 0);
+  assert.equal(ctx.calls.put, 0);
 });
 
 test("backfillHeld leaves quarantined = 0 when a source part is missing", async () => {
-  const t = setup();
-  t.seedShare({ id: A, status: "held", parts: 2, reports: 1, quarantined: 0 });
-  t.seedReport("ra", A, "child-safety");
-  t.putObject(shareKey(A, 1), "a1");
+  const ctx = setup();
+  ctx.seedShare({ id: ID_A, status: "held", parts: 2, reports: 1, quarantined: 0 });
+  ctx.seedReport("ra", ID_A, "child-safety");
+  ctx.putObject(shareKey(ID_A, 1), "a1");
   // Part 2 missing from both shares/ and held/.
 
-  await cleanupShares(t.store, t.db, null, NOW);
-  assert.equal(t.readText(heldKey(A, 1)), "a1");
-  assert.equal(t.objects.has(heldKey(A, 2)), false);
-  assert.equal(t.getShare(A)?.quarantined, 0);
+  await cleanupShares(ctx.store, ctx.db, null, NOW);
+  assert.equal(ctx.readText(heldKey(ID_A, 1)), "a1");
+  assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 0);
 });
 
 test("backfillHeld caps subrequests under a burst so all three orphan sweeps still run", async () => {
-  const t = setup();
+  const ctx = setup();
   // Seed 50 unquarantined held shares that still need held/ copies.
   for (let i = 0; i < 50; i++) {
     const id = idFor("baaaa", i);
-    t.seedShare({ id, status: "held", parts: 1, reports: 1, quarantined: 0 });
-    t.seedReport(`rb-${i}`, id, "child-safety");
-    t.putObject(shareKey(id, 1), `burst-${i}`);
+    ctx.seedShare({ id, status: "held", parts: 1, reports: 1, quarantined: 0 });
+    ctx.seedReport(`rb-${i}`, id, "child-safety");
+    ctx.putObject(shareKey(id, 1), `burst-${i}`);
   }
   // Seed one orphan in each of the three swept prefixes.
   const orphanShare = "xsaaaaaa";
   const orphanPreserved = "xpaaaaaa";
   const orphanHeld = "xhaaaaaa";
-  t.putObject(shareKey(orphanShare, 1), "orphan-share", OLD);
-  t.putObject(preservedKey(orphanPreserved, 1), "orphan-preserved", OLD);
-  t.putObject(heldKey(orphanHeld, 1), "orphan-held", OLD);
+  ctx.putObject(shareKey(orphanShare, 1), "orphan-share", OLD);
+  ctx.putObject(preservedKey(orphanPreserved, 1), "orphan-preserved", OLD);
+  ctx.putObject(heldKey(orphanHeld, 1), "orphan-held", OLD);
 
   const kv = new Map<string, string>();
   const cursor = {
@@ -415,121 +415,121 @@ test("backfillHeld caps subrequests under a burst so all three orphan sweeps sti
   const budget = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
   budget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
 
-  const result = await cleanupShares(t.store, t.db, cursor, NOW, budget);
+  const result = await cleanupShares(ctx.store, ctx.db, cursor, NOW, budget);
 
   // Backfill stays strictly within its local cap (including SELECT + UPDATE).
-  assert.ok(t.calls.head + t.calls.get + t.calls.put <= BACKFILL_SUBREQUEST_LIMIT - 2);
+  assert.ok(ctx.calls.head + ctx.calls.get + ctx.calls.put <= BACKFILL_SUBREQUEST_LIMIT - 2);
   // All three orphan sweeps still ran and removed their orphans.
   assert.equal(result.orphans, 3);
-  assert.equal(t.objects.has(shareKey(orphanShare, 1)), false);
-  assert.equal(t.objects.has(preservedKey(orphanPreserved, 1)), false);
-  assert.equal(t.objects.has(heldKey(orphanHeld, 1)), false);
+  assert.equal(ctx.objects.has(shareKey(orphanShare, 1)), false);
+  assert.equal(ctx.objects.has(preservedKey(orphanPreserved, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(orphanHeld, 1)), false);
   // Thumbnail reservation was not clobbered by cleanupShares.
   assert.ok(budget.remaining >= THUMBNAIL_RESERVED_SUBREQUESTS);
   assert.equal(budget.available, budget.remaining - THUMBNAIL_RESERVED_SUBREQUESTS);
 });
 
 test("duplicate child-safety reports skip R2 copies and quarantineShareImages checks held/ before copying", async () => {
-  const t = setup();
-  t.seedShare({ id: A, status: "live", parts: 2, reports: 0, quarantined: 0 });
-  t.putObject(shareKey(A, 1), "img-1");
-  t.putObject(shareKey(A, 2), "img-2");
+  const ctx = setup();
+  ctx.seedShare({ id: ID_A, status: "live", parts: 2, reports: 0, quarantined: 0 });
+  ctx.putObject(shareKey(ID_A, 1), "img-1");
+  ctx.putObject(shareKey(ID_A, 2), "img-2");
 
   // Simulate report.ts INSERT OR IGNORE + guard on first report.
   const submitReport = async (reportId: string, reporter: string, reason = "child-safety") => {
-    const share = await t.db
+    const share = await ctx.db
       .prepare("SELECT status, parts, quarantined FROM shares WHERE id = ?")
-      .bind(A)
+      .bind(ID_A)
       .first<{ status: string; parts: number; quarantined: number }>();
     assert.ok(share);
-    const [inserted] = await t.db.batch([
-      t.db
+    const [inserted] = await ctx.db.batch([
+      ctx.db
         .prepare(
           `INSERT OR IGNORE INTO share_reports (id, share_id, created_at, reason, details, reporter)
            VALUES (?, ?, ?, ?, ?, ?)`
         )
-        .bind(reportId, A, NOW, reason, null, reporter),
+        .bind(reportId, ID_A, NOW, reason, null, reporter),
     ]);
     if (shouldQuarantineReport(reason, inserted?.meta?.changes, share.quarantined)) {
-      const allHeld = await quarantineShareImages(t.store, A, share.parts);
+      const allHeld = await quarantineShareImages(ctx.store, ID_A, share.parts);
       if (allHeld) {
-        await t.db.prepare("UPDATE shares SET quarantined = 1 WHERE id = ?").bind(A).run();
+        await ctx.db.prepare("UPDATE shares SET quarantined = 1 WHERE id = ?").bind(ID_A).run();
       }
     }
   };
 
   // First child-safety report copies both parts and sets quarantined = 1.
   await submitReport("r1", "reporter-1");
-  assert.equal(t.getShare(A)?.quarantined, 1);
-  assert.equal(t.calls.head, 2);
-  assert.equal(t.calls.get, 2);
-  assert.equal(t.calls.put, 2);
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 1);
+  assert.equal(ctx.calls.head, 2);
+  assert.equal(ctx.calls.get, 2);
+  assert.equal(ctx.calls.put, 2);
 
   // Duplicate report from same reporter (meta.changes = 0) skips quarantineShareImages completely.
-  t.calls.head = 0;
-  t.calls.get = 0;
-  t.calls.put = 0;
+  ctx.calls.head = 0;
+  ctx.calls.get = 0;
+  ctx.calls.put = 0;
   await submitReport("r1-dup", "reporter-1");
-  assert.equal(t.calls.head, 0);
-  assert.equal(t.calls.get, 0);
-  assert.equal(t.calls.put, 0);
+  assert.equal(ctx.calls.head, 0);
+  assert.equal(ctx.calls.get, 0);
+  assert.equal(ctx.calls.put, 0);
 
   // Second report from a different reporter sees share.quarantined = 1 and skips R2 calls too.
   await submitReport("r2", "reporter-2");
-  assert.equal(t.calls.head, 0);
-  assert.equal(t.calls.get, 0);
-  assert.equal(t.calls.put, 0);
+  assert.equal(ctx.calls.head, 0);
+  assert.equal(ctx.calls.get, 0);
+  assert.equal(ctx.calls.put, 0);
 
   // Direct call to quarantineShareImages when held/ already exists only calls head, never get/put.
-  assert.equal(await quarantineShareImages(t.store, A, 2), true);
-  assert.equal(t.calls.head, 2);
-  assert.equal(t.calls.get, 0);
-  assert.equal(t.calls.put, 0);
+  assert.equal(await quarantineShareImages(ctx.store, ID_A, 2), true);
+  assert.equal(ctx.calls.head, 2);
+  assert.equal(ctx.calls.get, 0);
+  assert.equal(ctx.calls.put, 0);
 
   // Missing part returns false so report.ts does not set quarantined = 1.
-  t.putObject(shareKey(B, 1), "b1");
-  assert.equal(await quarantineShareImages(t.store, B, 2), false);
+  ctx.putObject(shareKey(ID_B, 1), "b1");
+  assert.equal(await quarantineShareImages(ctx.store, ID_B, 2), false);
 
   // After dismiss resets quarantined = 0 and deletes held/, a new child-safety report quarantines again.
-  await runAdminActionCore(t.db, t.store, A, "dismiss", NOW);
-  assert.equal(t.getShare(A)?.quarantined, 0);
-  assert.equal(t.objects.has(heldKey(A, 1)), false);
+  await runAdminActionCore(ctx.db, ctx.store, ID_A, "dismiss", NOW);
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 0);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
 
-  t.calls.head = 0;
-  t.calls.get = 0;
-  t.calls.put = 0;
+  ctx.calls.head = 0;
+  ctx.calls.get = 0;
+  ctx.calls.put = 0;
   await submitReport("r3", "reporter-3");
-  assert.equal(t.getShare(A)?.quarantined, 1);
-  assert.equal(t.calls.put, 2);
-  assert.equal(t.readText(heldKey(A, 1)), "img-1");
-  assert.equal(t.readText(heldKey(A, 2)), "img-2");
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 1);
+  assert.equal(ctx.calls.put, 2);
+  assert.equal(ctx.readText(heldKey(ID_A, 1)), "img-1");
+  assert.equal(ctx.readText(heldKey(ID_A, 2)), "img-2");
 });
 
 test("backfillHeld completes a 20-part held share across runs without deadlocking subsequent shares", async () => {
   const ctx = setup();
-  ctx.seedShare({ id: A, status: "held", parts: SHARE_MAX_PARTS, reports: 1, quarantined: 0 });
-  ctx.seedReport("r-max", A, "child-safety");
+  ctx.seedShare({ id: ID_A, status: "held", parts: SHARE_MAX_PARTS, reports: 1, quarantined: 0 });
+  ctx.seedReport("r-max", ID_A, "child-safety");
   for (let part = 1; part <= SHARE_MAX_PARTS; part++) {
-    ctx.putObject(shareKey(A, part), `max-part-${part}`);
+    ctx.putObject(shareKey(ID_A, part), `max-part-${part}`);
   }
-  ctx.seedShare({ id: B, status: "held", parts: 1, reports: 1, quarantined: 0 });
-  ctx.seedReport("r-next", B, "child-safety");
-  ctx.putObject(shareKey(B, 1), "next-share");
+  ctx.seedShare({ id: ID_B, status: "held", parts: 1, reports: 1, quarantined: 0 });
+  ctx.seedReport("r-next", ID_B, "child-safety");
+  ctx.putObject(shareKey(ID_B, 1), "next-share");
 
   // Run nightly cleanup repeatedly until both the 20-part share and the following share finish.
   for (let run = 0; run < 10; run++) {
     const budget = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
     budget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
     await cleanupShares(ctx.store, ctx.db, null, NOW, budget);
-    if (ctx.getShare(A)?.quarantined === 1 && ctx.getShare(B)?.quarantined === 1) {
+    if (ctx.getShare(ID_A)?.quarantined === 1 && ctx.getShare(ID_B)?.quarantined === 1) {
       break;
     }
   }
 
-  assert.equal(ctx.getShare(A)?.quarantined, 1);
-  assert.equal(ctx.getShare(B)?.quarantined, 1);
+  assert.equal(ctx.getShare(ID_A)?.quarantined, 1);
+  assert.equal(ctx.getShare(ID_B)?.quarantined, 1);
   for (let part = 1; part <= SHARE_MAX_PARTS; part++) {
-    assert.equal(ctx.readText(heldKey(A, part)), `max-part-${part}`);
+    assert.equal(ctx.readText(heldKey(ID_A, part)), `max-part-${part}`);
   }
-  assert.equal(ctx.readText(heldKey(B, 1)), "next-share");
+  assert.equal(ctx.readText(heldKey(ID_B, 1)), "next-share");
 });

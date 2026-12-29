@@ -58,7 +58,9 @@ export interface AdminBoundStatement {
 
 export interface AdminDb {
   prepare(query: string): AdminPreparedStatement;
-  batch<T = Record<string, unknown>>(statements: AdminBoundStatement[]): Promise<{ results: T[] }[]>;
+  batch<T = Record<string, unknown>>(
+    statements: AdminBoundStatement[]
+  ): Promise<{ results: T[]; meta?: { changes?: number } }[]>;
 }
 
 const deleteBatchedKeys = async (store: ShareStore | null, keys: string[]) => {

@@ -127,8 +127,6 @@ const backfillHeld = async (
       // One prefix list checks all existing held/ parts for a multi-part share
       // in a single subrequest so shares up to SHARE_MAX_PARTS never deadlock.
       if (!canSpend(2) || !trySpend(1)) {
-        allHeld = false;
-        exhausted = true;
         break;
       }
       const listing = await bucket.list({ prefix: heldKey(row.id, 1), limit: BATCH });

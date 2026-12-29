@@ -376,29 +376,29 @@ test("mid-sweep budget exhaustion persists share-cleanup:after and preserved-cle
   const keys: Record<string, Date> = {};
   for (const id of shareIds) keys[`shares/${id}`] = OLD;
   for (const id of preservedIds) keys[`preserved/${id}`] = OLD;
-  const t = setup([], keys);
+  const harness = setup([], keys);
 
   // Give enough budget for the 5 D1 phases (5, including RECONCILE_SITE_STATS_SQL) + 1 page of shares/ (5) = 10.
   const firstBudget = new SubrequestBudget(10);
-  const first = await cleanupShares(t.bucket, t.db, t.cursor, NOW, firstBudget);
+  const first = await cleanupShares(harness.bucket, harness.db, harness.cursor, NOW, firstBudget);
   assert.equal(first.orphans, BATCH);
-  assert.equal(t.kv.get(SWEEP_CURSOR_KEY), `shares/${[...shareIds].sort()[BATCH - 1]}`);
-  assert.equal(t.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
+  assert.equal(harness.kv.get(SWEEP_CURSOR_KEY), `shares/${[...shareIds].sort()[BATCH - 1]}`);
+  assert.equal(harness.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
 
   // Second run finishes remaining 5 shares/ orphans (5 subrequests: get, list, d1, delete, delete cursor)
   // and scans 1 page of preserved/ (5 subrequests) after the 5 D1 phases (5) = 15.
   const secondBudget = new SubrequestBudget(15);
-  const second = await cleanupShares(t.bucket, t.db, t.cursor, NOW, secondBudget);
+  const second = await cleanupShares(harness.bucket, harness.db, harness.cursor, NOW, secondBudget);
   assert.equal(second.orphans, 5 + BATCH);
-  assert.equal(t.kv.has(SWEEP_CURSOR_KEY), false);
-  assert.equal(t.kv.get(PRESERVED_SWEEP_CURSOR_KEY), `preserved/${[...preservedIds].sort()[BATCH - 1]}`);
+  assert.equal(harness.kv.has(SWEEP_CURSOR_KEY), false);
+  assert.equal(harness.kv.get(PRESERVED_SWEEP_CURSOR_KEY), `preserved/${[...preservedIds].sort()[BATCH - 1]}`);
 
   // Third run clears the remaining 5 preserved/ orphans and clears its cursor.
   const thirdBudget = new SubrequestBudget(20);
-  const third = await cleanupShares(t.bucket, t.db, t.cursor, NOW, thirdBudget);
+  const third = await cleanupShares(harness.bucket, harness.db, harness.cursor, NOW, thirdBudget);
   assert.equal(third.orphans, 5);
-  assert.equal(t.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
-  assert.equal(t.objects.size, 0);
+  assert.equal(harness.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
+  assert.equal(harness.objects.size, 0);
 });
 
 test("worst-case nightly cron stays at or below 45 subrequests and guarantees thumbnail cleanup runs", async () => {
@@ -421,7 +421,7 @@ test("worst-case nightly cron stays at or below 45 subrequests and guarantees th
     shareObjects.set(`preserved/${idFor("opaaa", i)}`, OLD);
   }
 
-  const t = setup(seeds);
+  const harness = setup(seeds);
   // Add exports, share_site_stats, and daily_quotas tables for full nightly cleanup.
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(
@@ -543,7 +543,7 @@ test("worst-case nightly cron stays at or below 45 subrequests and guarantees th
   assert.match(logs[1], /"subrequests":\d+,"remaining":\d+/);
   assert.match(logs[2], /"subrequests":\d+,"remaining":\d+/);
   // Keep unused harness reference clean.
-  assert.ok(t.objects.size === 0);
+  assert.ok(harness.objects.size === 0);
 });
 
 test("cleanupShares reconciles share_site_stats after expiring, abandoning, and purging rows", async () => {
