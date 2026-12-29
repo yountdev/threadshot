@@ -3,7 +3,7 @@ import type { APIRoute } from "astro";
 import { nowMs, unavailable } from "../../../../server/accounts";
 import { fail, json, readJson } from "../../../../server/http";
 import { isAdminAction, runAdminAction } from "../../../../server/shareAdmin";
-import { requireAdmin } from "../../../../server/shares";
+import { requireAdmin, shareStore } from "../../../../server/shares";
 import { isShareId } from "../../../../server/sharesCore";
 
 export const POST: APIRoute = async (context) => {
@@ -17,7 +17,7 @@ export const POST: APIRoute = async (context) => {
     return fail(400, "Unknown link or action.");
   }
   try {
-    const result = await runAdminAction(auth.db, id, action, nowMs());
+    const result = await runAdminAction(auth.db, id, action, nowMs(), shareStore());
     return result.ok ? json({ message: result.message }) : fail(result.status, result.error);
   } catch {
     return unavailable();
