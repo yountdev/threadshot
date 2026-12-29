@@ -1,4 +1,6 @@
+import { htmlToText } from "../lib/altText.ts";
 import type { HnComment, HnStory, HnThread } from "../types/hn";
+import type { Poll, PollChoice } from "../types/poll";
 import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Hacker News's own API has every item in its ranked order, one item per
@@ -12,6 +14,8 @@ const TIMEOUT_MS = 5000;
 export const HN_ITEM_ID = /^\d{1,10}$/;
 // Items read from HN's API for one thread, leaving room under the 50.
 export const MAX_FIREBASE_ITEMS = 40;
+// Cap poll option fetches so comment loading keeps room to fall back cleanly.
+export const MAX_POLL_OPTIONS = 20;
 // The editor shows at most 50 top-level comments with 50 replies each.
 const MAX_COMMENTS = 1500;
 // How far up a comment link walks to find its story without Algolia.
@@ -28,6 +32,8 @@ interface FirebaseItem {
   score?: number;
   descendants?: number;
   kids?: number[];
+  parts?: number[];
+  poll?: number;
   parent?: number;
   deleted?: boolean;
   dead?: boolean;
@@ -211,7 +217,7 @@ class TreeBuilder {
 
 const STORY_TYPES = new Set(["story", "job", "poll"]);
 
-const storyOf = (item: FirebaseItem): HnStory => ({
+const storyOf = (item: FirebaseItem, poll?: Poll): HnStory => ({
   id: item.id,
   type: item.type as HnStory["type"],
   title: item.title ?? "",
@@ -221,7 +227,45 @@ const storyOf = (item: FirebaseItem): HnStory => ({
   comments: item.descendants ?? 0,
   url: item.url?.startsWith("http") ? item.url : undefined,
   html: hnHtml(item.text) || undefined,
+  ...(poll ? { poll } : {}),
 });
+
+const pollOfParts = async (story: FirebaseItem, reader: ItemReader): Promise<Poll | undefined> => {
+  if (story.type !== "poll" || !Array.isArray(story.parts) || !story.parts.length) {
+    return undefined;
+  }
+  const partIds = [...new Set(story.parts.filter((id) => typeof id === "number"))].slice(
+    0,
+    MAX_POLL_OPTIONS
+  );
+  const items = await Promise.all(partIds.map(reader.read));
+  const choices: PollChoice[] = [];
+  for (const part of items) {
+    if (!part || part.deleted || part.dead || part.type !== "pollopt") {
+      continue;
+    }
+    const label = part.text ? htmlToText(part.text) : "";
+    if (!label) {
+      continue;
+    }
+    const votes =
+      typeof part.score === "number" && Number.isFinite(part.score)
+        ? Math.max(0, part.score)
+        : undefined;
+    choices.push(votes !== undefined ? { label, votes } : { label });
+  }
+  if (!choices.length) {
+    return undefined;
+  }
+  const hasVotes = choices.some((choice) => choice.votes !== undefined);
+  const totalVotes = hasVotes
+    ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+    : undefined;
+  return {
+    choices,
+    ...(totalVotes !== undefined ? { totalVotes } : {}),
+  };
+};
 
 const NOT_FOUND = "That Hacker News post doesn't exist or was deleted.";
 
@@ -260,6 +304,12 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     const storyId = await storyIdFor(item, algolia, reader);
     story = storyId === null ? null : await reader.read(storyId);
     root = item;
+  } else if (item.type === "pollopt") {
+    story = typeof item.poll === "number" ? await reader.read(item.poll) : null;
+    if (!story || story.deleted || story.type !== "poll") {
+      throw new UpstreamError(404, NOT_FOUND);
+    }
+    root = story;
   } else if (!STORY_TYPES.has(item.type)) {
     throw new UpstreamError(404, NOT_FOUND);
   }
@@ -267,6 +317,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     throw new UpstreamError(404, NOT_FOUND);
   }
 
+  const poll = await pollOfParts(story, reader);
   const isWholeTree = await reader.readTree(root.kids ?? []);
   const builder = new TreeBuilder(reader.items);
   let replies: HnComment[];
@@ -282,7 +333,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
   }
 
   if (root === story) {
-    return { story: storyOf(story), comments: replies };
+    return { story: storyOf(story, poll), comments: replies };
   }
   const focused = commentOf(
     root.id,
@@ -293,7 +344,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     replies
   );
   return {
-    story: storyOf(story),
+    story: storyOf(story, poll),
     comments: focused ? [focused] : [],
     focus: root.id,
   };

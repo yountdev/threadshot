@@ -3,6 +3,7 @@
   import { editor } from "../../../lib/editor.svelte";
   import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
+  import Poll from "../Poll.svelte";
   import Username from "../Username.svelte";
   import XCard from "./XCard.svelte";
   import XMediaGrid from "./XMediaGrid.svelte";
@@ -61,6 +62,9 @@
   <div class="mt-3"><XMediaGrid isEditable={isLarge} media={post.media} /></div>
 {:else if post.card}
   <div class="mt-3"><XCard card={post.card} /></div>
+{/if}
+{#if post.poll}
+  <div class="mt-3"><Poll poll={post.poll} variant="x" compact={!isLarge} /></div>
 {/if}
 {#if post.quoted && editor.showQuotedPost}
   <div class="mt-3"><XQuoted isEditable={isLarge} post={post.quoted} quotedBy={post} /></div>

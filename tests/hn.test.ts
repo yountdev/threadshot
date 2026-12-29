@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { hnAltText, type AltOptions } from "../src/lib/altText.ts";
 import { editorTargetFor, editorTargetInText } from "../src/lib/links.ts";
 import { pasteActionFor, platformName } from "../src/lib/pasteAnywhere.ts";
+import { isPoll } from "../src/lib/pollData.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
-import { fetchHnThread, hnHtml, MAX_FIREBASE_ITEMS } from "../src/server/hn.ts";
+import {
+  fetchHnThread,
+  hnHtml,
+  MAX_FIREBASE_ITEMS,
+  MAX_POLL_OPTIONS,
+} from "../src/server/hn.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
 import type { HnComment } from "../src/types/hn.ts";
 
@@ -231,4 +238,133 @@ test("Algolia tree filters dead/deleted comments and caps deep recursion", async
     current = current.replies[0];
   }
   assert.equal(depth, 100);
+});
+
+test("fetches Hacker News poll parts and excludes dead or deleted options", async () => {
+  serve({
+    100: {
+      id: 100,
+      type: "poll",
+      by: "pg",
+      time: 10,
+      title: "Poll: Favorite editor?",
+      text: "Vote below.",
+      score: 45,
+      descendants: 1,
+      parts: [101, 102, 103, 104],
+      kids: [105],
+    },
+    101: { id: 101, type: "pollopt", poll: 100, text: "Vim &amp; Neovim", score: 120 },
+    102: { id: 102, type: "pollopt", poll: 100, text: "<i>Emacs</i>", score: 85 },
+    103: { id: 103, type: "pollopt", poll: 100, text: "Spam option", score: 10, dead: true },
+    104: { id: 104, type: "pollopt", poll: 100, deleted: true },
+    105: { id: 105, type: "comment", by: "a", time: 11, text: "Vim!", parent: 100 },
+  });
+
+  const thread = await fetchHnThread(100);
+  assert.equal(thread.story.type, "poll");
+  assert.deepEqual(thread.story.poll, {
+    choices: [
+      { label: "Vim & Neovim", votes: 120 },
+      { label: "Emacs", votes: 85 },
+    ],
+    totalVotes: 205,
+  });
+  assert.equal(isPoll(thread.story.poll), true);
+  assert.deepEqual(ids(thread.comments), [105]);
+
+  const altOptions: AltOptions = {
+    isCensorUsernames: false,
+    isCensorSubreddits: false,
+    postBody: "full",
+    bodySnippet: null,
+    showFullText: true,
+    showParentPost: true,
+    showCommunityNote: true,
+    showQuotedPost: true,
+    hiddenMedia: [],
+  };
+  const alt = hnAltText(thread.story, thread.comments, altOptions);
+  assert.ok(alt.text.includes("pg posted a poll on Hacker News"));
+  assert.ok(alt.text.includes("Poll: Vim & Neovim (120 points), Emacs (85 points); 205 points total."));
+});
+
+test("resolves a direct pollopt link to its parent poll story", async () => {
+  serve({
+    200: {
+      id: 200,
+      type: "poll",
+      by: "pg",
+      time: 10,
+      title: "Poll: Tabs or spaces?",
+      score: 30,
+      descendants: 1,
+      parts: [201, 202],
+      kids: [203],
+    },
+    201: { id: 201, type: "pollopt", poll: 200, text: "Tabs", score: 15 },
+    202: { id: 202, type: "pollopt", poll: 200, text: "Spaces", score: 25 },
+    203: { id: 203, type: "comment", by: "b", time: 12, text: "Tabs", parent: 200 },
+    299: { id: 299, type: "pollopt", poll: 999, text: "Orphan", score: 1 },
+  });
+
+  const thread = await fetchHnThread(201);
+  assert.equal(thread.story.id, 200);
+  assert.equal(thread.focus, undefined);
+  assert.deepEqual(thread.story.poll, {
+    choices: [
+      { label: "Tabs", votes: 15 },
+      { label: "Spaces", votes: 25 },
+    ],
+    totalVotes: 40,
+  });
+  assert.deepEqual(ids(thread.comments), [203]);
+
+  await assert.rejects(
+    fetchHnThread(299),
+    (error) => error instanceof UpstreamError && error.status === 404
+  );
+});
+
+test("caps poll option fetches within MAX_FIREBASE_ITEMS and falls back to Algolia for comments", async () => {
+  const parts = Array.from({ length: MAX_POLL_OPTIONS + 10 }, (_, index) => 500 + index);
+  const kids = Array.from({ length: MAX_FIREBASE_ITEMS }, (_, index) => 1000 + index);
+  const items: Record<number, object> = {
+    300: {
+      id: 300,
+      type: "poll",
+      by: "pg",
+      time: 10,
+      title: "Huge poll",
+      score: 99,
+      descendants: kids.length,
+      parts,
+      kids,
+    },
+  };
+  for (const id of parts) {
+    items[id] = { id, type: "pollopt", poll: 300, text: `Option ${id}`, score: 1 };
+  }
+  for (const id of kids) {
+    items[id] = { id, type: "comment", by: "u", time: id, text: "c", parent: 300 };
+  }
+  const calls = serve(items, {
+    300: {
+      id: 300,
+      children: kids.map((id) => ({
+        id,
+        type: "comment",
+        author: "u",
+        created_at_i: id,
+        text: "c",
+        children: [],
+      })),
+    },
+  });
+
+  const thread = await fetchHnThread(300);
+  assert.equal(thread.story.poll?.choices.length, MAX_POLL_OPTIONS);
+  assert.equal(thread.comments.length, kids.length);
+  assert.ok(calls.filter((url) => url.includes("firebaseio")).length <= MAX_FIREBASE_ITEMS);
+  assert.equal(calls.filter((url) => url.includes("algolia")).length, 1);
 });

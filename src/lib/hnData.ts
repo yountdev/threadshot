@@ -1,5 +1,6 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
 import { fetchChecked } from "./apiFetch";
+import { isPoll } from "./pollData";
 import { sanitizeHtml } from "./sanitizeHtml";
 
 const MAX_DEPTH = 100;
@@ -32,7 +33,8 @@ const isStory = (value: unknown): value is HnStory => {
     typeof story.comments === "number" &&
     (story.url === undefined ||
       (typeof story.url === "string" && /^https?:\/\//.test(story.url))) &&
-    (story.html === undefined || typeof story.html === "string")
+    (story.html === undefined || typeof story.html === "string") &&
+    (story.poll === undefined || isPoll(story.poll))
   );
 };
 

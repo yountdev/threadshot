@@ -335,3 +335,40 @@ test("replies, parents, notes and the author's own picture descriptions", () => 
     "Sharp Chisel (@sharp) posted on X: “Show us.” Elon Musk (@elonmusk) replied with a photo: “Fourth try.” Photo description: A dovetailed drawer on a bench. A Community Note adds: “Not the first try.” Fan (@fan99) replied: “Nice!”",
   );
 });
+
+test("poll alt text handles choices, vote counts, zero votes, and hidden post bodies", () => {
+  const xZero = xAltText(
+    xPost({
+      html: "<p>Pick one</p>",
+      poll: {
+        choices: [{ label: "Alpha", votes: 0 }, { label: "Beta", votes: 0 }],
+        totalVotes: 0,
+      },
+    }),
+    [],
+    { ...options, postBody: "off" },
+  );
+  assert.equal(
+    xZero.text,
+    "Elon Musk (@elonmusk) posted a poll on X. Poll: Alpha (0 votes), Beta (0 votes).",
+  );
+
+  const hnPoll = hnAltText(
+    hnStory({
+      type: "poll",
+      url: undefined,
+      title: "Poll: Best language?",
+      html: "<p>Context</p>",
+      poll: {
+        choices: [{ label: "Rust", votes: 12 }, { label: "Go" }],
+        totalVotes: 12,
+      },
+    }),
+    [],
+    { ...options, postBody: "off" },
+  );
+  assert.equal(
+    hnPoll.text,
+    "pg posted a poll on Hacker News: “Poll: Best language?” Poll: Rust (12 points), Go; 12 points total.",
+  );
+});

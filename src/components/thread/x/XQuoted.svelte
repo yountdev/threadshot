@@ -4,6 +4,7 @@
   import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
+  import Poll from "../Poll.svelte";
   import XMediaGrid from "./XMediaGrid.svelte";
   import XName from "./XName.svelte";
   import XTranslatedNote from "./XTranslatedNote.svelte";
@@ -48,6 +49,9 @@
         {@html body}
       </div>
       <XTranslatedNote {post} />
+    {/if}
+    {#if post.poll}
+      <div class="mt-2"><Poll poll={post.poll} variant="x" compact /></div>
     {/if}
   </div>
   {#if post.media.length}

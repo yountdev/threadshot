@@ -12,6 +12,7 @@
   import { wrapLeadText } from "../../../lib/splitPost";
   import type { HnComment as HnCommentData, HnThread } from "../../../types/hn";
   import MoreMarker from "../pick/MoreMarker.svelte";
+  import Poll from "../Poll.svelte";
   import SiteLogo from "../SiteLogo.svelte";
   import Username from "../Username.svelte";
   import Watermark from "../Watermark.svelte";
@@ -80,6 +81,10 @@
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchHnThread and snippetFromSelection -->
         {@html bodyHtml}
       </div>
+    {/if}
+
+    {#if story.poll}
+      <div class="mt-3"><Poll poll={story.poll} variant="hn" /></div>
     {/if}
 
     <footer
