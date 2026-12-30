@@ -18,7 +18,18 @@ export const POST: APIRoute = async (context) => {
   }
   try {
     const result = await runAdminAction(auth.db, id, action, nowMs(), shareStore());
-    return result.ok ? json({ message: result.message }) : fail(result.status, result.error);
+    if (result.ok) {
+      return json({ message: result.message });
+    }
+    return json(
+      {
+        error: result.error,
+        ...(result.expectedParts !== undefined ? { expectedParts: result.expectedParts } : {}),
+        ...(result.copiedParts !== undefined ? { copiedParts: result.copiedParts } : {}),
+        ...(result.missingParts !== undefined ? { missingParts: result.missingParts } : {}),
+      },
+      result.status
+    );
   } catch {
     return unavailable();
   }

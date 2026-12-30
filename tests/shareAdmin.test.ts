@@ -181,11 +181,14 @@ test("runAdminAction returns 404 when the share does not exist", async () => {
 
 test("restore puts a held or live link back up and closes its open reports", async () => {
   const sqlite = createSqlite();
+  const { bucket } = createBucket({
+    "shares/held0001": { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" },
+  });
   insertShare(sqlite, { id: "held0001", status: "held", reports: 3 });
   insertReport(sqlite, "r1", "held0001", "child-safety");
   insertReport(sqlite, "r2", "held0001", "spam");
 
-  const res = await runAdminAction(createD1(sqlite), "held0001", "restore", NOW);
+  const res = await runAdminAction(createD1(sqlite), "held0001", "restore", NOW, bucket);
   assert.deepEqual(res, { ok: true, message: "Link restored and its reports closed." });
 
   const share = sqlite.prepare("SELECT status, reports, restored_at FROM shares WHERE id = 'held0001'").get() as {
@@ -196,9 +199,33 @@ test("restore puts a held or live link back up and closes its open reports", asy
   assert.deepEqual({ ...share }, { status: "live", reports: 0, restored_at: NOW });
 
   const open = sqlite
-    .prepare("SELECT COUNT(*) AS n FROM share_reports WHERE share_id = 'held0001' AND resolved_at IS NULL")
-    .get() as { n: number };
-  assert.equal(open.n, 0);
+    .prepare("SELECT COUNT(*) AS count FROM share_reports WHERE share_id = 'held0001' AND resolved_at IS NULL")
+    .get() as { count: number };
+  assert.equal(open.count, 0);
+});
+
+test("restore returns a recoverable error and keeps hold and reports intact when storage is unavailable", async () => {
+  const sqlite = createSqlite();
+  insertShare(sqlite, { id: "held0002", status: "held", reports: 2 });
+  insertReport(sqlite, "r1", "held0002", "child-safety");
+  insertReport(sqlite, "r2", "held0002", "spam");
+
+  const res = await runAdminAction(createD1(sqlite), "held0002", "restore", NOW, null);
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.status, 503);
+    assert.match(res.error, /storage is unavailable/i);
+  }
+
+  const share = sqlite
+    .prepare(`SELECT status, reports, restored_at, (${UNDER_CHILD_SAFETY_SQL}) AS cs_hold FROM shares WHERE id = 'held0002'`)
+    .get() as { status: string; reports: number; restored_at: number | null; cs_hold: number };
+  assert.deepEqual({ ...share }, { status: "held", reports: 2, restored_at: null, cs_hold: 1 });
+
+  const open = sqlite
+    .prepare("SELECT COUNT(*) AS count FROM share_reports WHERE share_id = 'held0002' AND resolved_at IS NULL")
+    .get() as { count: number };
+  assert.equal(open.count, 2);
 });
 
 test("failed restore does NOT close open reports or clear child-safety holds", async () => {

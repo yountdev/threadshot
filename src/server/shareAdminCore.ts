@@ -141,13 +141,24 @@ const blockStatement = (db: AdminDb, kind: "user" | "md5", value: string, reason
     .prepare("INSERT OR IGNORE INTO share_blocks (kind, value, created_at, reason) VALUES (?, ?, ?, ?)")
     .bind(kind, value, now, reason);
 
+export type AdminActionResult =
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      expectedParts?: number;
+      copiedParts?: number[];
+      missingParts?: number[];
+    };
+
 export const runAdminActionCore = async (
   db: AdminDb,
   store: ShareStore | null,
   id: string,
   action: AdminAction,
   now: number
-): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> => {
+): Promise<AdminActionResult> => {
   const share = await db
     .prepare("SELECT id, user_id, status, md5, expires_at, parts FROM shares WHERE id = ?")
     .bind(id)
@@ -186,20 +197,51 @@ export const runAdminActionCore = async (
       await deleteShareAndHeldImages(store, [{ id, parts }]);
       return { ok: false, status: 409, error: "This link has already expired; reports closed and link marked expired." };
     }
-    if (store) {
-      for (let part = 1; part <= parts; part++) {
-        const existing = await store.head(shareKey(id, part));
-        if (existing) {
-          continue;
-        }
-        const heldObject = await store.get(heldKey(id, part));
-        if (heldObject) {
-          const bytes = await new Response(heldObject.body).arrayBuffer();
-          await store.put(shareKey(id, part), bytes, {
-            httpMetadata: { contentType: heldObject.httpMetadata?.contentType ?? "image/png" },
-          });
-        }
+    if (!store) {
+      return {
+        ok: false,
+        status: 503,
+        error: "Image storage is unavailable; link left held and reports kept open.",
+      };
+    }
+    const missingParts: number[] = [];
+    const restoreFromHeld: number[] = [];
+    for (let part = 1; part <= parts; part++) {
+      const existing = await store.head(shareKey(id, part));
+      if (existing) {
+        continue;
       }
+      const heldObject = await store.head(heldKey(id, part));
+      if (heldObject) {
+        restoreFromHeld.push(part);
+      } else {
+        missingParts.push(part);
+      }
+    }
+    if (missingParts.length > 0) {
+      return {
+        ok: false,
+        status: 409,
+        error: `Cannot restore: missing image part(s) ${missingParts.join(", ")}. Link left held and reports kept open.`,
+        expectedParts: parts,
+        missingParts,
+      };
+    }
+    for (const part of restoreFromHeld) {
+      const heldObject = await store.get(heldKey(id, part));
+      if (!heldObject) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Cannot restore: missing image part(s) ${part}. Link left held and reports kept open.`,
+          expectedParts: parts,
+          missingParts: [part],
+        };
+      }
+      const bytes = await new Response(heldObject.body).arrayBuffer();
+      await store.put(shareKey(id, part), bytes, {
+        httpMetadata: { contentType: heldObject.httpMetadata?.contentType ?? "image/png" },
+      });
     }
     // Only close open reports when the share is actually restorable, so a
     // failed restore never clears open reports or child-safety holds.
@@ -240,9 +282,31 @@ export const runAdminActionCore = async (
     // somewhere the public can't reach. Read held/ first (protected from the
     // 32-day shares/ lifecycle rule) and fall back to shares/.
     let preserved = false;
+    const copiedParts: number[] = [];
+    const missingParts: number[] = [];
     const md5s = new Set(share.md5 ? [share.md5] : []);
-    if (csam && store && (share.status === "live" || share.status === "held")) {
+    if (csam && (share.status === "live" || share.status === "held")) {
+      if (!store) {
+        return {
+          ok: false,
+          status: 503,
+          error: "Image storage is unavailable; link left intact so you can retry preservation.",
+        };
+      }
       for (let part = 1; part <= parts; part++) {
+        const existingPreserved = await store.head(preservedKey(id, part));
+        if (existingPreserved) {
+          if (part > 1) {
+            const md5Bytes =
+              existingPreserved.checksums?.md5 ??
+              ((await store.head(heldKey(id, part))) ?? (await store.head(shareKey(id, part))))?.checksums?.md5;
+            if (md5Bytes) {
+              md5s.add(toHex(md5Bytes));
+            }
+          }
+          copiedParts.push(part);
+          continue;
+        }
         const object = (await store.get(heldKey(id, part))) ?? (await store.get(shareKey(id, part)));
         if (object) {
           if (part > 1 && object.checksums?.md5) {
@@ -252,9 +316,22 @@ export const runAdminActionCore = async (
           await store.put(preservedKey(id, part), bytes, {
             httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
           });
-          preserved = true;
+          copiedParts.push(part);
+        } else {
+          missingParts.push(part);
         }
       }
+      if (copiedParts.length > 0 && missingParts.length > 0) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Preserved ${copiedParts.length} of ${parts} part(s); missing part(s) ${missingParts.join(", ")}. Available copies were kept and the link was left held so you can retry.`,
+          expectedParts: parts,
+          copiedParts,
+          missingParts,
+        };
+      }
+      preserved = copiedParts.length === parts;
     }
     // Every image of a split link is blocked, not only the first.
     if (store && parts > 1 && !preserved) {
@@ -287,7 +364,7 @@ export const runAdminActionCore = async (
       db
         .prepare(
           `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
-             preserved = MAX(preserved, ?) WHERE id = ?`
+             preserved = MAX(preserved, ?), quarantined = 0 WHERE id = ?`
         )
         .bind(now, reason, preserved ? 1 : 0, id)
     );

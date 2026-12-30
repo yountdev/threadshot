@@ -3,13 +3,14 @@
 
 import {
   type AdminAction,
+  type AdminActionResult,
   type AdminDb,
   isAdminAction,
   runAdminActionCore,
   type ShareStore,
 } from "./shareAdminCore.ts";
 
-export { type AdminAction, isAdminAction, type ShareStore as ShareAdminBucket };
+export { type AdminAction, type AdminActionResult, isAdminAction, type ShareStore as ShareAdminBucket };
 
 export const runAdminAction = (
   db: D1Database,
@@ -17,5 +18,4 @@ export const runAdminAction = (
   action: AdminAction,
   now: number,
   store: ShareStore | null = null
-): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> =>
-  runAdminActionCore(db as unknown as AdminDb, store, id, action, now);
+): Promise<AdminActionResult> => runAdminActionCore(db as unknown as AdminDb, store, id, action, now);

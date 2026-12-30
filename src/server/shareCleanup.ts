@@ -414,7 +414,7 @@ export const cleanupShares = async (
       cursorKey: PRESERVED_SWEEP_CURSOR_KEY,
       idFromKey: preservedIdFromKey,
       keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
-        AND status = 'removed' AND preserved = 1`,
+        AND ((status = 'removed' AND preserved = 1) OR (status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}))`,
       keptArgs: (candidates) => [JSON.stringify(candidates)],
     },
     budget

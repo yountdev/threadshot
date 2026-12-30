@@ -533,3 +533,107 @@ test("backfillHeld completes a 20-part held share across runs without deadlockin
   }
   assert.equal(ctx.readText(heldKey(ID_B, 1)), "next-share");
 });
+
+test("two-part restore fails recoverably and leaves hold, reports, and retained objects intact when part 2 is missing", async () => {
+  const ctx = setup();
+  ctx.seedShare({ id: ID_A, status: "held", expires_at: NOW + DAY_MS, parts: 2, reports: 1, quarantined: 1 });
+  ctx.seedReport("r1", ID_A, "child-safety");
+  ctx.putObject(shareKey(ID_A, 1), "live-part-1");
+  ctx.putObject(heldKey(ID_A, 1), "held-part-1");
+  // Part 2 is missing from both shares/ and held/.
+
+  const res = await runAdminActionCore(ctx.db, ctx.store, ID_A, "restore", NOW);
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.status, 409);
+    assert.equal(res.expectedParts, 2);
+    assert.deepEqual(res.missingParts, [2]);
+    assert.match(res.error, /missing image part\(s\) 2/i);
+  }
+
+  // Database state remains held with open report and no restored_at timestamp.
+  assert.deepEqual(ctx.getShare(ID_A), { status: "held", preserved: 0, reports: 1, quarantined: 1 });
+  const restoredAt = (
+    ctx.sqlite.prepare("SELECT restored_at FROM shares WHERE id = ?").get(ID_A) as { restored_at: number | null }
+  ).restored_at;
+  assert.equal(restoredAt, null);
+  const openReports = (
+    ctx.sqlite
+      .prepare("SELECT COUNT(*) AS count FROM share_reports WHERE share_id = ? AND resolved_at IS NULL")
+      .get(ID_A) as { count: number }
+  ).count;
+  assert.equal(openReports, 1);
+
+  // Retained objects in both shares/ and held/ are left intact.
+  assert.equal(ctx.readText(shareKey(ID_A, 1)), "live-part-1");
+  assert.equal(ctx.readText(heldKey(ID_A, 1)), "held-part-1");
+  assert.equal(ctx.objects.has(shareKey(ID_A, 2)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
+
+  // Unavailable storage also returns a recoverable error without modifying DB or objects.
+  const noStoreRes = await runAdminActionCore(ctx.db, null, ID_A, "restore", NOW);
+  assert.equal(noStoreRes.ok, false);
+  if (!noStoreRes.ok) {
+    assert.equal(noStoreRes.status, 503);
+  }
+  assert.deepEqual(ctx.getShare(ID_A), { status: "held", preserved: 0, reports: 1, quarantined: 1 });
+});
+
+test("two-part remove-csam keeps part 2, reports missing part 1 without setting preserved, and succeeds on retry before cleanup", async () => {
+  const ctx = setup();
+  ctx.seedShare({ id: ID_A, status: "held", expires_at: NOW + DAY_MS, parts: 2, reports: 1, quarantined: 0 });
+  ctx.seedReport("r1", ID_A, "child-safety");
+  // Only part 2 is available; part 1 is missing from both held/ and shares/.
+  ctx.putObject(heldKey(ID_A, 2), "img-part-2");
+
+  const partial = await runAdminActionCore(ctx.db, ctx.store, ID_A, "remove-csam", NOW);
+  assert.equal(partial.ok, false);
+  if (!partial.ok) {
+    assert.equal(partial.status, 409);
+    assert.equal(partial.expectedParts, 2);
+    assert.deepEqual(partial.copiedParts, [2]);
+    assert.deepEqual(partial.missingParts, [1]);
+    assert.match(partial.error, /1 of 2/i);
+    assert.match(partial.error, /missing part\(s\) 1/i);
+  }
+
+  // Available copy is kept in preserved/, source held/ object is kept, and DB stays held with preserved = 0.
+  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-part-2");
+  assert.equal(ctx.objects.has(preservedKey(ID_A, 1)), false);
+  assert.equal(ctx.readText(heldKey(ID_A, 2)), "img-part-2");
+  assert.deepEqual(ctx.getShare(ID_A), { status: "held", preserved: 0, reports: 1, quarantined: 0 });
+  const openReports = (
+    ctx.sqlite
+      .prepare("SELECT COUNT(*) AS count FROM share_reports WHERE share_id = ? AND resolved_at IS NULL")
+      .get(ID_A) as { count: number }
+  ).count;
+  assert.equal(openReports, 1);
+  const blockedUsers = (
+    ctx.sqlite.prepare("SELECT COUNT(*) AS count FROM share_blocks WHERE kind = 'user'").get() as { count: number }
+  ).count;
+  assert.equal(blockedUsers, 0);
+
+  // Nightly cleanup past SWEEP_GRACE_MS retains both preserved/ and held/ copies while child-safety hold is open.
+  await cleanupShares(ctx.store, ctx.db, null, NOW + 2 * SWEEP_GRACE_MS);
+  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-part-2");
+  assert.equal(ctx.readText(heldKey(ID_A, 2)), "img-part-2");
+
+  // Once part 1 becomes available, retrying remove-csam completes preservation and removes the share.
+  ctx.putObject(heldKey(ID_A, 1), "img-part-1");
+  const retry = await runAdminActionCore(ctx.db, ctx.store, ID_A, "remove-csam", NOW + 2 * SWEEP_GRACE_MS);
+  assert.equal(retry.ok, true);
+  if (retry.ok) {
+    assert.match(retry.message, /image preserved/i);
+  }
+  assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
+  assert.equal(ctx.readText(preservedKey(ID_A, 1)), "img-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-part-2");
+  assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
+  assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
+  const blockedAfter = (
+    ctx.sqlite.prepare("SELECT COUNT(*) AS count FROM share_blocks WHERE kind = 'user' AND value = 'u1'").get() as {
+      count: number;
+    }
+  ).count;
+  assert.equal(blockedAfter, 1);
+});
