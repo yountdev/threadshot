@@ -1,22 +1,14 @@
 import type { APIRoute } from "astro";
 
-import { startOfUtcDay } from "../../../../lib/time";
 import { nowMs, requireUser, unavailable } from "../../../../server/accounts";
 import { limitVisitor } from "../../../../server/edge";
 import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql, type ShareImages, shareStore } from "../../../../server/shares";
-import { defaultSiteStatsCache, loadSiteStats, writeSiteStats } from "../../../../server/shareSiteStats";
+import { defaultSiteStatsCache, reserveShare } from "../../../../server/shareSiteStats";
 import {
   cleanShareEntry,
-  newShareId,
-  quotaRefusal,
-  INSERT_SHARE_SQL,
   LIVE_STATUSES,
   SHARE_LIVE_MAX,
-  SHARE_MAX_BYTES,
-  SHARE_TTL_MS,
-  type ShareQuota,
-  USER_QUOTA_SQL,
   type ShareRow,
   toShare,
 } from "../../../../server/sharesCore";
@@ -60,68 +52,14 @@ export const POST: APIRoute = async (context) => {
   }
   const now = nowMs();
   try {
-    const dayStart = startOfUtcDay(now);
-    const user = await auth.db
-      .prepare(USER_QUOTA_SQL)
-      .bind(auth.userId, dayStart, now)
-      .first<Pick<ShareQuota, "today" | "up" | "blocked">>();
-    if (!user) {
-      return unavailable();
-    }
-    const userRefusal = quotaRefusal({ ...user, site_today: 0, stored: 0 });
-    if (userRefusal) {
-      return fail(userRefusal.status, userRefusal.error);
-    }
-
-    const cache = defaultSiteStatsCache();
-    const { stats: site, cached, key: statsKey } = await loadSiteStats(auth.db, dayStart, now, {
-      cache,
+    const result = await reserveShare(auth.db, auth.userId, entry, now, {
+      cache: defaultSiteStatsCache(),
       origin: context.url.origin,
     });
-
-    const refusal = quotaRefusal({ ...user, site_today: site.site_today, stored: site.stored });
-    if (refusal) {
-      if (!cached) {
-        await writeSiteStats(cache, statsKey, site, now);
-      }
-      return fail(refusal.status, refusal.error);
+    if (!result.ok) {
+      return "unavailable" in result ? unavailable() : fail(result.status, result.error);
     }
-
-    const id = newShareId();
-    const expiresAt = now + SHARE_TTL_MS;
-    const inserted = await auth.db
-      .prepare(INSERT_SHARE_SQL)
-      .bind(
-        id,
-        auth.userId,
-        entry.exportId,
-        now,
-        expiresAt,
-        entry.platform,
-        entry.sourceUrl,
-        entry.title,
-        entry.altText,
-        dayStart,
-        entry.parts
-      )
-      .run();
-    if (inserted.meta.changes === 0) {
-      if (!cached) {
-        await writeSiteStats(cache, statsKey, site, now);
-      }
-      return fail(429, "You've reached your limit for links. Try again later.");
-    }
-    await writeSiteStats(
-      cache,
-      statsKey,
-      {
-        site_today: site.site_today + 1,
-        stored: site.stored + SHARE_MAX_BYTES * entry.parts,
-        expiresAt: site.expiresAt,
-      },
-      now
-    );
-    return json({ id, expiresAt }, 201);
+    return json({ id: result.id, expiresAt: result.expiresAt }, 201);
   } catch {
     return unavailable();
   }

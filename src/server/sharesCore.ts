@@ -292,14 +292,19 @@ export const SITE_STATS_SQL = `SELECT
 export const SITE_STATS_KEY = "shares:site-stats";
 export const SITE_STATS_TTL_SECONDS = 60;
 
-// The insert re-checks the account's caps, so parallel requests can't pass
-// them together.
+// The insert re-checks both the account's caps and the site-wide daily cap and
+// storage budget (including this link's parts), so parallel requests or stale
+// edge cache entries can't pass them together.
 export const INSERT_SHARE_SQL = `INSERT INTO shares
   (id, user_id, export_id, created_at, expires_at, status, platform, source_url, title, alt_text, parts)
   SELECT ?1, ?2, (SELECT id FROM exports WHERE id = ?3 AND user_id = ?2), ?4, ?5, 'pending', ?6, ?7, ?8, ?9, ?11
   WHERE (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND created_at >= ?10) < ${SHARE_DAILY_CAP}
     AND (SELECT COUNT(*) FROM shares WHERE user_id = ?2 AND status IN ${UP_STATUSES} AND expires_at > ?4) < ${SHARE_LIVE_MAX}
-    AND NOT EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?2)`;
+    AND NOT EXISTS (SELECT 1 FROM share_blocks WHERE kind = 'user' AND value = ?2)
+    AND (SELECT COUNT(*) FROM shares WHERE created_at >= ?10) < ${SHARE_SITE_DAILY_CAP}
+    AND (SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0) FROM shares WHERE status IN ${UP_STATUSES})
+      + (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE preserved = 1 AND status = 'removed')
+      + ${SHARE_MAX_BYTES} * ?11 <= ${SHARE_STORAGE_BUDGET}`;
 
 export interface ShareQuota {
   today: number;
@@ -310,7 +315,7 @@ export interface ShareQuota {
 }
 
 // Why a new link is refused, or null when it may be made.
-export const quotaRefusal = (quota: ShareQuota): { status: number; error: string } | null => {
+export const quotaRefusal = (quota: ShareQuota, parts = 1): { status: number; error: string } | null => {
   if (quota.blocked) {
     return { status: 403, error: "This account can't make public links." };
   }
@@ -320,7 +325,7 @@ export const quotaRefusal = (quota: ShareQuota): { status: number; error: string
   if (quota.up >= SHARE_LIVE_MAX) {
     return { status: 409, error: `You can have ${SHARE_LIVE_MAX} links up at once. Delete one first.` };
   }
-  if (quota.site_today >= SHARE_SITE_DAILY_CAP || quota.stored + SHARE_MAX_BYTES > SHARE_STORAGE_BUDGET) {
+  if (quota.site_today >= SHARE_SITE_DAILY_CAP || quota.stored + SHARE_MAX_BYTES * partCount(parts) > SHARE_STORAGE_BUDGET) {
     return { status: 503, error: "Links are full for today. Download the image instead." };
   }
   return null;
