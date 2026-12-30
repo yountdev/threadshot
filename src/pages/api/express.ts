@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { HOUR_MS } from "../../lib/time";
 import { database, nowMs } from "../../server/accounts";
 import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota";
+import { checkQuota, EXPRESS_QUOTA } from "../../server/exportQuota";
 import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore";
 import { renderImage, RenderError } from "../../server/expressRender";
 import { recordExport, saveThumbnail } from "../../server/history";
@@ -71,8 +71,7 @@ export const POST: APIRoute = async (context) => {
     return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
   }
   const db = database();
-  const store = env.LIMITS as QuotaStore | undefined;
-  if (!db || !store || !env.BROWSER) {
+  if (!db || !env.BROWSER) {
     return say(503, "Express Mode is unavailable right now. Turn it off in the shortcut to use the editor.");
   }
   let keyOwner: { user_id: string; last_used_at: number | null } | null;
@@ -103,7 +102,7 @@ export const POST: APIRoute = async (context) => {
   }
 
   try {
-    const quota = await checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA });
+    const quota = await checkQuota(db, userId, { spend: true, visitor, limits: EXPRESS_QUOTA });
     if (!quota.available) {
       return say(
         429,

@@ -115,7 +115,15 @@ export const cleanupShares = async (
 
   // Images with no live row, e.g. when a delete in the background failed.
   let orphans = 0;
-  let startAfter = (await cursor?.get(SWEEP_CURSOR_KEY)) ?? undefined;
+  let startAfter: string | undefined;
+  let clearCursor: boolean;
+  try {
+    startAfter = (await cursor?.get(SWEEP_CURSOR_KEY)) ?? undefined;
+    clearCursor = startAfter !== undefined;
+  } catch (error) {
+    clearCursor = true;
+    console.error("share cleanup cursor read failed", error);
+  }
   let finished = false;
   for (let page = 0; page < SWEEP_PAGES && !finished; page++) {
     const listing = await bucket.list({ prefix: "shares/", startAfter, limit: BATCH });
@@ -145,9 +153,19 @@ export const cleanupShares = async (
     startAfter = listing.objects.at(-1)?.key ?? startAfter;
   }
   if (finished) {
-    await cursor?.delete(SWEEP_CURSOR_KEY);
+    if (clearCursor) {
+      try {
+        await cursor?.delete(SWEEP_CURSOR_KEY);
+      } catch (error) {
+        console.error("share cleanup cursor delete failed", error);
+      }
+    }
   } else if (startAfter) {
-    await cursor?.put(SWEEP_CURSOR_KEY, startAfter);
+    try {
+      await cursor?.put(SWEEP_CURSOR_KEY, startAfter);
+    } catch (error) {
+      console.error("share cleanup cursor write failed", error);
+    }
   }
 
   return { expired: expired.length, abandoned: abandoned.length, purged, orphans };

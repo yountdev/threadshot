@@ -1,8 +1,7 @@
 // Daily caps on animated (GIF/MP4) exports and Express Mode images, per
-// account, per IP address and for the whole site, counted in KV. KV is eventually consistent, so a burst across
-// data centers can run a few past a cap; the per-minute limit covers that.
+// account, per IP address and for the whole site, counted atomically in D1.
 
-import { DAY_SECONDS } from "../lib/time.ts";
+import { DAY_MS } from "../lib/time.ts";
 
 export const ACCOUNT_DAILY_LIMIT = 10;
 export const SITE_DAILY_LIMIT = 200;
@@ -29,16 +28,19 @@ export const EXPRESS_QUOTA: QuotaLimits = {
   site: 50,
 };
 
-export interface QuotaStore {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+export interface QuotaDb {
+  prepare(query: string): {
+    bind(...values: unknown[]): {
+      all<T>(): Promise<{ results: T[] }>;
+    };
+  };
 }
 
 export type QuotaResult =
   | { available: true }
   | { available: false; reason: "signin" | "account" | "site"; retryAfter: number };
 
-const TTL_SECONDS = 2 * DAY_SECONDS;
+export const QUOTA_RETENTION_DAYS = 2;
 
 const day = (now: Date) => now.toISOString().slice(0, 10);
 
@@ -56,13 +58,63 @@ export const visitorHash = async (visitor: string) => {
     .join("");
 };
 
-const count = async (store: QuotaStore, key: string) =>
-  Number(await store.get(key)) || 0;
+interface QuotaRow {
+  scope: string;
+  count: number;
+}
 
-// With `spend`, an allowed export is counted against every cap. `visitor`
-// (the IP address) stops many accounts from one place draining the site cap.
+const READ_COUNTS_SQL = `SELECT scope, count FROM export_quotas
+  WHERE prefix = ?1 AND day = ?2
+    AND ((scope = 'site' AND subject = '')
+      OR (scope = 'account' AND subject = ?3)
+      OR (?4 IS NOT NULL AND scope = 'visitor' AND subject = ?4))`;
+
+// Checks every cap and increments all applicable counters in a single atomic
+// SQLite statement; if any cap is already reached, zero rows are written.
+const SPEND_QUOTA_SQL = `WITH targets(scope, subject) AS (
+  SELECT 'site', ''
+  UNION ALL SELECT 'account', ?4
+  UNION ALL SELECT 'visitor', ?6 WHERE ?6 IS NOT NULL
+)
+INSERT INTO export_quotas (prefix, day, scope, subject, count)
+SELECT ?1, ?2, targets.scope, targets.subject, 1
+FROM targets
+WHERE COALESCE((SELECT count FROM export_quotas WHERE prefix = ?1 AND day = ?2 AND scope = 'site' AND subject = ''), 0) < ?3
+  AND COALESCE((SELECT count FROM export_quotas WHERE prefix = ?1 AND day = ?2 AND scope = 'account' AND subject = ?4), 0) < ?5
+  AND (?6 IS NULL OR COALESCE((SELECT count FROM export_quotas WHERE prefix = ?1 AND day = ?2 AND scope = 'visitor' AND subject = ?6), 0) < ?7)
+ON CONFLICT(prefix, day, scope, subject) DO UPDATE SET count = count + 1
+RETURNING scope, count`;
+
+const readCounts = async (
+  db: QuotaDb,
+  prefix: string,
+  utcDay: string,
+  account: string,
+  visitorId: string | null
+) => {
+  const { results } = await db
+    .prepare(READ_COUNTS_SQL)
+    .bind(prefix, utcDay, account, visitorId)
+    .all<QuotaRow>();
+  let site = 0;
+  let mine = 0;
+  let here = 0;
+  for (const row of results) {
+    if (row.scope === "site") {
+      site = row.count;
+    } else if (row.scope === "account") {
+      mine = row.count;
+    } else if (row.scope === "visitor") {
+      here = row.count;
+    }
+  }
+  return { site, mine, here };
+};
+
+// With `spend`, an allowed export is counted atomically against every cap.
+// `visitor` (the IP address) stops many accounts from one place draining the site cap.
 export const checkQuota = async (
-  store: QuotaStore,
+  db: QuotaDb,
   account: string,
   {
     spend = false,
@@ -71,28 +123,43 @@ export const checkQuota = async (
     limits = ANIMATED_QUOTA,
   }: { spend?: boolean; now?: Date; visitor?: string; limits?: QuotaLimits } = {}
 ): Promise<QuotaResult> => {
-  const siteKey = `${limits.prefix}:${day(now)}`;
-  const accountKey = `${siteKey}:user:${account}`;
-  const visitorKey = visitor ? `${siteKey}:ip:${await visitorHash(visitor)}` : null;
-  const [site, mine, here] = await Promise.all([
-    count(store, siteKey),
-    count(store, accountKey),
-    visitorKey ? count(store, visitorKey) : 0,
-  ]);
+  const utcDay = day(now);
+  const visitorId = visitor ? await visitorHash(visitor) : null;
   const retryAfter = untilTomorrow(now);
+
+  if (spend) {
+    const { results } = await db
+      .prepare(SPEND_QUOTA_SQL)
+      .bind(limits.prefix, utcDay, limits.site, account, limits.account, visitorId, limits.visitor)
+      .all<QuotaRow>();
+    if (results.length > 0) {
+      return { available: true };
+    }
+    const { site } = await readCounts(db, limits.prefix, utcDay, account, visitorId);
+    return {
+      available: false,
+      reason: site >= limits.site ? "site" : "account",
+      retryAfter,
+    };
+  }
+
+  const { site, mine, here } = await readCounts(db, limits.prefix, utcDay, account, visitorId);
   if (site >= limits.site) {
     return { available: false, reason: "site", retryAfter };
   }
   if (mine >= limits.account || here >= limits.visitor) {
     return { available: false, reason: "account", retryAfter };
   }
-  if (spend) {
-    await Promise.all([
-      store.put(siteKey, String(site + 1), { expirationTtl: TTL_SECONDS }),
-      store.put(accountKey, String(mine + 1), { expirationTtl: TTL_SECONDS }),
-      visitorKey &&
-        store.put(visitorKey, String(here + 1), { expirationTtl: TTL_SECONDS }),
-    ]);
-  }
   return { available: true };
+};
+
+// Deletes quota counter rows older than QUOTA_RETENTION_DAYS UTC days so the
+// table stays bounded.
+export const pruneExportQuotas = async (db: QuotaDb, now = new Date()): Promise<number> => {
+  const cutoff = day(new Date(now.getTime() - QUOTA_RETENTION_DAYS * DAY_MS));
+  const { results } = await db
+    .prepare("DELETE FROM export_quotas WHERE day < ? RETURNING day")
+    .bind(cutoff)
+    .all<{ day: string }>();
+  return results.length;
 };

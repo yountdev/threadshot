@@ -143,3 +143,53 @@ test("works without a cursor store", async () => {
   const result = await cleanupThumbnails(bucket, db, null, NOW);
   assert.deepEqual(result, { scanned: 1, deleted: 1, done: true });
 });
+
+test("single-night sweep without a saved cursor skips unnecessary cursor deletes", async () => {
+  const { bucket, db } = setup([{ key: "thumbnails/u1/gone.jpg" }], []);
+  let writes = 0;
+  let deletes = 0;
+  const cursor = {
+    get: async () => null,
+    put: async () => {
+      writes++;
+    },
+    delete: async () => {
+      deletes++;
+    },
+  };
+  const result = await cleanupThumbnails(bucket, db, cursor, NOW);
+  assert.deepEqual(result, { scanned: 1, deleted: 1, done: true });
+  assert.equal(writes, 0);
+  assert.equal(deletes, 0);
+});
+
+test("cursor read, write, and delete errors are logged without aborting thumbnail cleanup", async () => {
+  const total = PAGE_SIZE * MAX_PAGES + 1;
+  const keys = Array.from({ length: total }, (_, i) => ({
+    key: `thumbnails/u1/e${String(i).padStart(6, "0")}.jpg`,
+  }));
+  const { bucket, db } = setup(keys, []);
+  const failingPutCursor = {
+    get: async () => null,
+    put: async () => {
+      throw new Error("KV write limit exceeded");
+    },
+    delete: async () => {
+      throw new Error("KV delete limit exceeded");
+    },
+  };
+  const first = await cleanupThumbnails(bucket, db, failingPutCursor, NOW);
+  assert.deepEqual(first, { scanned: PAGE_SIZE * MAX_PAGES, deleted: PAGE_SIZE * MAX_PAGES, done: false });
+
+  const failingDeleteCursor = {
+    get: async () => "thumbnails/u1/e000000.jpg",
+    put: async () => {
+      throw new Error("KV write limit exceeded");
+    },
+    delete: async () => {
+      throw new Error("KV delete limit exceeded");
+    },
+  };
+  const second = await cleanupThumbnails(bucket, db, failingDeleteCursor, NOW);
+  assert.deepEqual(second, { scanned: 1, deleted: 1, done: true });
+});

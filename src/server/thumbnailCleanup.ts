@@ -73,7 +73,15 @@ export const cleanupThumbnails = async (
   cursor: CleanupCursor | null,
   now: number
 ): Promise<CleanupResult> => {
-  let startAfter = (await cursor?.get(CURSOR_KEY)) ?? undefined;
+  let startAfter: string | undefined;
+  let clearCursor: boolean;
+  try {
+    startAfter = (await cursor?.get(CURSOR_KEY)) ?? undefined;
+    clearCursor = startAfter !== undefined;
+  } catch (error) {
+    clearCursor = true;
+    console.error("thumbnail cleanup cursor read failed", error);
+  }
   let scanned = 0;
   let deleted = 0;
 
@@ -98,14 +106,24 @@ export const cleanupThumbnails = async (
     }
 
     if (!listing.truncated || listing.objects.length === 0) {
-      await cursor?.delete(CURSOR_KEY);
+      if (clearCursor) {
+        try {
+          await cursor?.delete(CURSOR_KEY);
+        } catch (error) {
+          console.error("thumbnail cleanup cursor delete failed", error);
+        }
+      }
       return { scanned, deleted, done: true };
     }
     startAfter = listing.objects[listing.objects.length - 1].key;
   }
 
   if (startAfter) {
-    await cursor?.put(CURSOR_KEY, startAfter);
+    try {
+      await cursor?.put(CURSOR_KEY, startAfter);
+    } catch (error) {
+      console.error("thumbnail cleanup cursor write failed", error);
+    }
   }
   return { scanned, deleted, done: false };
 };
