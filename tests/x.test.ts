@@ -870,6 +870,81 @@ test("handles X Article edge cases: title-only, custom commentary, and short bod
   assert.equal(withCommentary.html, "<p>Read my thoughts below</p>");
   assert.equal(withCommentary.card?.title, "Commentary Article");
   assert.equal(withCommentary.fullHtml, undefined);
+
+  // Non-array content.blocks does not throw and preserves a valid preview_text.
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.fxtwitter.com") {
+      return Response.json({
+        tweet: {
+          article: {
+            title: "Malformed Blocks Article",
+            preview_text: "Valid preview survives.",
+            content: { blocks: { text: "not-an-array" } },
+          },
+        },
+      });
+    }
+    return Response.json({
+      id_str: "705",
+      created_at: "2025-01-15T12:00:00.000Z",
+      text: "",
+      user,
+      article: {
+        title: "Malformed Blocks Article",
+        preview_text: "Valid preview survives.",
+        content: { blocks: "not-an-array" },
+      },
+    });
+  };
+  const nonArrayBlocks = await fetchXPost("705");
+  assert.deepEqual(nonArrayBlocks.card, {
+    title: "Malformed Blocks Article",
+    domain: "x.com",
+    image: undefined,
+  });
+  assert.equal(nonArrayBlocks.html, "<p>Valid preview survives.</p>");
+  assert.equal(nonArrayBlocks.fullHtml, undefined);
+
+  // Non-string preview_text and title on syndication stub do not throw in mergeArticle.
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "api.fxtwitter.com") {
+      if (url.pathname.startsWith("/2/status/")) {
+        return Response.json({}, { status: 404 });
+      }
+      return Response.json({
+        tweet: {
+          article: {
+            title: "Recovered Title",
+            preview_text: "Recovered preview.",
+            content: { blocks: [{ text: "Recovered full body paragraph longer than preview." }] },
+          },
+        },
+      });
+    }
+    return Response.json({
+      id_str: "706",
+      created_at: "2025-01-15T12:00:00.000Z",
+      text: "",
+      user,
+      article: {
+        title: 42,
+        preview_text: { text: "not-a-string" },
+      },
+    });
+  };
+  const mergedMalformed = await fetchXPost("706");
+  assert.deepEqual(mergedMalformed.card, {
+    title: "Recovered Title",
+    domain: "x.com",
+    image: undefined,
+  });
+  assert.equal(mergedMalformed.html, "<p>Recovered preview.</p>");
+  assert.equal(
+    mergedMalformed.fullHtml,
+    "<p>Recovered full body paragraph longer than preview.</p>"
+  );
 });
 
 test("unwraps syndication retweets to the original post and falls back to embedded status", async () => {

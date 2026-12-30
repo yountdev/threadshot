@@ -402,7 +402,7 @@ const paragraphsHtml = (text: string): string => {
 };
 
 const articleBodyBlocks = (article?: RawArticle | null): string[] =>
-  (article?.content?.blocks ?? [])
+  (Array.isArray(article?.content?.blocks) ? article.content.blocks : [])
     .map((block) => (typeof block?.text === "string" ? block.text.trim() : ""))
     .filter(Boolean);
 
@@ -574,8 +574,11 @@ const isLongerText = (full: string, truncated: string) =>
 // Best effort: without it, a long post keeps X's cut-short text and an
 // article stub keeps its syndication preview.
 const mergeArticle = (base: RawArticle, fetched: RawArticle): RawArticle => ({
-  title: base.title?.trim() ? base.title : fetched.title,
-  preview_text: base.preview_text?.trim() ? base.preview_text : fetched.preview_text,
+  title: typeof base.title === "string" && base.title.trim() ? base.title : fetched.title,
+  preview_text:
+    typeof base.preview_text === "string" && base.preview_text.trim()
+      ? base.preview_text
+      : fetched.preview_text,
   cover_media: articleCoverUrl(base) ? base.cover_media : fetched.cover_media,
   content: articleBodyBlocks(fetched).length ? fetched.content : base.content,
 });
