@@ -56,14 +56,15 @@ interface Item {
   layer: OffscreenCanvas;
 }
 
-interface OpenVideoOptions {
+export interface OpenVideoOptions {
   withAudio?: boolean;
   dashUrl?: string;
   hasAudio?: boolean;
   isGif?: boolean;
+  audioTimeoutMs?: number;
 }
 
-const openVideo = async (url: string, options: OpenVideoOptions = {}) => {
+export const openVideo = async (url: string, options: OpenVideoOptions = {}) => {
   const input = new Input({
     source: new BlobSource(await fetchVideo(url)),
     formats: ALL_FORMATS,
@@ -85,6 +86,7 @@ const openVideo = async (url: string, options: OpenVideoOptions = {}) => {
         dashUrl: options.dashUrl,
         hasAudio: options.hasAudio,
         isGif: options.isGif,
+        timeoutMs: options.audioTimeoutMs,
       }).catch(() => null);
       if (audioBlob) {
         const separate = new Input({
@@ -198,7 +200,8 @@ export const exportAnimated = async (
   crops: Record<string, MediaCrop>,
   onProgress: (fraction: number) => void,
   fromVideo = false,
-  longVideos = false
+  longVideos = false,
+  audioTimeoutMs?: number
 ): Promise<Blob> => {
   const elements = node.querySelectorAll<HTMLElement>(SELECTOR);
   if (elements.length !== 1) {
@@ -211,6 +214,7 @@ export const exportAnimated = async (
     dashUrl: element.dataset.videoDash,
     hasAudio: hasAudioAttr === "false" ? false : hasAudioAttr === "true" ? true : undefined,
     isGif: element.dataset.videoGif === "true",
+    audioTimeoutMs,
   });
   try {
     const start = await track.getFirstTimestamp();

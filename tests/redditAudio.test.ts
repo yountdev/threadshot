@@ -130,3 +130,155 @@ test("fetchRedditAudio falls back to sibling filenames when dash_url is absent",
     "https://v.redd.it/abc123/DASH_audio.mp4",
   ]);
 });
+
+const stalledFetch = (signal: AbortSignal | null | undefined, onAbort?: () => void) =>
+  new Promise<Response>((_, reject) => {
+    const abort = () => {
+      onAbort?.();
+      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+
+const stalledStreamResponse = (contentType: string, onCancel: () => void) =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+      },
+      cancel() {
+        onCancel();
+      },
+    }),
+    { status: 200, headers: { "Content-Type": contentType } }
+  );
+
+test("fetchRedditAudio aborts a stalled direct manifest fetch at the shared deadline without falling back", async () => {
+  const calls: string[] = [];
+  let abortedCount = 0;
+
+  const fetcher: typeof fetch = (input, init) => {
+    calls.push(String(input));
+    assert.ok(init?.signal instanceof AbortSignal);
+    return stalledFetch(init.signal, () => {
+      abortedCount += 1;
+    });
+  };
+
+  const startedAt = Date.now();
+  const blob = await fetchRedditAudio(VIDEO_URL, {
+    dashUrl: MANIFEST_URL,
+    hasAudio: true,
+    timeoutMs: 40,
+    fetcher,
+  });
+  const elapsed = Date.now() - startedAt;
+
+  assert.equal(blob, null);
+  assert.equal(abortedCount, 1);
+  assert.deepEqual(calls, [MANIFEST_URL]);
+  assert.ok(elapsed < 500, `expected abort near deadline, took ${elapsed}ms`);
+});
+
+test("fetchRedditAudio passes the shared abort signal to proxy fallback and aborts when proxy stalls", async () => {
+  const calls: string[] = [];
+  const signals: Array<AbortSignal | null | undefined> = [];
+  let proxyAborted = false;
+
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    calls.push(url);
+    signals.push(init?.signal);
+    if (url === MANIFEST_URL) {
+      throw new TypeError("Failed to fetch");
+    }
+    return stalledFetch(init?.signal, () => {
+      proxyAborted = true;
+    });
+  };
+
+  const blob = await fetchRedditAudio(VIDEO_URL, {
+    dashUrl: MANIFEST_URL,
+    hasAudio: true,
+    timeoutMs: 40,
+    fetcher,
+  });
+
+  assert.equal(blob, null);
+  assert.equal(proxyAborted, true);
+  assert.deepEqual(calls, [MANIFEST_URL, `/api/img?u=${encodeURIComponent(MANIFEST_URL)}`]);
+  assert.ok(signals[0] instanceof AbortSignal);
+  assert.equal(signals[0], signals[1]);
+  assert.equal(signals[1]?.aborted, true);
+});
+
+test("fetchRedditAudio cancels a stalled manifest body read at the deadline without probing fallbacks", async () => {
+  const calls: string[] = [];
+  let bodyCanceled = false;
+
+  const fetcher: typeof fetch = async (input, init) => {
+    calls.push(String(input));
+    assert.ok(init?.signal instanceof AbortSignal);
+    return stalledStreamResponse("application/dash+xml", () => {
+      bodyCanceled = true;
+    });
+  };
+
+  const blob = await fetchRedditAudio(VIDEO_URL, {
+    dashUrl: MANIFEST_URL,
+    hasAudio: true,
+    timeoutMs: 40,
+    fetcher,
+  });
+
+  assert.equal(blob, null);
+  assert.equal(bodyCanceled, true);
+  assert.deepEqual(calls, [MANIFEST_URL]);
+});
+
+test("fetchRedditAudio shares one deadline across manifest and a stalled first audio candidate body read", async () => {
+  const calls: string[] = [];
+  const signals: Array<AbortSignal | null | undefined> = [];
+  let audioBodyCanceled = false;
+  const expectedFirstAudio = "https://v.redd.it/abc123/CMAF_AUDIO_128.mp4?sig=a&b=1";
+
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    calls.push(url);
+    signals.push(init?.signal);
+    if (url === MANIFEST_URL) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(SAMPLE_MPD, {
+        status: 200,
+        headers: { "Content-Type": "application/dash+xml" },
+      });
+    }
+    if (url === expectedFirstAudio) {
+      return stalledStreamResponse("audio/mp4", () => {
+        audioBodyCanceled = true;
+      });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  const startedAt = Date.now();
+  const blob = await fetchRedditAudio(VIDEO_URL, {
+    dashUrl: MANIFEST_URL,
+    hasAudio: true,
+    timeoutMs: 60,
+    fetcher,
+  });
+  const elapsed = Date.now() - startedAt;
+
+  assert.equal(blob, null);
+  assert.equal(audioBodyCanceled, true);
+  assert.deepEqual(calls, [MANIFEST_URL, expectedFirstAudio]);
+  assert.ok(signals[0] instanceof AbortSignal);
+  assert.equal(signals[0], signals[1]);
+  assert.equal(signals[1]?.aborted, true);
+  assert.ok(elapsed < 500, `expected shared deadline abort, took ${elapsed}ms`);
+});
