@@ -320,6 +320,24 @@ export const runAdminActionCore = async (
       didPreserve = true;
     }
 
+    const ownsClaim = async (): Promise<boolean> => {
+      if (!claim) {
+        return false;
+      }
+      try {
+        const owned = await db
+          .prepare(
+            `SELECT id FROM shares
+             WHERE id = ? AND preserve_claim = ? AND status IN ${LIVE_STATUSES} AND preserved = 0`
+          )
+          .bind(id, claim)
+          .first<{ id: string }>();
+        return Boolean(owned);
+      } catch {
+        return false;
+      }
+    };
+
     const releaseClaim = async (): Promise<boolean> => {
       if (!claim) {
         return false;
@@ -471,9 +489,12 @@ export const runAdminActionCore = async (
       results = await db.batch(statements);
     } catch (error) {
       if (claim) {
-        const stillOwned = await releaseClaim();
-        if (stillOwned && store && writtenPreservedKeys.length > 0) {
-          await deleteBatchedKeys(store, writtenPreservedKeys).catch(() => undefined);
+        try {
+          if (store && writtenPreservedKeys.length > 0 && (await ownsClaim())) {
+            await deleteBatchedKeys(store, writtenPreservedKeys).catch(() => undefined);
+          }
+        } finally {
+          await releaseClaim();
         }
       }
       throw error;

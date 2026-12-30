@@ -795,4 +795,58 @@ test("overlapping remove-csam with one failed batch preserves all committed copi
   assert.equal(ctx.readText(preservedKey(ID_B, 1)), "pre-existing-part-1");
   assert.equal(ctx.readText(preservedKey(ID_B, 2)), "held-part-2");
   assert.equal(ctx.readText(preservedKey(ID_B, 3)), "held-part-3");
+
+  // 3. Rollback keeps the claim held until written preserved keys are deleted,
+  //    so an overlapping moderator arriving mid-rollback gets 409 instead of
+  //    committing against objects that the first attempt is about to delete.
+  const ID_C = "cccccccc";
+  ctx.seedShare({ id: ID_C, status: "held", parts: 2, reports: 1, quarantined: 1 });
+  ctx.seedReport("r3", ID_C, "child-safety");
+  ctx.putObject(heldKey(ID_C, 1), "held-c-1");
+  ctx.putObject(heldKey(ID_C, 2), "held-c-2");
+
+  let releaseRollbackDelete!: () => void;
+  const rollbackDeleteGate = new Promise<void>((resolve) => {
+    releaseRollbackDelete = resolve;
+  });
+  let markEnteredRollbackDelete!: () => void;
+  const enteredRollbackDelete = new Promise<void>((resolve) => {
+    markEnteredRollbackDelete = resolve;
+  });
+
+  const pausingDeleteStore: ShareStore = {
+    head: (key) => ctx.store.head(key),
+    get: (key) => ctx.store.get(key),
+    put: (key, value, options) => ctx.store.put(key, value, options),
+    async delete(keys) {
+      markEnteredRollbackDelete();
+      await rollbackDeleteGate;
+      return ctx.store.delete(keys);
+    },
+  };
+  const failingBatchDbC: AdminDb = {
+    prepare: (sql: string) => ctx.db.prepare(sql),
+    async batch() {
+      throw new Error("batch C failed");
+    },
+  };
+
+  const failingAttemptC = runAdminActionCore(failingBatchDbC, pausingDeleteStore, ID_C, "remove-csam", NOW);
+  await enteredRollbackDelete;
+
+  // Overlapping attempt while rollback delete is in flight must be blocked with 409.
+  const midRollbackOverlap = await runAdminActionCore(ctx.db, ctx.store, ID_C, "remove-csam", NOW + 100);
+  assert.equal(midRollbackOverlap.ok, false);
+  if (!midRollbackOverlap.ok) {
+    assert.equal(midRollbackOverlap.status, 409);
+  }
+
+  releaseRollbackDelete();
+  await assert.rejects(() => failingAttemptC, /batch C failed/);
+
+  // Once rollback completes and releases the claim, a retry succeeds and preserves all parts.
+  const retryC = await runAdminActionCore(ctx.db, ctx.store, ID_C, "remove-csam", NOW + 200);
+  assert.equal(retryC.ok, true);
+  assert.equal(ctx.readText(preservedKey(ID_C, 1)), "held-c-1");
+  assert.equal(ctx.readText(preservedKey(ID_C, 2)), "held-c-2");
 });
