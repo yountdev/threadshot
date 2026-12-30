@@ -371,4 +371,21 @@ test("poll alt text handles choices, vote counts, zero votes, and hidden post bo
     hnPoll.text,
     "pg posted a poll on Hacker News: “Poll: Best language?” Poll: Rust (12 points), Go; 12 points total.",
   );
+
+  const partialPoll = xAltText(
+    xPost({
+      html: "<p>Partial poll</p>",
+      poll: {
+        choices: [{ label: "A", votes: 60 }, { label: "B", votes: 40 }],
+        status: "Final results",
+        isPartial: true,
+      },
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    partialPoll.text,
+    "Elon Musk (@elonmusk) posted a poll on X: “Partial poll.” Poll: A (60 votes), B (40 votes); partial results.",
+  );
 });

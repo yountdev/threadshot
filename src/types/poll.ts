@@ -7,4 +7,5 @@ export interface Poll {
   choices: PollChoice[];
   totalVotes?: number;
   status?: string;
+  isPartial?: boolean;
 }

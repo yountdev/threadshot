@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { hnAltText, type AltOptions } from "../src/lib/altText.ts";
 import { editorTargetFor, editorTargetInText } from "../src/lib/links.ts";
 import { pasteActionFor, platformName } from "../src/lib/pasteAnywhere.ts";
-import { isPoll } from "../src/lib/pollData.ts";
+import { isPoll, pollDisplay } from "../src/lib/pollData.ts";
 import { canonicalSourceUrl } from "../src/server/historyCore.ts";
 import {
   fetchHnThread,
@@ -364,7 +364,93 @@ test("caps poll option fetches within MAX_FIREBASE_ITEMS and falls back to Algol
 
   const thread = await fetchHnThread(300);
   assert.equal(thread.story.poll?.choices.length, MAX_POLL_OPTIONS);
+  assert.equal(thread.story.poll?.isPartial, true);
+  assert.equal(thread.story.poll?.totalVotes, undefined);
+  assert.deepEqual(pollDisplay(thread.story.poll!), {
+    isPartial: true,
+    total: undefined,
+    showResults: false,
+    maxVotes: 0,
+  });
+  const alt = hnAltText(thread.story, [], {
+    isCensorUsernames: false,
+    isCensorSubreddits: false,
+    postBody: "full",
+    bodySnippet: null,
+    showFullText: true,
+    showParentPost: true,
+    showCommunityNote: true,
+    showQuotedPost: true,
+    hiddenMedia: [],
+  });
+  assert.ok(!alt.text.includes("points total"));
+  assert.ok(alt.text.includes("partial results"));
   assert.equal(thread.comments.length, kids.length);
   assert.ok(calls.filter((url) => url.includes("firebaseio")).length <= MAX_FIREBASE_ITEMS);
   assert.equal(calls.filter((url) => url.includes("algolia")).length, 1);
+});
+
+test("marks HN poll as partial and suppresses totals when an option fails to load", async () => {
+  const items: Record<number, object | null> = {
+    400: {
+      id: 400,
+      type: "poll",
+      by: "pg",
+      time: 10,
+      title: "Poll: Missing option?",
+      score: 20,
+      descendants: 0,
+      parts: [401, 402, 403],
+    },
+    401: { id: 401, type: "pollopt", poll: 400, text: "Option A", score: 60 },
+    402: { id: 402, type: "pollopt", poll: 400, text: "Option B", score: 40 },
+    // 403 is missing (null)
+  };
+  serve(items);
+
+  const missingThread = await fetchHnThread(400);
+  assert.deepEqual(missingThread.story.poll, {
+    choices: [
+      { label: "Option A", votes: 60 },
+      { label: "Option B", votes: 40 },
+    ],
+    isPartial: true,
+  });
+  assert.equal(isPoll(missingThread.story.poll), true);
+  assert.deepEqual(pollDisplay(missingThread.story.poll!), {
+    isPartial: true,
+    total: undefined,
+    showResults: false,
+    maxVotes: 0,
+  });
+
+  const alt = hnAltText(missingThread.story, [], {
+    isCensorUsernames: false,
+    isCensorSubreddits: false,
+    postBody: "full",
+    bodySnippet: null,
+    showFullText: true,
+    showParentPost: true,
+    showCommunityNote: true,
+    showQuotedPost: true,
+    hiddenMedia: [],
+  });
+  assert.ok(
+    alt.text.includes("Poll: Option A (60 points), Option B (40 points); partial results."),
+  );
+  assert.ok(!alt.text.includes("100 points total"));
+
+  // Also verify HTTP 500 on one option degrades to partial results instead of failing.
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    const id = Number(/\/item\/(\d+)\.json$/.exec(url)?.[1]);
+    if (id === 403) {
+      return new Response("", { status: 500 });
+    }
+    return Response.json(items[id] ?? null);
+  };
+  const errorThread = await fetchHnThread(400);
+  assert.equal(errorThread.story.poll?.isPartial, true);
+  assert.equal(errorThread.story.poll?.totalVotes, undefined);
+  assert.equal(errorThread.story.poll?.choices.length, 2);
 });

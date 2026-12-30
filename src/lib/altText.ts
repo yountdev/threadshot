@@ -5,6 +5,7 @@ import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
 import { escapeHtml } from "./escapeHtml.ts";
 import { PLATFORM_NAMES } from "./platforms.ts";
+import { pollDisplay } from "./pollData.ts";
 import { type XTextOptions, xPostHtml } from "./xTranslate.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
@@ -162,16 +163,15 @@ const pollSummary = (poll: Poll, unit: "vote" | "point", label = "Poll") => {
     }
     return text;
   });
-  const total =
-    poll.totalVotes ??
-    (poll.choices.some((choice) => typeof choice.votes === "number")
-      ? poll.choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
-      : undefined);
+  const display = pollDisplay(poll);
   const details: string[] = [];
-  if (typeof total === "number" && total > 0) {
-    details.push(`${total} ${total === 1 ? unit : `${unit}s`} total`);
+  if (typeof display.total === "number" && display.total > 0) {
+    details.push(`${display.total} ${display.total === 1 ? unit : `${unit}s`} total`);
   }
-  if (poll.status) {
+  if (display.isPartial) {
+    details.push("partial results");
+  }
+  if (poll.status && !(display.isPartial && /^final results$/i.test(poll.status.trim()))) {
     details.push(poll.status);
   }
   const suffix = details.length ? `; ${details.join(", ")}` : "";

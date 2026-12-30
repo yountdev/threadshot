@@ -234,14 +234,18 @@ const pollOfParts = async (story: FirebaseItem, reader: ItemReader): Promise<Pol
   if (story.type !== "poll" || !Array.isArray(story.parts) || !story.parts.length) {
     return undefined;
   }
-  const partIds = [...new Set(story.parts.filter((id) => typeof id === "number"))].slice(
-    0,
-    MAX_POLL_OPTIONS
-  );
-  const items = await Promise.all(partIds.map(reader.read));
+  const uniquePartIds = [...new Set(story.parts.filter((id) => typeof id === "number"))];
+  const isCapped = uniquePartIds.length > MAX_POLL_OPTIONS;
+  const partIds = uniquePartIds.slice(0, MAX_POLL_OPTIONS);
+  const items = await Promise.all(partIds.map((id) => reader.read(id).catch(() => null)));
   const choices: PollChoice[] = [];
+  let hasFailedRead = false;
   for (const part of items) {
-    if (!part || part.deleted || part.dead || part.type !== "pollopt") {
+    if (!part) {
+      hasFailedRead = true;
+      continue;
+    }
+    if (part.deleted || part.dead || part.type !== "pollopt") {
       continue;
     }
     const label = part.text ? htmlToText(part.text) : "";
@@ -258,12 +262,16 @@ const pollOfParts = async (story: FirebaseItem, reader: ItemReader): Promise<Pol
     return undefined;
   }
   const hasVotes = choices.some((choice) => choice.votes !== undefined);
-  const totalVotes = hasVotes
-    ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
-    : undefined;
+  const hasAllVotes = choices.every((choice) => choice.votes !== undefined);
+  const isPartial = isCapped || hasFailedRead || (hasVotes && !hasAllVotes);
+  const totalVotes =
+    !isPartial && hasVotes
+      ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+      : undefined;
   return {
     choices,
     ...(totalVotes !== undefined ? { totalVotes } : {}),
+    ...(isPartial ? { isPartial: true } : {}),
   };
 };
 

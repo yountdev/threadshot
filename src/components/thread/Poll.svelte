@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatCount } from "../../lib/format";
+  import { pollDisplay } from "../../lib/pollData";
   import type { Poll } from "../../types/poll";
 
   let {
@@ -8,31 +9,35 @@
     compact = false,
   }: { poll: Poll; variant?: "x" | "hn"; compact?: boolean } = $props();
 
-  const total = $derived(
-    poll.totalVotes ??
-      poll.choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
-  );
-  const hasVotes = $derived(
-    total > 0 && poll.choices.some((choice) => typeof choice.votes === "number" && choice.votes > 0)
-  );
-  const maxVotes = $derived(
-    hasVotes ? Math.max(...poll.choices.map((choice) => choice.votes ?? 0)) : 0
-  );
-  const totalLabel = $derived(
-    variant === "hn"
-      ? `${formatCount(total)} ${total === 1 ? "point" : "points"}`
-      : `${formatCount(total)} ${total === 1 ? "vote" : "votes"}`
-  );
+  const display = $derived(pollDisplay(poll));
+  const footerParts = $derived.by(() => {
+    const parts: string[] = [];
+    if (display.showResults && display.total !== undefined) {
+      parts.push(
+        variant === "hn"
+          ? `${formatCount(display.total)} ${display.total === 1 ? "point" : "points"}`
+          : `${formatCount(display.total)} ${display.total === 1 ? "vote" : "votes"}`
+      );
+    }
+    if (display.isPartial) {
+      parts.push("Partial results");
+    }
+    if (poll.status && !(display.isPartial && /^final results$/i.test(poll.status.trim()))) {
+      parts.push(poll.status);
+    }
+    return parts;
+  });
 </script>
 
 <div class="w-full" data-poll={variant}>
   <ul class={compact ? "space-y-1" : "space-y-1.5"}>
     {#each poll.choices as choice, index (index)}
       {@const votes = choice.votes}
-      {@const isWinner = hasVotes && typeof votes === "number" && votes > 0 && votes === maxVotes}
+      {@const isWinner =
+        display.showResults && typeof votes === "number" && votes > 0 && votes === display.maxVotes}
       {@const barWidth =
-        hasVotes && typeof votes === "number" && votes > 0
-          ? Math.min(100, Math.round((votes / total) * 1000) / 10)
+        display.showResults && display.total && typeof votes === "number" && votes > 0
+          ? Math.min(100, Math.round((votes / display.total) * 1000) / 10)
           : 0}
       <li
         class={[
@@ -61,14 +66,18 @@
         >
           <span class={["min-w-0 break-words", isWinner && "font-semibold"]}>{choice.label}</span>
           {#if variant === "x"}
-            {#if hasVotes && typeof votes === "number"}
+            {#if display.showResults && display.total && typeof votes === "number"}
               <span
                 class={[
                   "shrink-0 tabular-nums",
                   isWinner ? "font-semibold text-ap-text" : "text-ap-muted",
                 ]}
               >
-                {Math.round((votes / total) * 100)}%
+                {Math.round((votes / display.total) * 100)}%
+              </span>
+            {:else if display.isPartial && typeof votes === "number"}
+              <span class="shrink-0 text-ap-muted tabular-nums">
+                {formatCount(votes)} {votes === 1 ? "vote" : "votes"}
               </span>
             {/if}
           {:else if typeof votes === "number"}
@@ -86,22 +95,19 @@
     {/each}
   </ul>
 
-  {#if hasVotes || poll.status}
+  {#if footerParts.length}
     <p
       class={[
         "flex flex-wrap items-center gap-x-1.5 text-ap-muted tabular-nums",
         compact ? "mt-1.5 text-[12px]" : "mt-2 text-[13px]",
       ]}
     >
-      {#if hasVotes}
-        <span>{totalLabel}</span>
-      {/if}
-      {#if hasVotes && poll.status}
-        <span aria-hidden="true">·</span>
-      {/if}
-      {#if poll.status}
-        <span>{poll.status}</span>
-      {/if}
+      {#each footerParts as part, index (index)}
+        {#if index > 0}
+          <span aria-hidden="true">·</span>
+        {/if}
+        <span>{part}</span>
+      {/each}
     </p>
   {/if}
 </div>

@@ -405,9 +405,12 @@ const pollOf = (card?: RawCard): Poll | undefined => {
     return undefined;
   }
   const hasCounts = choices.some((choice) => choice.votes !== undefined);
-  const totalVotes = hasCounts
-    ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
-    : undefined;
+  const hasAllCounts = choices.every((choice) => choice.votes !== undefined);
+  const isPartial = hasCounts && !hasAllCounts;
+  const totalVotes =
+    !isPartial && hasCounts
+      ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+      : undefined;
   const status = values.counts_are_final?.boolean_value
     ? "Final results"
     : pollStatusFromEnd(values.end_datetime_utc?.string_value);
@@ -415,6 +418,7 @@ const pollOf = (card?: RawCard): Poll | undefined => {
     choices,
     ...(totalVotes !== undefined ? { totalVotes } : {}),
     ...(status ? { status } : {}),
+    ...(isPartial ? { isPartial: true } : {}),
   };
 };
 
@@ -735,9 +739,13 @@ const pollOfFx = (poll: FxStatus["poll"]): Poll | undefined => {
   }
   const parsedTotal = parseCount(poll.total_votes);
   const hasCounts = choices.some((choice) => choice.votes !== undefined);
+  const hasAllCounts = choices.every((choice) => choice.votes !== undefined);
+  const isPartial = parsedTotal === undefined && hasCounts && !hasAllCounts;
   const totalVotes =
     parsedTotal ??
-    (hasCounts ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0) : undefined);
+    (!isPartial && hasCounts
+      ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+      : undefined);
   const status =
     (typeof poll.time_left_en === "string" && poll.time_left_en.trim()) ||
     (typeof poll.ends_at === "string" ? pollStatusFromEnd(poll.ends_at) : undefined);
@@ -745,6 +753,7 @@ const pollOfFx = (poll: FxStatus["poll"]): Poll | undefined => {
     choices,
     ...(totalVotes !== undefined ? { totalVotes } : {}),
     ...(status ? { status } : {}),
+    ...(isPartial ? { isPartial: true } : {}),
   };
 };
 

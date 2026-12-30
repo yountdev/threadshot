@@ -848,6 +848,8 @@ test("parses FxTwitter status.poll on main and quoted posts across v2 and status
 
 test("isPoll validates structured poll shapes and rejects invalid payloads", () => {
   assert.equal(isPoll({ choices: [{ label: "Yes", votes: 1 }, { label: "No" }] }), true);
+  assert.equal(isPoll({ choices: [{ label: "Yes", votes: 1 }], isPartial: true }), true);
+  assert.equal(isPoll({ choices: [{ label: "Yes" }], isPartial: "yes" as unknown as boolean }), false);
   assert.equal(isPoll({ choices: [] }), false);
   assert.equal(isPoll({ choices: [{ label: "Yes", votes: -1 }] }), false);
   assert.equal(isPoll({ choices: [{ label: "Yes" }], totalVotes: -5 }), false);
