@@ -11,12 +11,14 @@ import {
 import {
   type AdminBoundStatement,
   type AdminDb,
+  PRESERVE_CLAIM_TTL_MS,
   quarantineShareImages,
   runAdminActionCore,
   shouldQuarantineReport,
   type ShareStore,
 } from "../src/server/shareAdminCore.ts";
 import {
+  BACKFILL_CURSOR_KEY,
   BACKFILL_SUBREQUEST_LIMIT,
   cleanupShares,
   type ShareCleanupBucket,
@@ -636,4 +638,161 @@ test("two-part remove-csam keeps part 2, reports missing part 1 without setting 
     }
   ).count;
   assert.equal(blockedAfter, 1);
+});
+
+test("backfillHeld rotates across runs and wraps around so missing sources ahead do not starve a complete share", async () => {
+  const ctx = setup();
+  // Seed 10 incomplete held shares (all missing sources in shares/) sorted ahead of a complete share.
+  const incompleteIds: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const id = idFor("aaaaa", i);
+    incompleteIds.push(id);
+    ctx.seedShare({ id, status: "held", parts: 2, reports: 1, quarantined: 0 });
+    ctx.seedReport(`r-inc-${i}`, id, "child-safety");
+  }
+  const completeId = "zzzzzzzz";
+  ctx.seedShare({ id: completeId, status: "held", parts: 2, reports: 1, quarantined: 0 });
+  ctx.seedReport("r-complete", completeId, "child-safety");
+  ctx.putObject(shareKey(completeId, 1), "complete-1");
+  ctx.putObject(shareKey(completeId, 2), "complete-2");
+
+  const kv = new Map<string, string>();
+  const cursor = {
+    get: async (key: string) => kv.get(key) ?? null,
+    put: async (key: string, value: string) => void kv.set(key, value),
+    delete: async (key: string) => void kv.delete(key),
+  };
+
+  // Run 1 hits the subrequest cap on early incomplete shares and persists the last attempted ID.
+  const run1Budget = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
+  run1Budget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
+  await cleanupShares(ctx.store, ctx.db, cursor, NOW, run1Budget);
+  assert.equal(ctx.getShare(completeId)?.quarantined, 0);
+  const firstCursor = kv.get(BACKFILL_CURSOR_KEY);
+  assert.ok(firstCursor && incompleteIds.includes(firstCursor), `expected cursor in incompleteIds, got ${firstCursor}`);
+
+  // Subsequent runs advance past the incomplete shares, reach the complete share, and wrap around.
+  for (let run = 0; run < 6; run++) {
+    const budget = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
+    budget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
+    await cleanupShares(ctx.store, ctx.db, cursor, NOW, budget);
+    if (ctx.getShare(completeId)?.quarantined === 1 && !kv.has(BACKFILL_CURSOR_KEY)) {
+      break;
+    }
+  }
+
+  assert.equal(ctx.getShare(completeId)?.quarantined, 1);
+  assert.equal(ctx.readText(heldKey(completeId, 1)), "complete-1");
+  assert.equal(ctx.readText(heldKey(completeId, 2)), "complete-2");
+  // Cursor cleared after reaching the end so the next run wraps around to the beginning.
+  assert.equal(kv.has(BACKFILL_CURSOR_KEY), false);
+
+  // One more run wraps back around to the earliest incomplete share.
+  const wrapBudget = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
+  wrapBudget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
+  await cleanupShares(ctx.store, ctx.db, cursor, NOW, wrapBudget);
+  assert.equal(kv.get(BACKFILL_CURSOR_KEY), firstCursor);
+});
+
+test("overlapping remove-csam with one failed batch preserves all committed copies and tracks individual writes", async () => {
+  const ctx = setup();
+  ctx.sqlite.prepare("UPDATE share_site_stats SET stored_bytes = 2000 WHERE id = 1").run();
+  ctx.sqlite
+    .prepare(
+      `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, parts, reports, quarantined, bytes)
+       VALUES (?, 'u1', ?, ?, 'held', 'x', 'https://x.com/a/status/1', 't', 'alt', 2, 1, 1, 2000)`
+    )
+    .run(ID_A, NOW - 1000, NOW + SHARE_TTL_MS);
+  ctx.seedReport("r1", ID_A, "child-safety");
+  ctx.putObject(heldKey(ID_A, 1), "csam-part-1");
+  ctx.putObject(heldKey(ID_A, 2), "csam-part-2");
+
+  // 1. Simulate attempt 1 acquiring the claim, writing both preserved parts, and pausing before db.batch
+  //    while attempt 2 overlaps:
+  //    - While attempt 1's claim is active, an overlapping call at NOW is rejected with 409 without touching R2.
+  //    - Once attempt 1's claim expires (NOW + PRESERVE_CLAIM_TTL_MS + 1), attempt 2 takes over and commits.
+  //    - Then attempt 1's db.batch fails; its rollback must NOT delete attempt 2's committed copies.
+  let releaseAttempt1Batch!: () => void;
+  const attempt1AtBatch = new Promise<void>((resolve) => {
+    releaseAttempt1Batch = resolve;
+  });
+  let attempt1WaitingForGate!: () => void;
+  const attempt1ReachedBatch = new Promise<void>((resolve) => {
+    attempt1WaitingForGate = resolve;
+  });
+
+  const failingAttempt1Db: AdminDb = {
+    prepare: (sql: string) => ctx.db.prepare(sql),
+    async batch() {
+      attempt1WaitingForGate();
+      await attempt1AtBatch;
+      throw new Error("attempt 1 D1 batch failed");
+    },
+  };
+
+  const attempt1Promise = runAdminActionCore(failingAttempt1Db, ctx.store, ID_A, "remove-csam", NOW);
+  await attempt1ReachedBatch;
+
+  // Overlapping attempt while attempt 1's claim is still fresh -> rejected with 409.
+  const overlapping = await runAdminActionCore(ctx.db, ctx.store, ID_A, "remove-csam", NOW + 1000);
+  assert.equal(overlapping.ok, false);
+  if (!overlapping.ok) {
+    assert.equal(overlapping.status, 409);
+  }
+
+  // Attempt 2 runs after claim TTL expires and commits successfully.
+  const attempt2 = await runAdminActionCore(ctx.db, ctx.store, ID_A, "remove-csam", NOW + PRESERVE_CLAIM_TTL_MS + 1);
+  assert.equal(attempt2.ok, true);
+  assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
+  // Preserved CSAM removal keeps stored_bytes counted in share_site_stats.
+  const storedAfterCommit = (
+    ctx.sqlite.prepare("SELECT stored_bytes FROM share_site_stats WHERE id = 1").get() as { stored_bytes: number }
+  ).stored_bytes;
+  assert.equal(storedAfterCommit, 2000);
+
+  // Now let attempt 1's batch fail and run its rollback handler.
+  releaseAttempt1Batch();
+  await assert.rejects(() => attempt1Promise, /attempt 1 D1 batch failed/);
+
+  // All committed preserved copies from attempt 2 must survive intact!
+  assert.equal(ctx.readText(preservedKey(ID_A, 1)), "csam-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "csam-part-2");
+  assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
+
+  // 2. Mid-preservation put failure rolls back ONLY keys written in this attempt (keeping pre-existing preserved keys)
+  //    and leaves the claim released so a retry can succeed.
+  ctx.seedShare({ id: ID_B, status: "held", parts: 3, reports: 1, quarantined: 1 });
+  ctx.seedReport("r2", ID_B, "child-safety");
+  ctx.putObject(preservedKey(ID_B, 1), "pre-existing-part-1");
+  ctx.putObject(heldKey(ID_B, 2), "held-part-2");
+  ctx.putObject(heldKey(ID_B, 3), "held-part-3");
+
+  const failingPutStore: ShareStore = {
+    head: (key) => ctx.store.head(key),
+    get: (key) => ctx.store.get(key),
+    delete: (keys) => ctx.store.delete(keys),
+    async put(key, value, options) {
+      if (key === preservedKey(ID_B, 3)) {
+        throw new Error("put failed on part 3");
+      }
+      return ctx.store.put(key, value, options);
+    },
+  };
+
+  await assert.rejects(
+    () => runAdminActionCore(ctx.db, failingPutStore, ID_B, "remove-csam", NOW),
+    /put failed on part 3/
+  );
+  // Part 1 (pre-existing) survives; part 2 (written by failed attempt) was rolled back.
+  assert.equal(ctx.readText(preservedKey(ID_B, 1)), "pre-existing-part-1");
+  assert.equal(ctx.objects.has(preservedKey(ID_B, 2)), false);
+  assert.equal(ctx.objects.has(preservedKey(ID_B, 3)), false);
+  assert.deepEqual(ctx.getShare(ID_B), { status: "held", preserved: 0, reports: 1, quarantined: 1 });
+
+  // Retry immediately succeeds because the failed attempt released its claim.
+  const retryB = await runAdminActionCore(ctx.db, ctx.store, ID_B, "remove-csam", NOW);
+  assert.equal(retryB.ok, true);
+  assert.equal(ctx.readText(preservedKey(ID_B, 1)), "pre-existing-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_B, 2)), "held-part-2");
+  assert.equal(ctx.readText(preservedKey(ID_B, 3)), "held-part-3");
 });

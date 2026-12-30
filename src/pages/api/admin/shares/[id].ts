@@ -12,7 +12,11 @@ export const POST: APIRoute = async (context) => {
     return auth;
   }
   const id = context.params.id;
-  const { action } = await readJson(context.request);
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const { action } = body;
   if (!isShareId(id) || !isAdminAction(action)) {
     return fail(400, "Unknown link or action.");
   }

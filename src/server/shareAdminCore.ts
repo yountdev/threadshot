@@ -2,7 +2,7 @@
 // actions, so both Cloudflare Workers and node --test can execute the exact
 // same logic.
 
-import { toHex } from "./authCore.ts";
+import { randomToken, toHex } from "./authCore.ts";
 import {
   heldKey,
   LIVE_STATUSES,
@@ -15,6 +15,8 @@ import {
   UNDER_CHILD_SAFETY_SQL,
   UP_STATUSES,
 } from "./sharesCore.ts";
+
+export const PRESERVE_CLAIM_TTL_MS = 60_000;
 
 const ADMIN_ACTIONS = ["restore", "dismiss", "remove", "remove-csam", "block-user", "unblock-user"] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -282,9 +284,13 @@ export const runAdminActionCore = async (
     // somewhere the public can't reach. Read held/ first (protected from the
     // 32-day shares/ lifecycle rule) and fall back to shares/.
     let preserved = false;
+    let didPreserve = false;
+    let claim: string | null = null;
     const copiedParts: number[] = [];
     const missingParts: number[] = [];
+    const writtenPreservedKeys: string[] = [];
     const md5s = new Set(share.md5 ? [share.md5] : []);
+
     if (csam && (share.status === "live" || share.status === "held")) {
       if (!store) {
         return {
@@ -293,121 +299,194 @@ export const runAdminActionCore = async (
           error: "Image storage is unavailable; link left intact so you can retry preservation.",
         };
       }
-      for (let part = 1; part <= parts; part++) {
-        const existingPreserved = await store.head(preservedKey(id, part));
-        if (existingPreserved) {
-          if (part > 1) {
-            const md5Bytes =
-              existingPreserved.checksums?.md5 ??
-              ((await store.head(heldKey(id, part))) ?? (await store.head(shareKey(id, part))))?.checksums?.md5;
-            if (md5Bytes) {
-              md5s.add(toHex(md5Bytes));
-            }
-          }
-          copiedParts.push(part);
-          continue;
-        }
-        const object = (await store.get(heldKey(id, part))) ?? (await store.get(shareKey(id, part)));
-        if (object) {
-          if (part > 1 && object.checksums?.md5) {
-            md5s.add(toHex(object.checksums.md5));
-          }
-          const bytes = await new Response(object.body).arrayBuffer();
-          await store.put(preservedKey(id, part), bytes, {
-            httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
-          });
-          copiedParts.push(part);
-        } else {
-          missingParts.push(part);
-        }
-      }
-      if (copiedParts.length > 0 && missingParts.length > 0) {
+      const nextClaim = randomToken(16);
+      const claimed = await db
+        .prepare(
+          `UPDATE shares SET preserve_claim = ?, preserve_claim_at = ?
+           WHERE id = ? AND status IN ${LIVE_STATUSES}
+             AND (preserve_claim IS NULL OR preserve_claim_at <= ?)
+           RETURNING id`
+        )
+        .bind(nextClaim, now, id, now - PRESERVE_CLAIM_TTL_MS)
+        .first<{ id: string }>();
+      if (!claimed) {
         return {
           ok: false,
           status: 409,
-          error: `Preserved ${copiedParts.length} of ${parts} part(s); missing part(s) ${missingParts.join(", ")}. Available copies were kept and the link was left held so you can retry.`,
-          expectedParts: parts,
-          copiedParts,
-          missingParts,
+          error: "Another preservation is already in progress for this link. Try again shortly.",
         };
       }
-      preserved = copiedParts.length === parts;
+      claim = nextClaim;
+      didPreserve = true;
     }
-    // Every image of a split link is blocked, not only the first.
-    if (store && parts > 1 && !preserved) {
-      for (let part = 2; part <= parts; part++) {
-        const object = (await store.head(heldKey(id, part))) ?? (await store.head(shareKey(id, part)));
-        if (object?.checksums?.md5) {
-          md5s.add(toHex(object.checksums.md5));
+
+    const releaseClaim = async (): Promise<boolean> => {
+      if (!claim) {
+        return false;
+      }
+      try {
+        const released = await db
+          .prepare(
+            `UPDATE shares SET preserve_claim = NULL, preserve_claim_at = NULL
+             WHERE id = ? AND preserve_claim = ? AND status IN ${LIVE_STATUSES} AND preserved = 0
+             RETURNING id`
+          )
+          .bind(id, claim)
+          .first<{ id: string }>();
+        return Boolean(released);
+      } catch {
+        return false;
+      }
+    };
+
+    let results: { results: unknown[] }[];
+    let updateResultIndex = -1;
+    try {
+      if (didPreserve && store) {
+        for (let part = 1; part <= parts; part++) {
+          const destKey = preservedKey(id, part);
+          const existingPreserved = await store.head(destKey);
+          if (existingPreserved) {
+            if (part > 1) {
+              const md5Bytes =
+                existingPreserved.checksums?.md5 ??
+                ((await store.head(heldKey(id, part))) ?? (await store.head(shareKey(id, part))))?.checksums?.md5;
+              if (md5Bytes) {
+                md5s.add(toHex(md5Bytes));
+              }
+            }
+            copiedParts.push(part);
+            continue;
+          }
+          const object = (await store.get(heldKey(id, part))) ?? (await store.get(shareKey(id, part)));
+          if (object) {
+            const bytes = await new Response(object.body).arrayBuffer();
+            const stored = (await store.put(destKey, bytes, {
+              httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
+            })) as ShareStoreObject | null | undefined;
+            writtenPreservedKeys.push(destKey);
+            const md5Bytes = object.checksums?.md5 ?? stored?.checksums?.md5;
+            if (part > 1 && md5Bytes) {
+              md5s.add(toHex(md5Bytes));
+            }
+            copiedParts.push(part);
+          } else {
+            missingParts.push(part);
+          }
+        }
+        if (copiedParts.length > 0 && missingParts.length > 0) {
+          await releaseClaim();
+          return {
+            ok: false,
+            status: 409,
+            error: `Preserved ${copiedParts.length} of ${parts} part(s); missing part(s) ${missingParts.join(", ")}. Available copies were kept and the link was left held so you can retry.`,
+            expectedParts: parts,
+            copiedParts,
+            missingParts,
+          };
+        }
+        preserved = copiedParts.length === parts;
+      }
+      // Every image of a split link is blocked, not only the first.
+      if (store && parts > 1 && !didPreserve) {
+        for (let part = 2; part <= parts; part++) {
+          const object = (await store.head(heldKey(id, part))) ?? (await store.head(shareKey(id, part)));
+          if (object?.checksums?.md5) {
+            md5s.add(toHex(object.checksums.md5));
+          }
         }
       }
-    }
-    const reason = csam ? "child-safety" : "rules";
-    const statements: AdminBoundStatement[] = [resolveReports(db, id, now)];
-    if (!preserved) {
-      // Non-preserved removals free their tracked bytes immediately; preserved
-      // child-safety images stay counted until cleanupShares purges them.
-      statements.push(
-        db
-          .prepare(
-            `UPDATE share_site_stats
-             SET stored_bytes = MAX(0, stored_bytes - (
-               SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0)
-               FROM shares WHERE id = ? AND status IN ${UP_STATUSES} AND preserved = 0
-             ))
-             WHERE id = 1`
-          )
-          .bind(id)
-      );
-    }
-    statements.push(
-      db
-        .prepare(
-          `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
-             preserved = MAX(preserved, ?), quarantined = 0 WHERE id = ?`
-        )
-        .bind(now, reason, preserved ? 1 : 0, id)
-    );
-    for (const md5 of md5s) {
-      if (md5 !== share.md5) {
-        statements.push(blockStatement(db, "md5", md5, reason, now));
+      const reason = csam ? "child-safety" : "rules";
+      const statements: AdminBoundStatement[] = [resolveReports(db, id, now)];
+      if (!preserved) {
+        // Non-preserved removals free their tracked bytes immediately; preserved
+        // child-safety images stay counted until cleanupShares purges them.
+        statements.push(
+          db
+            .prepare(
+              `UPDATE share_site_stats
+               SET stored_bytes = MAX(0, stored_bytes - (
+                 SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0)
+                 FROM shares WHERE id = ? AND status IN ${UP_STATUSES} AND preserved = 0
+               ))
+               WHERE id = 1`
+            )
+            .bind(id)
+        );
       }
-    }
-    if (share.md5) {
-      statements.push(blockStatement(db, "md5", share.md5, reason, now));
-      // Other links to the very same image go too, unless they need individual child-safety preservation.
-      statements.push(
-        db.prepare(releaseShareBytesSql("md5 = ? AND id <> ?")).bind(share.md5, id),
-        db
-          .prepare(
-            `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'same image'
-             WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
-          )
-          .bind(now, share.md5, id)
-      );
-    }
-    if (csam) {
-      statements.push(blockStatement(db, "user", share.user_id, reason, now));
-      statements.push(
-        db.prepare(releaseShareBytesSql("user_id = ? AND id <> ?")).bind(share.user_id, id),
-        db
-          .prepare(
-            `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
-             WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
-          )
-          .bind(now, share.user_id, id)
-      );
-    }
-    let results: { results: unknown[] }[];
-    try {
+      updateResultIndex = statements.length;
+      if (claim) {
+        statements.push(
+          db
+            .prepare(
+              `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
+                 preserved = MAX(preserved, ?), quarantined = 0,
+                 preserve_claim = NULL, preserve_claim_at = NULL
+               WHERE id = ? AND preserve_claim = ? RETURNING id`
+            )
+            .bind(now, reason, preserved ? 1 : 0, id, claim)
+        );
+      } else {
+        statements.push(
+          db
+            .prepare(
+              `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
+                 preserved = MAX(preserved, ?), quarantined = 0,
+                 preserve_claim = NULL, preserve_claim_at = NULL
+               WHERE id = ?`
+            )
+            .bind(now, reason, preserved ? 1 : 0, id)
+        );
+      }
+      for (const md5 of md5s) {
+        if (md5 !== share.md5) {
+          statements.push(blockStatement(db, "md5", md5, reason, now));
+        }
+      }
+      if (share.md5) {
+        statements.push(blockStatement(db, "md5", share.md5, reason, now));
+        // Other links to the very same image go too, unless they need individual child-safety preservation.
+        statements.push(
+          db.prepare(releaseShareBytesSql("md5 = ? AND id <> ?")).bind(share.md5, id),
+          db
+            .prepare(
+              `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'same image'
+               WHERE md5 = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
+            )
+            .bind(now, share.md5, id)
+        );
+      }
+      if (csam) {
+        statements.push(blockStatement(db, "user", share.user_id, reason, now));
+        statements.push(
+          db.prepare(releaseShareBytesSql("user_id = ? AND id <> ?")).bind(share.user_id, id),
+          db
+            .prepare(
+              `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
+               WHERE user_id = ? AND id <> ? AND status IN ${UP_STATUSES} AND NOT ${UNDER_CHILD_SAFETY_SQL} RETURNING id, parts`
+            )
+            .bind(now, share.user_id, id)
+        );
+      }
       results = await db.batch(statements);
     } catch (error) {
-      if (preserved && store) {
-        await Promise.resolve(store.delete(shareKeys(id, parts, preservedKey))).catch(() => undefined);
+      if (claim) {
+        const stillOwned = await releaseClaim();
+        if (stillOwned && store && writtenPreservedKeys.length > 0) {
+          await deleteBatchedKeys(store, writtenPreservedKeys).catch(() => undefined);
+        }
       }
       throw error;
     }
+    if (claim && results[updateResultIndex]?.results.length === 0) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Another preservation already completed or claimed this link.",
+      };
+    }
     const others = results
+      .filter((_, index) => index !== updateResultIndex)
       .flatMap((result) => result.results as Partial<ShareImageRef>[])
       .flatMap((row) => (typeof row.id === "string" ? [{ id: row.id, parts: row.parts }] : []));
     await resolveManyReports(

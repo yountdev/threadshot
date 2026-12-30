@@ -31,6 +31,9 @@ export const PATCH: APIRoute = async (context) => {
   }
   const id = context.params.id ?? "";
   const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
   const pinned = typeof body.pinned === "boolean" ? body.pinned : undefined;
   const tags = "tags" in body ? cleanTagList(body.tags) : undefined;
   if (tags === null) {

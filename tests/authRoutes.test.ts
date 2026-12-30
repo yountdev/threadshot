@@ -125,6 +125,7 @@ const makeContext = (
     method?: string;
     origin?: string | null;
     body?: unknown;
+    rawBody?: string;
     cookies?: Record<string, string>;
     params?: Record<string, string | undefined>;
     headers?: Record<string, string>;
@@ -137,13 +138,18 @@ const makeContext = (
   if (options.origin !== null) {
     headers.set("origin", options.origin ?? url.origin);
   }
-  if (options.body !== undefined) {
+  if (options.body !== undefined || options.rawBody !== undefined) {
     headers.set("content-type", "application/json");
   }
   const request = new Request(url, {
     method: options.method ?? "POST",
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body:
+      options.rawBody !== undefined
+        ? options.rawBody
+        : options.body !== undefined
+          ? JSON.stringify(options.body)
+          : undefined,
   });
   const jar = createCookieJar(options.cookies);
   const context: AuthContext = {
@@ -747,4 +753,37 @@ test("concurrent passkey DELETE failing on last passkey does NOT revoke active s
 
   const shortcuts = sqlite.prepare("SELECT key_hash FROM shortcut_keys WHERE user_id = 'user-race'").all() as { key_hash: string }[];
   assert.deepEqual(shortcuts.map((row) => row.key_hash), ["sk-race"]);
+});
+
+test("register-options rejects malformed/non-object JSON (400) and oversized body (413) before creating a challenge, while allowing empty POST", async () => {
+  const sqlite = createSqlite();
+  const db = createD1(sqlite);
+  const deps = makeDeps(db);
+  const countChallenges = () =>
+    (sqlite.prepare("SELECT COUNT(*) AS count FROM auth_challenges").get() as { count: number }).count;
+
+  const malformed = makeContext("/api/auth/register-options", { rawBody: "{not valid json" });
+  const malformedRes = await handleRegisterOptions(malformed.context, deps);
+  assert.equal(malformedRes.status, 400);
+  assert.equal(countChallenges(), 0);
+
+  const nonObject = makeContext("/api/auth/register-options", { rawBody: "[1, 2, 3]" });
+  const nonObjectRes = await handleRegisterOptions(nonObject.context, deps);
+  assert.equal(nonObjectRes.status, 400);
+  assert.equal(countChallenges(), 0);
+
+  const oversized = makeContext("/api/auth/register-options", {
+    rawBody: JSON.stringify({ pad: "a".repeat(70_000) }),
+  });
+  const oversizedRes = await handleRegisterOptions(oversized.context, deps);
+  assert.equal(oversizedRes.status, 413);
+  assert.equal(countChallenges(), 0);
+
+  const empty = makeContext("/api/auth/register-options");
+  const emptyRes = await handleRegisterOptions(empty.context, deps);
+  assert.equal(emptyRes.status, 200);
+  const data = (await emptyRes.json()) as { challengeId: string; options: { challenge: string } };
+  assert.ok(data.challengeId);
+  assert.ok(data.options.challenge);
+  assert.equal(countChallenges(), 1);
 });

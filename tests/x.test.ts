@@ -1037,7 +1037,70 @@ test("fast FxTwitter v1 response unblocks and aborts a stalled v2 request withou
   assert.equal(v2Calls, 1);
 });
 
-test("fast FxTwitter v1 404 aborts stalled v2, and fast v1 503 still waits for v2", async () => {
+test("fast FxTwitter 404 gives slower valid sibling a bounded chance in both orders and aborts stalled sibling", async () => {
+  // 1. Fast v1 404 + slower valid v2 -> returns v2 post.
+  let v2Aborted = false;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname === "/status/963") {
+      return Response.json({}, { status: 404 });
+    }
+    if (url.pathname === "/2/status/963") {
+      init?.signal?.addEventListener("abort", () => {
+        v2Aborted = true;
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      return Response.json({
+        status: {
+          id: "963",
+          created_timestamp: 1700000000,
+          raw_text: { text: "Recovered via slower v2 after v1 404", facets: [] },
+          author: { name: "Ines", screen_name: "ines" },
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+  const fromV2 = await fetchXPost("963");
+  assert.equal(fromV2.id, "963");
+  assert.equal(fromV2.html, "<p>Recovered via slower v2 after v1 404</p>");
+  assert.equal(v2Aborted, false);
+
+  // 2. Fast v2 404 + slower valid v1 -> returns v1 post.
+  let v1Aborted = false;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname === "/2/status/964") {
+      return Response.json({}, { status: 404 });
+    }
+    if (url.pathname === "/status/964") {
+      init?.signal?.addEventListener("abort", () => {
+        v1Aborted = true;
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      return Response.json({
+        tweet: {
+          id: "964",
+          created_timestamp: 1700000000,
+          raw_text: { text: "Recovered via slower v1 after v2 404", facets: [] },
+          author: { name: "Ines", screen_name: "ines" },
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+  const fromV1 = await fetchXPost("964");
+  assert.equal(fromV1.id, "964");
+  assert.equal(fromV1.html, "<p>Recovered via slower v1 after v2 404</p>");
+  assert.equal(v1Aborted, false);
+
+  // 3. Fast v1 404 + stalled v2 -> aborts stalled v2 after bounded wait and throws 404.
   let v2AbortedOn404 = false;
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -1061,6 +1124,7 @@ test("fast FxTwitter v1 404 aborts stalled v2, and fast v1 503 still waits for v
   );
   assert.equal(v2AbortedOn404, true);
 
+  // 4. Fast v1 503 still waits for v2.
   let v2AbortedOn503 = false;
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));

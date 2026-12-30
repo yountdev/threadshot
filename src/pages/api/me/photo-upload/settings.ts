@@ -41,6 +41,9 @@ export const PUT: APIRoute = async (context) => {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
   const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
   const changes: string[] = [];
   const values: (string | null)[] = [];
   if ("url" in body) {

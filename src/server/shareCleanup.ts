@@ -40,6 +40,7 @@ export const SWEEP_GRACE_MS = HOUR_MS;
 export const SWEEP_CURSOR_KEY = "share-cleanup:after";
 export const PRESERVED_SWEEP_CURSOR_KEY = "preserved-cleanup:after";
 export const HELD_SWEEP_CURSOR_KEY = "held-cleanup:after";
+export const BACKFILL_CURSOR_KEY = "held-backfill:after";
 
 export interface ShareCleanupObjectBody {
   body: ReadableStream | ArrayBuffer | Uint8Array<ArrayBuffer>;
@@ -84,6 +85,7 @@ const deleteKeys = async (bucket: CleanupBucket, keys: string[], budget?: Subreq
 const backfillHeld = async (
   bucket: ShareCleanupBucket,
   db: CleanupDb,
+  cursor: CleanupCursor | null,
   budget?: SubrequestBudget
 ): Promise<number> => {
   if (!bucket.head || !bucket.get || !bucket.put) {
@@ -102,33 +104,67 @@ const backfillHeld = async (
     localUsed += count;
     return true;
   };
+  const endReserve = cursor ? 2 : 1;
+  let afterId: string | null = null;
+  let hadCursor = false;
+  if (cursor) {
+    if (!canSpend(1 + endReserve) || !trySpend(1)) {
+      return 0;
+    }
+    const stored = await cursor.get(BACKFILL_CURSOR_KEY);
+    if (stored !== null) {
+      afterId = stored;
+      hadCursor = true;
+    }
+  }
   if (!trySpend(1)) {
     return 0;
   }
-  const rows = (
+  let rows = (
     await db
       .prepare(
         `SELECT id, parts FROM shares
          WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL} AND quarantined = 0
+           AND (? IS NULL OR id > ?)
          ORDER BY id
          LIMIT ?`
       )
-      .bind(ROW_BATCH)
+      .bind(afterId, afterId, ROW_BATCH)
       .all<Row>()
   ).results;
+  if (rows.length === 0 && afterId !== null) {
+    // Reached the end of unquarantined shares on the prior run; wrap around.
+    if (canSpend(1 + endReserve) && trySpend(1)) {
+      rows = (
+        await db
+          .prepare(
+            `SELECT id, parts FROM shares
+             WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL} AND quarantined = 0
+             ORDER BY id
+             LIMIT ?`
+          )
+          .bind(ROW_BATCH)
+          .all<Row>()
+      ).results;
+    }
+  }
   let copied = 0;
   const quarantinedIds: string[] = [];
   let exhausted = false;
+  let lastAttemptedId: string | null = null;
   for (const row of rows) {
     const parts = partCount(row.parts);
     let allHeld = true;
     let existingHeld: Set<string> | null = null;
+    let attemptedRow = false;
     if (parts > 2) {
       // One prefix list checks all existing held/ parts for a multi-part share
       // in a single subrequest so shares up to SHARE_MAX_PARTS never deadlock.
-      if (!canSpend(2) || !trySpend(1)) {
+      if (!canSpend(1 + endReserve) || !trySpend(1)) {
+        exhausted = true;
         break;
       }
+      attemptedRow = true;
       const listing = await bucket.list({ prefix: heldKey(row.id, 1), limit: BATCH });
       if (!listing.truncated) {
         existingHeld = new Set(listing.objects.map((object) => object.key));
@@ -141,22 +177,24 @@ const backfillHeld = async (
           continue;
         }
       } else {
-        // Keep 1 subrequest reserved for the final D1 quarantined = 1 update.
-        if (!canSpend(2) || !trySpend(1)) {
+        // Keep subrequests reserved for the final D1 update and optional cursor write.
+        if (!canSpend(1 + endReserve) || !trySpend(1)) {
           allHeld = false;
           exhausted = true;
           break;
         }
+        attemptedRow = true;
         const existing = await bucket.head(targetKey);
         if (existing) {
           continue;
         }
       }
-      if (!canSpend(3) || !trySpend(1)) {
+      if (!canSpend(2 + endReserve) || !trySpend(1)) {
         allHeld = false;
         exhausted = true;
         break;
       }
+      attemptedRow = true;
       const source = await bucket.get(shareKey(row.id, part));
       if (!source) {
         allHeld = false;
@@ -173,6 +211,9 @@ const backfillHeld = async (
       });
       copied++;
     }
+    if (attemptedRow) {
+      lastAttemptedId = row.id;
+    }
     if (allHeld) {
       quarantinedIds.push(row.id);
     }
@@ -185,6 +226,16 @@ const backfillHeld = async (
       .prepare("UPDATE shares SET quarantined = 1 WHERE id IN (SELECT value FROM json_each(?)) RETURNING id")
       .bind(JSON.stringify(quarantinedIds))
       .all<{ id: string }>();
+  }
+  if (cursor) {
+    const reachedEnd = !exhausted && rows.length < ROW_BATCH;
+    if (reachedEnd) {
+      if (hadCursor && trySpend(1)) {
+        await cursor.delete(BACKFILL_CURSOR_KEY);
+      }
+    } else if (lastAttemptedId !== null && trySpend(1)) {
+      await cursor.put(BACKFILL_CURSOR_KEY, lastAttemptedId);
+    }
   }
   return copied;
 };
@@ -383,7 +434,7 @@ export const cleanupShares = async (
   }
 
   // Ensure open child-safety shares have a copy under held/ before day 32.
-  await backfillHeld(bucket, db, budget);
+  await backfillHeld(bucket, db, cursor, budget);
 
   // Images with no live row, e.g. when a delete in the background failed.
   let orphans = 0;
