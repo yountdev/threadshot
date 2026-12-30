@@ -145,15 +145,6 @@
     openLink(link);
   };
 
-  const onPaste = (event: ClipboardEvent) => {
-    const text = event.clipboardData?.getData("text") ?? "";
-    if (editorTargetInText(text, location.host) || mastodonTargetInText(text)) {
-      event.preventDefault();
-      link = text;
-      openLink(text);
-    }
-  };
-
   const canReadClipboard = Boolean(navigator.clipboard?.readText);
   const pasteFromClipboard = async () => {
     try {
@@ -180,7 +171,6 @@
         autocomplete="off"
         bind:value={link}
         inputmode="url"
-        onpaste={onPaste}
         placeholder="https://x.com/username/status/…"
         spellcheck="false"
         type="text"

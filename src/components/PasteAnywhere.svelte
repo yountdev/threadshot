@@ -16,6 +16,7 @@
   let pending = $state<LinkTarget | null>(null);
   // The pending link is one no site claims, to try as a Mastodon post.
   let isMastodonTry = $state(false);
+  let isReplacing = $state(false);
   let openButton = $state<HTMLButtonElement>();
 
   let isInternalDrag = false;
@@ -56,9 +57,7 @@
     if (!action) {
       return false;
     }
-    if (action.kind === "open") {
-      open(action.target);
-    } else if (action.kind === "confirm" || action.kind === "try-mastodon") {
+    if (action.kind === "confirm" || action.kind === "try-mastodon") {
       clearTimeout(noticeTimer);
       notice = null;
       if (!pending) {
@@ -66,6 +65,7 @@
       }
       pending = action.target;
       isMastodonTry = action.kind === "try-mastodon";
+      isReplacing = action.kind === "confirm" && action.isReplacing;
       tick().then(() => openButton?.focus());
     } else if (action.kind === "same") {
       say("That post is already open.");
@@ -77,6 +77,8 @@
 
   const cancel = () => {
     pending = null;
+    isMastodonTry = false;
+    isReplacing = false;
     focusBefore?.focus();
     focusBefore = null;
   };
@@ -225,16 +227,19 @@
           Threadshot doesn't know that site. Many Mastodon servers have their own
           domain, so it can ask that server for the post.
         </p>
-      {:else}
+      {:else if isReplacing}
         <p id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)} instead?</p>
         <p id="paste-confirm-detail" class="text-sm text-ink-2">It replaces the post you're editing now.</p>
+      {:else}
+        <p id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)}?</p>
+        <p id="paste-confirm-detail" class="text-sm text-ink-2">Leave this page to open the post in the editor.</p>
       {/if}
       <div class="flex flex-wrap gap-3">
         <button class="btn btn-primary btn-sm" bind:this={openButton} onclick={() => pending && open(pending)} type="button">
           {isMastodonTry ? "Try as Mastodon" : "Open post"}
         </button>
         <button class="btn btn-secondary btn-sm" onclick={cancel} type="button">
-          {isMastodonTry ? "Cancel" : "Keep editing"}
+          {isReplacing ? "Keep editing" : "Cancel"}
         </button>
       </div>
     </div>

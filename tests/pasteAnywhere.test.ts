@@ -6,16 +6,21 @@ import { carriesText, pasteActionFor, textOfDrop } from "../src/lib/pasteAnywher
 const home = { host: "threadshot.app", pathname: "/", search: "" };
 const editing = (search: string) => ({ host: "threadshot.app", pathname: "/generate", search });
 
-test("a post link opens from any page that is not editing a post", () => {
+test("a post link asks to open from any page that is not editing a post", () => {
   for (const place of [home, { ...home, pathname: "/history" }, editing("")]) {
     assert.deepEqual(pasteActionFor("https://x.com/jack/status/20", place), {
-      kind: "open",
+      kind: "confirm",
       target: { platform: "x", path: "/generate?x=20" },
+      isReplacing: false,
     });
   }
-  assert.equal(
-    pasteActionFor("look https://www.reddit.com/r/pics/comments/abc/title/ ok", home)?.kind,
-    "open"
+  assert.deepEqual(
+    pasteActionFor("look https://www.reddit.com/r/pics/comments/abc/title/ ok", home),
+    {
+      kind: "confirm",
+      target: { platform: "reddit", path: "/generate?sub=pics&postId=abc" },
+      isReplacing: false,
+    }
   );
 });
 
@@ -26,11 +31,23 @@ test("empty pastes do nothing and other text is not a link", () => {
 });
 
 test("the editor asks before replacing its post", () => {
-  assert.equal(pasteActionFor("https://x.com/a/status/21", editing("?x=20"))?.kind, "confirm");
-  assert.equal(pasteActionFor("https://x.com/a/status/20", editing("?sample=x"))?.kind, "confirm");
-  assert.equal(
-    pasteActionFor("https://www.reddit.com/r/pics/comments/abc/", editing("?x=20"))?.kind,
-    "confirm"
+  assert.deepEqual(pasteActionFor("https://x.com/a/status/21", editing("?x=20")), {
+    kind: "confirm",
+    target: { platform: "x", path: "/generate?x=21" },
+    isReplacing: true,
+  });
+  assert.deepEqual(pasteActionFor("https://x.com/a/status/20", editing("?sample=x")), {
+    kind: "confirm",
+    target: { platform: "x", path: "/generate?x=20" },
+    isReplacing: true,
+  });
+  assert.deepEqual(
+    pasteActionFor("https://www.reddit.com/r/pics/comments/abc/", editing("?x=20")),
+    {
+      kind: "confirm",
+      target: { platform: "reddit", path: "/generate?sub=pics&postId=abc" },
+      isReplacing: true,
+    }
   );
 });
 
