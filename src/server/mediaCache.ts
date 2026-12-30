@@ -118,9 +118,54 @@ export const storeImageIfAllowed = async ({
   if (!(await budgetGuard.canStore(store, bytes.byteLength, now))) {
     return false;
   }
-  await store.put(key, bytes, { httpMetadata: { contentType: type } });
-  budgetGuard.recordWrite(bytes.byteLength);
+  const put = await store.put(key, bytes, { httpMetadata: { contentType: type } });
+  if (put === null) {
+    return false;
+  }
+  budgetGuard.recordWrite(put?.size ?? bytes.byteLength);
   return true;
+};
+
+// Best-effort gated video write to R2 MEDIA: avoids trusting a 206 range's
+// Content-Length, verifies the full 200 response's size before storing, and
+// records the actual bytes written for both known-length and lengthless replies.
+export const storeVideoIfAllowed = async ({
+  store,
+  key,
+  playback,
+  maxBytes,
+  isRateLimited,
+  budgetGuard,
+  fetchFull,
+  typeOf,
+  fallback,
+  now,
+}: {
+  store: Pick<R2Bucket, "list" | "put">;
+  key: string;
+  playback: Pick<Response, "status" | "headers">;
+  maxBytes: number;
+  isRateLimited: () => Promise<boolean>;
+  budgetGuard: MediaBudgetGuard;
+  fetchFull: () => Promise<Response | null>;
+  typeOf: (response: Response) => string | null;
+  fallback: (response: Response) => Promise<ArrayBuffer | null>;
+  now?: number;
+}): Promise<boolean> => {
+  if (await isRateLimited()) {
+    return false;
+  }
+  const playbackLength = playback.status === 200 ? declaredLength(playback.headers) : null;
+  if (!(await budgetGuard.canStore(store, playbackLength ?? 1, now))) {
+    return false;
+  }
+  const full = await fetchFull();
+  const type = full ? typeOf(full) : null;
+  if (!full?.ok || full.status !== 200 || !type) {
+    await full?.body?.cancel().catch(() => undefined);
+    return false;
+  }
+  return storeUpstream(store, key, full, type, maxBytes, () => fallback(full), budgetGuard, now);
 };
 
 export type ByteRange = { offset: number; length?: number } | { suffix: number };
@@ -226,12 +271,14 @@ export const declaredLength = (headers: Headers) => {
 // known; otherwise `fallback` reads it (capped) first. Empty bodies are
 // never stored, since a bad reply would then stick for 30 days.
 export const storeUpstream = async (
-  store: R2Bucket,
+  store: Pick<R2Bucket, "list" | "put">,
   key: string,
   upstream: Response,
   type: string,
   maxBytes: number,
-  fallback: () => Promise<ArrayBuffer | null>
+  fallback: () => Promise<ArrayBuffer | null>,
+  budgetGuard?: MediaBudgetGuard,
+  now?: number
 ) => {
   const declared = declaredLength(upstream.headers);
   const httpMetadata = { contentType: type };
@@ -240,18 +287,33 @@ export const storeUpstream = async (
       await upstream.body.cancel();
       return false;
     }
+    if (budgetGuard && !(await budgetGuard.canStore(store, declared, now))) {
+      await upstream.body.cancel();
+      return false;
+    }
     const fixed = new FixedLengthStream(declared);
     const [put] = await Promise.all([
       store.put(key, fixed.readable, { httpMetadata }),
       upstream.body.pipeTo(fixed.writable),
     ]);
-    return put !== null;
+    if (put === null) {
+      return false;
+    }
+    budgetGuard?.recordWrite(put?.size ?? declared);
+    return true;
   }
   const bytes = await fallback();
-  if (!bytes || bytes.byteLength === 0) {
+  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
     return false;
   }
-  await store.put(key, bytes, { httpMetadata });
+  if (budgetGuard && !(await budgetGuard.canStore(store, bytes.byteLength, now))) {
+    return false;
+  }
+  const put = await store.put(key, bytes, { httpMetadata });
+  if (put === null) {
+    return false;
+  }
+  budgetGuard?.recordWrite(put?.size ?? bytes.byteLength);
   return true;
 };
 

@@ -27,7 +27,7 @@ import {
   parseRange,
   resolveRange,
   storeImageIfAllowed,
-  storeUpstream,
+  storeVideoIfAllowed,
   unsatisfiableResponse,
 } from "../../server/mediaCache";
 import { USER_AGENT } from "../../server/reddit";
@@ -174,19 +174,19 @@ const serve = async (context: APIContext, target: URL) => {
     await upstream.body?.cancel().catch(() => undefined);
     return new Response("Upstream media too large", { status: 502, headers: NOT_CACHED });
   }
-  if (
-    store &&
-    !storing.has(key) &&
-    !(await limitVisitor("VIDEO_STORE_LIMIT", context)) &&
-    (await mediaBudget.canStore(store, declared ?? MAX_IMAGE_BYTES))
-  ) {
-    const job = storeVideo(store, key, target, maxBytes)
-      .then((stored) => {
-        if (stored && declared !== null) {
-          mediaBudget.recordWrite(declared);
-        }
-        return stored;
-      })
+  if (store && !storing.has(key)) {
+    const job = storeVideoIfAllowed({
+      store,
+      key,
+      playback: upstream,
+      maxBytes,
+      isRateLimited: async () => Boolean(await limitVisitor("VIDEO_STORE_LIMIT", context)),
+      budgetGuard: mediaBudget,
+      fetchFull: () => fetchUpstream(target, true, null),
+      typeOf: (response) => typeOf(response, target),
+      fallback: (response) => readLimitedBody(response, MAX_IMAGE_BYTES),
+    })
+      .catch(() => false)
       .finally(() => storing.delete(key));
     storing.set(key, job);
     waitUntil(job);
@@ -243,18 +243,6 @@ const fillEdge = async (store: R2Bucket, key: string, cacheUrl: string) => {
   if (object) {
     await caches.default.put(new Request(cacheUrl), objectResponse(object, null, "r2")).catch(() => undefined);
   }
-};
-
-const storeVideo = async (store: R2Bucket, key: string, target: URL, maxBytes: number) => {
-  const upstream = await fetchUpstream(target, true, null);
-  const type = upstream ? typeOf(upstream, target) : null;
-  if (!upstream?.ok || upstream.status !== 200 || !type) {
-    await upstream?.body?.cancel().catch(() => undefined);
-    return false;
-  }
-  return storeUpstream(store, key, upstream, type, maxBytes, () => readLimitedBody(upstream, MAX_IMAGE_BYTES)).catch(
-    () => false
-  );
 };
 
 // An upstream reply as ours, keeping its status and range.
