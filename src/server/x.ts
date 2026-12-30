@@ -415,11 +415,23 @@ const fetchFxRaw = async (
 ): Promise<RawFetch> => {
   const order: ("fx_v2" | "fx_v1")[] =
     preferred === "fx_v1" ? ["fx_v1", "fx_v2"] : ["fx_v2", "fx_v1"];
+  let notFound: UpstreamError | undefined;
   for (const source of order) {
-    const data = await fetchFxSource(id, source);
-    if (data) {
-      return { data, source };
+    try {
+      const data = await fetchFxSource(id, source);
+      if (data) {
+        return { data, source };
+      }
+    } catch (error) {
+      if (error instanceof UpstreamError && error.status === 404) {
+        notFound = error;
+        continue;
+      }
+      throw error;
     }
+  }
+  if (notFound) {
+    throw notFound;
   }
   throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
 };

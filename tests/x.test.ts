@@ -334,6 +334,7 @@ test("falls back from fx_v1 to fx_v2 once for a parent available only on v2", as
     screen_name: "ines",
     avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
   };
+  let parentV1Status = 500;
   const asked: string[] = [];
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
@@ -357,7 +358,7 @@ test("falls back from fx_v1 to fx_v2 once for a parent available only on v2", as
       });
     }
     if (url.pathname === "/status/199") {
-      return Response.json({}, { status: 500 });
+      return Response.json({}, { status: parentV1Status });
     }
     if (url.pathname === "/2/status/199") {
       return Response.json({
@@ -383,17 +384,32 @@ test("falls back from fx_v1 to fx_v2 once for a parent available only on v2", as
     return Response.json({}, { status: 404 });
   };
 
-  const post = await fetchXPost("200");
-  assert.equal(post.html, "<p>child on v1</p>");
-  assert.equal(post.parent?.html, "<p>parent on v2</p>");
-  assert.equal(post.parent?.parent?.html, "<p>grandparent on v2</p>");
+  for (const status of [500, 404]) {
+    parentV1Status = status;
+    asked.length = 0;
+    const post = await fetchXPost("200");
+    assert.equal(post.html, "<p>child on v1</p>");
+    assert.equal(post.parent?.html, "<p>parent on v2</p>");
+    assert.equal(post.parent?.parent?.html, "<p>grandparent on v2</p>");
+    assert.deepEqual(asked, [
+      "https://cdn.syndication.twimg.com/tweet-result",
+      "https://api.fxtwitter.com/2/status/200",
+      "https://api.fxtwitter.com/status/200",
+      "https://api.fxtwitter.com/status/199",
+      "https://api.fxtwitter.com/2/status/199",
+      "https://api.fxtwitter.com/2/status/198",
+    ]);
+  }
+
+  asked.length = 0;
+  await assert.rejects(
+    fetchXPost("404"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 404,
+  );
   assert.deepEqual(asked, [
     "https://cdn.syndication.twimg.com/tweet-result",
-    "https://api.fxtwitter.com/2/status/200",
-    "https://api.fxtwitter.com/status/200",
-    "https://api.fxtwitter.com/status/199",
-    "https://api.fxtwitter.com/2/status/199",
-    "https://api.fxtwitter.com/2/status/198",
+    "https://api.fxtwitter.com/2/status/404",
+    "https://api.fxtwitter.com/status/404",
   ]);
 });
 
