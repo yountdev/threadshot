@@ -399,24 +399,29 @@ interface RawFetch {
   source: XSource;
 }
 
+const fetchFxSource = async (id: string, source: "fx_v2" | "fx_v1"): Promise<RawPost | undefined> => {
+  if (source === "fx_v2") {
+    const v2 = (await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id))?.status;
+    return v2 && rawOfFx(v2);
+  }
+  const tweet = statusOfFxTweet((await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id))?.tweet);
+  return tweet && rawOfFx(tweet);
+};
+
 const fetchFxRaw = async (
   id: string,
   preferred: "fx_v2" | "fx_v1" = "fx_v2",
   xStatus?: number,
 ): Promise<RawFetch> => {
-  if (preferred !== "fx_v1") {
-    const v2 = (await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id))?.status;
-    const data = v2 && rawOfFx(v2);
+  const order: ("fx_v2" | "fx_v1")[] =
+    preferred === "fx_v1" ? ["fx_v1", "fx_v2"] : ["fx_v2", "fx_v1"];
+  for (const source of order) {
+    const data = await fetchFxSource(id, source);
     if (data) {
-      return { data, source: "fx_v2" };
+      return { data, source };
     }
   }
-  const tweet = statusOfFxTweet((await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id))?.tweet);
-  const data = tweet && rawOfFx(tweet);
-  if (!data) {
-    throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
-  }
-  return { data, source: "fx_v1" };
+  throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
 };
 
 const fetchRaw = async (id: string, preferred: XSource = "syndication"): Promise<RawFetch> => {
