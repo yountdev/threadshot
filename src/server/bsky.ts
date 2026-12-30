@@ -1,4 +1,5 @@
 import { escapeHtml } from "../lib/escapeHtml.ts";
+import { BSKY_ACTOR, BSKY_RKEY } from "../lib/links.ts";
 import type { BskyThread } from "../types/bsky";
 import type { XAuthor, XLinkCard, XMedia, XPost } from "../types/x";
 import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
@@ -10,9 +11,7 @@ const TIMEOUT_MS = 5000;
 const PARENT_HEIGHT = 3;
 export const MAX_REPLIES = 100;
 
-// A handle (alice.bsky.social) or a DID, then the post's record key.
-export const BSKY_ACTOR = /^(?:did:(?:plc|web):[a-zA-Z0-9._:%-]{1,200}|[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,10})$/;
-export const BSKY_RKEY = /^[a-zA-Z0-9._~-]{1,64}$/;
+export { BSKY_ACTOR, BSKY_RKEY };
 
 // Accounts that asked to be hidden from people who aren't signed in.
 const LOGGED_OUT_HIDDEN = "!no-unauthenticated";

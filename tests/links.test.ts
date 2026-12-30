@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  BSKY_ACTOR,
+  BSKY_RKEY,
   bskyRefFrom,
   editorTargetFor,
   editorTargetInText,
   mastodonTargetInText,
 } from "../src/lib/links.ts";
+import {
+  BSKY_ACTOR as SERVER_BSKY_ACTOR,
+  BSKY_RKEY as SERVER_BSKY_RKEY,
+} from "../src/server/bsky.ts";
 
 const path = (link: string, ownHost?: string) =>
   editorTargetFor(new URL(link), ownHost)?.path ?? null;
@@ -76,6 +82,54 @@ test("Bluesky links accept percent-encoded DIDs and post subpaths", () => {
   );
   assert.equal(
     bskyRefFrom(new URL("https://bsky.app/profile/alice.bsky.social%2Ffoo/post/3kxyz")),
+    null
+  );
+});
+
+test("Bluesky actor and rkey validation matches the API on invalid handles and lengths", () => {
+  assert.equal(BSKY_ACTOR, SERVER_BSKY_ACTOR);
+  assert.equal(BSKY_RKEY, SERVER_BSKY_RKEY);
+
+  const label63 = "a".repeat(63);
+  const label64 = "a".repeat(64);
+  const did200 = `did:plc:${"a".repeat(200)}`;
+  const did201 = `did:plc:${"a".repeat(201)}`;
+  const elevenLabels = "a.b.c.d.e.f.g.h.i.j.k";
+  const twelveLabels = "a.b.c.d.e.f.g.h.i.j.k.l";
+
+  const cases: { segment: string; valid: boolean }[] = [
+    { segment: "alice.bsky.social", valid: true },
+    { segment: `${label63}.example`, valid: true },
+    { segment: elevenLabels, valid: true },
+    { segment: did200, valid: true },
+    { segment: encodeURIComponent(did200), valid: true },
+    { segment: "alice_test.example", valid: false },
+    { segment: "alice.bsky_social", valid: false },
+    { segment: "alice", valid: false },
+    { segment: `${label64}.example`, valid: false },
+    { segment: `alice.${label64}`, valid: false },
+    { segment: twelveLabels, valid: false },
+    { segment: did201, valid: false },
+    { segment: encodeURIComponent(did201), valid: false },
+  ];
+
+  for (const { segment, valid } of cases) {
+    const decoded = decodeURIComponent(segment).toLowerCase();
+    assert.equal(SERVER_BSKY_ACTOR.test(decoded), valid, `server actor: ${segment}`);
+    const ref = bskyRefFrom(new URL(`https://bsky.app/profile/${segment}/post/3kxyz`));
+    assert.equal(ref, valid ? `${decoded}/3kxyz` : null, `client actor: ${segment}`);
+  }
+
+  assert.equal(
+    editorTargetInText("https://bsky.app/profile/alice_test.example/post/3kxyz"),
+    null
+  );
+  assert.equal(
+    bskyRefFrom(new URL(`https://bsky.app/profile/alice.bsky.social/post/${"a".repeat(64)}`)),
+    `alice.bsky.social/${"a".repeat(64)}`
+  );
+  assert.equal(
+    bskyRefFrom(new URL(`https://bsky.app/profile/alice.bsky.social/post/${"a".repeat(65)}`)),
     null
   );
 });

@@ -16,8 +16,12 @@ const HN_HOSTS = /^(?:news\.)?ycombinator\.com$/i;
 const HN_ITEM_ID = /^\d{1,10}$/;
 
 const BSKY_HOSTS = /^(?:www\.)?bsky\.app$/i;
-const BSKY_ACTOR = /^(?:did:(?:plc|web):[\w.:%-]+|[\w-]+(?:\.[\w-]+)+)$/i;
-const BSKY_POST_PATH = /^\/profile\/([^/]+)\/post\/([\w.~-]{1,64})(?:\/|$)/;
+// A handle (alice.bsky.social) or a DID, then the post's record key.
+// Shared with the Bluesky API and /profile/[actor]/post/[rkey] route.
+export const BSKY_ACTOR =
+  /^(?:did:(?:plc|web):[a-zA-Z0-9._:%-]{1,200}|[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,10})$/;
+export const BSKY_RKEY = /^[a-zA-Z0-9._~-]{1,64}$/;
+const BSKY_POST_PATH = /^\/profile\/([^/]+)\/post\/([^/]+)(?:\/|$)/;
 
 const REDDIT_POST_PATH = /^\/r\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
 const REDDIT_USER_POST_PATH = /^\/u(?:ser)?\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
@@ -59,11 +63,13 @@ export const bskyRefFrom = (url: URL, ownHost?: string): string | null => {
   }
   let actor: string;
   try {
-    actor = decodeURIComponent(match[1]);
+    actor = decodeURIComponent(match[1]).toLowerCase();
   } catch {
     return null;
   }
-  return BSKY_ACTOR.test(actor) ? `${actor.toLowerCase()}/${match[2]}` : null;
+  return BSKY_ACTOR.test(actor) && BSKY_RKEY.test(match[2])
+    ? `${actor}/${match[2]}`
+    : null;
 };
 
 export interface LinkTarget {
