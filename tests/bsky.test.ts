@@ -342,7 +342,11 @@ test("threadOf maps Tenor GIF external embeds to gif media with ww/hh dimensions
   assert.equal(thread.replies[0].card, undefined);
 
   assert.deepEqual(thread.replies[1].media, []);
-  assert.equal(thread.replies[1].card, undefined);
+  assert.deepEqual(thread.replies[1].card, {
+    title: "Clip",
+    domain: "media.tenor.com",
+    image: undefined,
+  });
 });
 
 test("threadOf drops hidden, blocked and signed-in-only replies, and caps the rest", () => {

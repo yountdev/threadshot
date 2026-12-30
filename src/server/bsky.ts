@@ -264,7 +264,7 @@ const mediaOf = (embed: EmbedView | undefined): XMedia[] => {
 
 const cardOf = (embed: EmbedView | undefined): XLinkCard | undefined => {
   const external = embed?.$type === "app.bsky.embed.external#view" ? embed.external : undefined;
-  if (!external?.uri || tenorUrl(external.uri)) {
+  if (!external?.uri) {
     return undefined;
   }
   let domain: string;
