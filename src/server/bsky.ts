@@ -57,6 +57,10 @@ interface ViewRecord {
   $type?: string;
   uri?: string;
   author?: ProfileView;
+  creator?: ProfileView;
+  displayName?: string;
+  name?: string;
+  record?: { name?: string };
   value?: PostRecord;
   embeds?: EmbedView[];
   indexedAt?: string;
@@ -183,6 +187,33 @@ const sizeOf = (aspect: EmbedView["aspectRatio"]) =>
     ? { width: aspect.width, height: aspect.height }
     : { width: 1, height: 1 };
 
+const positiveDimension = (value: string | null): number | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : undefined;
+};
+
+const tenorUrl = (uri: string | undefined): URL | undefined => {
+  if (!uri) {
+    return undefined;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(uri);
+  } catch {
+    return undefined;
+  }
+  return parsed.protocol === "https:" &&
+    parsed.hostname === "media.tenor.com" &&
+    !parsed.port &&
+    !parsed.username &&
+    !parsed.password
+    ? parsed
+    : undefined;
+};
+
 const mediaOf = (embed: EmbedView | undefined): XMedia[] => {
   if (!embed) {
     return [];
@@ -203,12 +234,37 @@ const mediaOf = (embed: EmbedView | undefined): XMedia[] => {
       ? [{ type: "video", url, ...sizeOf(embed.aspectRatio), alt: embed.alt?.trim() || undefined }]
       : [];
   }
+  // Bluesky attaches Tenor GIFs as external embeds on media.tenor.com with
+  // ww/hh query dimensions.
+  if (embed.$type === "app.bsky.embed.external#view") {
+    const tenor = tenorUrl(embed.external?.uri);
+    if (!tenor) {
+      return [];
+    }
+    const fallbackUrl = /\.mp4$/i.test(tenor.pathname) ? undefined : httpsUrl(embed.external?.uri);
+    const url = httpsUrl(embed.external?.thumb) ?? fallbackUrl;
+    if (!url) {
+      return [];
+    }
+    const dimensions = sizeOf({
+      width: positiveDimension(tenor.searchParams.get("ww")),
+      height: positiveDimension(tenor.searchParams.get("hh")),
+    });
+    return [
+      {
+        type: "gif",
+        url,
+        ...dimensions,
+        alt: embed.external?.title?.trim() || undefined,
+      },
+    ];
+  }
   return [];
 };
 
 const cardOf = (embed: EmbedView | undefined): XLinkCard | undefined => {
   const external = embed?.$type === "app.bsky.embed.external#view" ? embed.external : undefined;
-  if (!external?.uri) {
+  if (!external?.uri || tenorUrl(external.uri)) {
     return undefined;
   }
   let domain: string;
@@ -224,6 +280,39 @@ const cardOf = (embed: EmbedView | undefined): XLinkCard | undefined => {
   };
 };
 
+// Non-post record embeds (Starter Packs, Feeds, Lists, Labelers) render as
+// text-only link cards without 1.91:1 avatar cropping.
+const recordCardOf = (view: ViewRecord | undefined): XLinkCard | undefined => {
+  if (!view?.creator || isHidden(view.creator)) {
+    return undefined;
+  }
+  const creator = `@${view.creator.handle}`;
+  switch (view.$type) {
+    case "app.bsky.graph.defs#starterPackViewBasic":
+      return {
+        title: view.record?.name?.trim() || "Starter pack",
+        domain: `Starter pack by ${creator}`,
+      };
+    case "app.bsky.feed.defs#generatorView":
+      return {
+        title: view.displayName?.trim() || "Custom feed",
+        domain: `Feed by ${creator}`,
+      };
+    case "app.bsky.graph.defs#listView":
+      return {
+        title: view.name?.trim() || "List",
+        domain: `List by ${creator}`,
+      };
+    case "app.bsky.labeler.defs#labelerView":
+      return {
+        title: view.creator.displayName?.trim() || view.creator.handle,
+        domain: `Labeler by ${creator}`,
+      };
+    default:
+      return undefined;
+  }
+};
+
 // What a post shows besides its text. A quote with media keeps both.
 const attachmentsOf = (embed: EmbedView | undefined) => {
   const media = embed?.$type === "app.bsky.embed.recordWithMedia#view" ? embed.media : embed;
@@ -233,7 +322,7 @@ const attachmentsOf = (embed: EmbedView | undefined) => {
       : embed?.$type === "app.bsky.embed.recordWithMedia#view"
         ? embed.record?.record
         : undefined;
-  return { media: mediaOf(media), card: cardOf(media), quote };
+  return { media: mediaOf(media), card: cardOf(media) ?? recordCardOf(quote), quote };
 };
 
 // A quoted post shows its own pictures, but not what it quotes.
