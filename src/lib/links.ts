@@ -21,13 +21,20 @@ const BSKY_POST_PATH =
 const REDDIT_POST_PATH = /^\/r\/([\w-]+)\/comments\/(\w+)(?:\/[^/]*)?(?:\/(\w+))?/;
 const REDDIT_SHARE_PATH = /^\/r\/([\w-]+)\/s\/([\w-]+)/;
 
-// The post id in an x.com or twitter.com link, or null for anything else.
+// Redirect target for an X status pathname (/{user}/status/{id},
+// /i/web/status/{id}, /{user}/statuses/{id}, etc.), or null if invalid.
+export const xStatusRedirectPath = (pathname: string): string | null => {
+  const id = X_STATUS_PATH.exec(pathname)?.[1];
+  return id ? `/generate?${new URLSearchParams({ x: id })}` : null;
+};
+
+// The editor redirect path for an x.com or twitter.com link, or null.
 // `ownHost` is the host this page is served from (a preview or local copy).
-const xPostIdFrom = (url: URL, ownHost?: string): string | null =>
+const xRedirectPathFrom = (url: URL, ownHost?: string): string | null =>
   X_HOSTS.test(url.hostname) ||
   OWN_HOSTS.test(url.hostname) ||
   (ownHost !== undefined && url.host === ownHost)
-    ? (X_STATUS_PATH.exec(url.pathname)?.[1] ?? null)
+    ? xStatusRedirectPath(url.pathname)
     : null;
 
 // The item id in a news.ycombinator.com/item?id= link, or null. A story and a
@@ -61,11 +68,11 @@ export const editorTargetFor = (
   url: URL,
   ownHost?: string
 ): LinkTarget | null => {
-  const xPostId = xPostIdFrom(url, ownHost);
-  if (xPostId) {
+  const xPath = xRedirectPathFrom(url, ownHost);
+  if (xPath) {
     return {
       platform: "x",
-      path: `/generate?${new URLSearchParams({ x: xPostId })}`,
+      path: xPath,
     };
   }
   const hnId = hnItemIdFrom(url, ownHost);
