@@ -23,7 +23,7 @@ import {
   SWEEP_GRACE_MS,
 } from "../src/server/shareCleanup.ts";
 import { DAY_MS } from "../src/lib/time.ts";
-import { heldKey, preservedKey, shareKey, SHARE_TTL_MS } from "../src/server/sharesCore.ts";
+import { heldKey, preservedKey, SHARE_MAX_PARTS, shareKey, SHARE_TTL_MS } from "../src/server/sharesCore.ts";
 
 const NOW = Date.UTC(2026, 11, 1, 4, 17);
 const OLD = new Date(NOW - 2 * SWEEP_GRACE_MS);
@@ -98,7 +98,7 @@ const setup = () => {
   const putObject = (key: string, data: string, uploaded = OLD, contentType = "image/png") => {
     objects.set(key, { bytes: textBytes(data), contentType, uploaded });
   };
-  const calls = { head: 0, get: 0, put: 0 };
+  const calls = { head: 0, get: 0, put: 0, list: 0 };
 
   const store: ShareStore & ShareCleanupBucket = {
     async head(key: string) {
@@ -134,6 +134,7 @@ const setup = () => {
       }
     },
     async list(options: { prefix: string; startAfter?: string; limit: number }) {
+      calls.list++;
       const sorted = [...objects.keys()]
         .filter((key) => key.startsWith(options.prefix))
         .filter((key) => options.startAfter === undefined || key > options.startAfter)
@@ -502,4 +503,72 @@ test("duplicate child-safety reports skip R2 copies and quarantineShareImages ch
   assert.equal(t.calls.put, 2);
   assert.equal(t.readText(heldKey(A, 1)), "img-1");
   assert.equal(t.readText(heldKey(A, 2)), "img-2");
+});
+
+test("backfillHeld uses a single prefix listing so 20-part shares complete without deadlocking", async () => {
+  // 1. A fully copied 20-part share with quarantined = 0 is marked quarantined = 1
+  //    in a single run with zero head/get/put calls.
+  const t1 = setup();
+  t1.seedShare({ id: A, status: "held", parts: SHARE_MAX_PARTS, reports: 1, quarantined: 0 });
+  t1.seedReport("r-full-20", A, "child-safety");
+  for (let p = 1; p <= SHARE_MAX_PARTS; p++) {
+    t1.putObject(heldKey(A, p), `held-${p}`);
+  }
+
+  const budget1 = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
+  budget1.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
+  await cleanupShares(t1.store, t1.db, null, NOW, budget1);
+
+  assert.equal(t1.getShare(A)?.quarantined, 1);
+  assert.equal(t1.calls.head, 0);
+  assert.equal(t1.calls.get, 0);
+  assert.equal(t1.calls.put, 0);
+  // 1 list for backfillHeld + 3 lists for the three orphan sweeps.
+  assert.equal(t1.calls.list, 4);
+  assert.ok(budget1.remaining >= THUMBNAIL_RESERVED_SUBREQUESTS);
+
+  // 2. An uncopied 20-part share chunks across runs without re-heading earlier
+  //    parts, reaches part 20, and marks quarantined = 1 while keeping sweeps alive.
+  const t2 = setup();
+  t2.seedShare({ id: B, status: "held", parts: SHARE_MAX_PARTS, reports: 1, quarantined: 0 });
+  t2.seedReport("r-uncopied-20", B, "child-safety");
+  for (let p = 1; p <= SHARE_MAX_PARTS; p++) {
+    t2.putObject(shareKey(B, p), `part-${p}`);
+  }
+  const orphanHeld = "xhaaaaaa";
+  t2.putObject(heldKey(orphanHeld, 1), "orphan", OLD);
+
+  let runs = 0;
+  while (t2.getShare(B)?.quarantined === 0 && runs < 10) {
+    runs++;
+    const budget = new SubrequestBudget(CRON_SUBREQUEST_LIMIT);
+    budget.reserve(THUMBNAIL_RESERVED_SUBREQUESTS);
+    const result = await cleanupShares(t2.store, t2.db, null, NOW, budget);
+    if (runs === 1) {
+      assert.equal(result.orphans, 1);
+      assert.equal(t2.objects.has(heldKey(orphanHeld, 1)), false);
+    }
+    assert.ok(budget.remaining >= THUMBNAIL_RESERVED_SUBREQUESTS);
+  }
+
+  assert.equal(t2.getShare(B)?.quarantined, 1);
+  assert.ok(runs > 1 && runs <= 6, `expected chunked completion in <= 6 runs, got ${runs}`);
+  assert.equal(t2.calls.head, 0);
+  assert.equal(t2.calls.get, SHARE_MAX_PARTS);
+  assert.equal(t2.calls.put, SHARE_MAX_PARTS);
+  for (let p = 1; p <= SHARE_MAX_PARTS; p++) {
+    assert.equal(t2.readText(heldKey(B, p)), `part-${p}`);
+  }
+
+  // Subsequent run skips the now-quarantined 20-part share completely.
+  t2.calls.head = 0;
+  t2.calls.get = 0;
+  t2.calls.put = 0;
+  t2.calls.list = 0;
+  await cleanupShares(t2.store, t2.db, null, NOW);
+  assert.equal(t2.calls.head, 0);
+  assert.equal(t2.calls.get, 0);
+  assert.equal(t2.calls.put, 0);
+  // Only the 3 orphan sweeps call list; backfillHeld makes 0 R2 calls.
+  assert.equal(t2.calls.list, 3);
 });

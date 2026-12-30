@@ -118,17 +118,37 @@ const backfillHeld = async (
   let exhausted = false;
   for (const row of rows) {
     const parts = partCount(row.parts);
-    let allHeld = true;
-    for (let part = 1; part <= parts; part++) {
+    // For multi-part shares, a single prefix list (1 subrequest) discovers all
+    // already-held parts at once so shares up to SHARE_MAX_PARTS (20) never
+    // stall re-checking earlier parts against BACKFILL_SUBREQUEST_LIMIT.
+    let existingHeld: Set<string> | null = null;
+    let listingTruncated = false;
+    if (parts > 2) {
       // Keep 1 subrequest reserved for the final D1 quarantined = 1 update.
       if (!canSpend(2) || !trySpend(1)) {
-        allHeld = false;
-        exhausted = true;
         break;
       }
-      const existing = await bucket.head(heldKey(row.id, part));
-      if (existing) {
+      const listing = await bucket.list({ prefix: heldKey(row.id, 1), limit: BATCH });
+      existingHeld = new Set(listing.objects.map((object) => object.key));
+      listingTruncated = listing.truncated;
+    }
+    let allHeld = true;
+    for (let part = 1; part <= parts; part++) {
+      const targetKey = heldKey(row.id, part);
+      if (existingHeld?.has(targetKey)) {
         continue;
+      }
+      if (!existingHeld || listingTruncated) {
+        // Keep 1 subrequest reserved for the final D1 quarantined = 1 update.
+        if (!canSpend(2) || !trySpend(1)) {
+          allHeld = false;
+          exhausted = true;
+          break;
+        }
+        const existing = await bucket.head(targetKey);
+        if (existing) {
+          continue;
+        }
       }
       if (!canSpend(3) || !trySpend(1)) {
         allHeld = false;
@@ -146,7 +166,7 @@ const backfillHeld = async (
         break;
       }
       const bytes = await new Response(source.body).arrayBuffer();
-      await bucket.put(heldKey(row.id, part), bytes, {
+      await bucket.put(targetKey, bytes, {
         httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
       });
       copied++;
