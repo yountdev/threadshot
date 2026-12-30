@@ -30,6 +30,9 @@ export const BATCH = 1000;
 // delete to at most 1,000 keys (1 subrequest).
 export const ROW_BATCH = Math.floor(BATCH / SHARE_MAX_PARTS);
 export const SWEEP_PAGES = 2;
+// Caps nightly held/ backfill so the three orphan sweeps always retain budget
+// without altering the caller's SubrequestBudget reservation.
+export const BACKFILL_SUBREQUEST_LIMIT = 12;
 // Leaves keys alone while an upload may still be in flight.
 export const SWEEP_GRACE_MS = HOUR_MS;
 export const SWEEP_CURSOR_KEY = "share-cleanup:after";
@@ -84,49 +87,160 @@ const backfillHeld = async (
   if (!bucket.head || !bucket.get || !bucket.put) {
     return 0;
   }
-  if (budget && !budget.trySpend(1)) {
+  let localUsed = 0;
+  const canSpend = (count = 1) =>
+    localUsed + count <= BACKFILL_SUBREQUEST_LIMIT && (!budget || budget.canSpend(count));
+  const trySpend = (count = 1) => {
+    if (!canSpend(count)) {
+      return false;
+    }
+    if (budget && !budget.trySpend(count)) {
+      return false;
+    }
+    localUsed += count;
+    return true;
+  };
+  if (!trySpend(1)) {
     return 0;
   }
   const rows = (
     await db
       .prepare(
         `SELECT id, parts FROM shares
-         WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}
+         WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL} AND quarantined = 0
+         ORDER BY id
          LIMIT ?`
       )
       .bind(ROW_BATCH)
       .all<Row>()
   ).results;
   let copied = 0;
+  const quarantinedIds: string[] = [];
+  const missingSourceIds: string[] = [];
+  let exhausted = false;
+
   for (const row of rows) {
     const parts = partCount(row.parts);
-    for (let part = 1; part <= parts; part++) {
-      if (budget && !budget.trySpend(1)) {
-        return copied;
+    let allHeld = true;
+    let missingSource = false;
+
+    if (parts > 2) {
+      // List existing held/ parts in 1 subrequest so multi-part shares (up to
+      // SHARE_MAX_PARTS = 20) can skip already-copied parts and chunk across runs.
+      // Reserve 1 subrequest for the final D1 status update.
+      if (!canSpend(2) || !trySpend(1)) {
+        allHeld = false;
+        exhausted = true;
+      } else {
+        const heldListing = await bucket.list({ prefix: heldKey(row.id, 1), limit: BATCH });
+        const existingHeld = new Set(heldListing.objects.map((object) => object.key));
+        const missingParts: number[] = [];
+        for (let part = 1; part <= parts; part++) {
+          if (!existingHeld.has(heldKey(row.id, part))) {
+            missingParts.push(part);
+          }
+        }
+        let existingSources: Set<string> | null = null;
+        if (missingParts.length > 2) {
+          if (!canSpend(2) || !trySpend(1)) {
+            allHeld = false;
+            exhausted = true;
+          } else {
+            const sourceListing = await bucket.list({ prefix: shareKey(row.id, 1), limit: BATCH });
+            existingSources = new Set(sourceListing.objects.map((object) => object.key));
+          }
+        }
+        if (!exhausted) {
+          for (const part of missingParts) {
+            if (existingSources && !existingSources.has(shareKey(row.id, part))) {
+              allHeld = false;
+              missingSource = true;
+              continue;
+            }
+            // Need get + put + 1 reserved for the final D1 status update.
+            if (!canSpend(3) || !trySpend(1)) {
+              allHeld = false;
+              exhausted = true;
+              break;
+            }
+            const source = await bucket.get(shareKey(row.id, part));
+            if (!source) {
+              allHeld = false;
+              missingSource = true;
+              continue;
+            }
+            if (!trySpend(1)) {
+              allHeld = false;
+              exhausted = true;
+              break;
+            }
+            const bytes = await new Response(source.body).arrayBuffer();
+            await bucket.put(heldKey(row.id, part), bytes, {
+              httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
+            });
+            copied++;
+          }
+        }
       }
-      const existing = await bucket.head(heldKey(row.id, part));
-      if (existing) {
-        continue;
+    } else {
+      for (let part = 1; part <= parts; part++) {
+        // Keep 1 subrequest reserved for the final D1 status update.
+        if (!canSpend(2) || !trySpend(1)) {
+          allHeld = false;
+          exhausted = true;
+          break;
+        }
+        const existing = await bucket.head(heldKey(row.id, part));
+        if (existing) {
+          continue;
+        }
+        if (!canSpend(3) || !trySpend(1)) {
+          allHeld = false;
+          exhausted = true;
+          break;
+        }
+        const source = await bucket.get(shareKey(row.id, part));
+        if (!source) {
+          allHeld = false;
+          missingSource = true;
+          continue;
+        }
+        if (!trySpend(1)) {
+          allHeld = false;
+          exhausted = true;
+          break;
+        }
+        const bytes = await new Response(source.body).arrayBuffer();
+        await bucket.put(heldKey(row.id, part), bytes, {
+          httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
+        });
+        copied++;
       }
-      if (budget && !budget.canSpend(2)) {
-        return copied;
-      }
-      if (budget && !budget.trySpend(1)) {
-        return copied;
-      }
-      const source = await bucket.get(shareKey(row.id, part));
-      if (!source) {
-        continue;
-      }
-      if (budget && !budget.trySpend(1)) {
-        return copied;
-      }
-      const bytes = await new Response(source.body).arrayBuffer();
-      await bucket.put(heldKey(row.id, part), bytes, {
-        httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
-      });
-      copied++;
     }
+
+    if (!exhausted) {
+      if (allHeld) {
+        quarantinedIds.push(row.id);
+      } else if (missingSource) {
+        missingSourceIds.push(row.id);
+      }
+    }
+    if (exhausted) {
+      break;
+    }
+  }
+
+  const completedIds = [...quarantinedIds, ...missingSourceIds];
+  if (completedIds.length > 0 && trySpend(1)) {
+    await db
+      .prepare(
+        `UPDATE shares
+         SET quarantined = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN 1 ELSE 2 END
+         WHERE id IN (SELECT value FROM json_each(?))
+         RETURNING id`
+      )
+      .bind(JSON.stringify(quarantinedIds), JSON.stringify(completedIds))
+      .all<{ id: string }>();
   }
   return copied;
 };
