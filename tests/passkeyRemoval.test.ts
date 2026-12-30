@@ -43,10 +43,15 @@ const setup = () => {
   };
 
   let batchCalls = 0;
+  let standaloneRunCalls = 0;
+  let inBatch = false;
   const db = {
     prepare: (sql: string) => ({
       bind: (...values: unknown[]): PasskeyRemovalStatement => ({
         async run() {
+          if (!inBatch) {
+            standaloneRunCalls += 1;
+          }
           const { changes } = sqlite.prepare(sql).run(...(values as never[]));
           return { meta: { changes: Number(changes) } };
         },
@@ -54,11 +59,21 @@ const setup = () => {
     }),
     async batch(statements: PasskeyRemovalStatement[]) {
       batchCalls += 1;
-      const results = [];
-      for (const statement of statements) {
-        results.push(await statement.run());
+      sqlite.exec("BEGIN");
+      inBatch = true;
+      try {
+        const results = [];
+        for (const statement of statements) {
+          results.push(await statement.run());
+        }
+        sqlite.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      } finally {
+        inBatch = false;
       }
-      return results;
     },
   };
 
@@ -78,6 +93,7 @@ const setup = () => {
     ).map((row) => row.key_hash);
 
   return {
+    sqlite,
     db,
     addPasskey,
     addSession,
@@ -87,6 +103,9 @@ const setup = () => {
     shortcutKeys,
     get batchCalls() {
       return batchCalls;
+    },
+    get standaloneRunCalls() {
+      return standaloneRunCalls;
     },
   };
 };
@@ -116,6 +135,7 @@ test("a winning passkey delete revokes other sessions and shortcut keys while ke
   const removed = await removePasskey(harness.db, "u1", "pk-1", "sess-current");
   assert.equal(removed, true);
   assert.equal(harness.batchCalls, 1);
+  assert.equal(harness.standaloneRunCalls, 0);
   assert.deepEqual(harness.passkeys("u1"), ["pk-2"]);
   assert.deepEqual(harness.sessions("u1"), ["sess-current"]);
   assert.deepEqual(harness.shortcutKeys("u1"), []);
@@ -144,7 +164,8 @@ test("a losing concurrent passkey delete preserves other sessions and shortcut k
 
   const removedByLoser = await removePasskey(harness.db, "u1", "pk-2", "sess-b");
   assert.equal(removedByLoser, false);
-  assert.equal(harness.batchCalls, 1);
+  assert.equal(harness.batchCalls, 2);
+  assert.equal(harness.standaloneRunCalls, 0);
   assert.deepEqual(harness.passkeys("u1"), ["pk-2"]);
   assert.deepEqual(harness.sessions("u1"), ["sess-a", "sess-c"]);
   assert.deepEqual(harness.shortcutKeys("u1"), ["key-2"]);
@@ -165,29 +186,37 @@ test("a concurrent duplicate delete of the same passkey skips revocations on the
   harness.addShortcutKey("key-2", "u1");
 
   assert.equal(await removePasskey(harness.db, "u1", "pk-1", "sess-b"), false);
-  assert.equal(harness.batchCalls, 1);
+  assert.equal(harness.batchCalls, 2);
+  assert.equal(harness.standaloneRunCalls, 0);
   assert.deepEqual(harness.passkeys("u1"), ["pk-2", "pk-3"]);
   assert.deepEqual(harness.sessions("u1"), ["sess-a", "sess-c"]);
   assert.deepEqual(harness.shortcutKeys("u1"), ["key-2"]);
 });
 
-test("a failure in the revocation batch surfaces an error instead of reporting success", async () => {
+test("a forced failure during revocation rolls back the batch and leaves the passkey present", async () => {
   const harness = setup();
   harness.addPasskey("pk-1", "u1");
   harness.addPasskey("pk-2", "u1");
   harness.addSession("sess-a", "u1");
   harness.addSession("sess-b", "u1");
+  harness.addShortcutKey("key-1", "u1");
 
-  const failingDb = {
-    prepare: harness.db.prepare,
-    async batch() {
-      throw new Error("D1 unavailable");
-    },
-  };
+  // Force the shortcut-key revocation statement to fail after session revocation runs.
+  harness.sqlite.exec(`
+    CREATE TRIGGER fail_shortcut_key_revocation
+    BEFORE DELETE ON shortcut_keys
+    BEGIN
+      SELECT RAISE(ABORT, 'shortcut key revocation failed');
+    END;
+  `);
 
   await assert.rejects(
-    removePasskey(failingDb, "u1", "pk-1", "sess-a"),
-    /D1 unavailable/
+    removePasskey(harness.db, "u1", "pk-1", "sess-a"),
+    /shortcut key revocation failed/
   );
-  assert.deepEqual(harness.passkeys("u1"), ["pk-2"]);
+  assert.equal(harness.batchCalls, 1);
+  assert.equal(harness.standaloneRunCalls, 0);
+  assert.deepEqual(harness.passkeys("u1"), ["pk-1", "pk-2"]);
+  assert.deepEqual(harness.sessions("u1"), ["sess-a", "sess-b"]);
+  assert.deepEqual(harness.shortcutKeys("u1"), ["key-1"]);
 });
