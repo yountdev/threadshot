@@ -25,7 +25,14 @@ import {
   SWEEP_GRACE_MS,
 } from "../src/server/shareCleanup.ts";
 import { DAY_MS } from "../src/lib/time.ts";
-import { heldKey, preservedKey, shareKey, SHARE_MAX_PARTS, SHARE_TTL_MS } from "../src/server/sharesCore.ts";
+import {
+  heldKey,
+  preservedKey,
+  REMOVED_KEEP_MS,
+  shareKey,
+  SHARE_MAX_PARTS,
+  SHARE_TTL_MS,
+} from "../src/server/sharesCore.ts";
 
 const NOW = Date.UTC(2026, 11, 1, 4, 17);
 const OLD = new Date(NOW - 2 * SWEEP_GRACE_MS);
@@ -196,7 +203,14 @@ const setup = () => {
     return row ? { ...row } : undefined;
   };
 
-  return { sqlite, db, store, objects, calls, putObject, seedShare, seedReport, readText, getShare };
+  const getPreservedPrefix = (id: string) => {
+    const row = sqlite.prepare("SELECT preserved_prefix FROM shares WHERE id = ?").get(id) as
+      | { preserved_prefix: string | null }
+      | undefined;
+    return row?.preserved_prefix ?? null;
+  };
+
+  return { sqlite, db, store, objects, calls, putObject, seedShare, seedReport, readText, getShare, getPreservedPrefix };
 };
 
 const ID_A = "aaaaaaaa";
@@ -238,8 +252,10 @@ test("post-day-32 remove-csam preserves all parts from held/ even after shares/ 
   if (res.ok) {
     assert.match(res.message, /image preserved/);
   }
-  assert.equal(ctx.readText(preservedKey(ID_A, 1)), "img-1");
-  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-2");
+  const prefix = ctx.getPreservedPrefix(ID_A);
+  assert.ok(prefix, "expected committed preserved_prefix");
+  assert.equal(ctx.readText(preservedKey(ID_A, 1, prefix)), "img-1");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2, prefix)), "img-2");
   assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
   assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
   assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
@@ -599,9 +615,12 @@ test("two-part remove-csam keeps part 2, reports missing part 1 without setting 
     assert.match(partial.error, /missing part\(s\) 1/i);
   }
 
-  // Available copy is kept in preserved/, source held/ object is kept, and DB stays held with preserved = 0.
-  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-part-2");
-  assert.equal(ctx.objects.has(preservedKey(ID_A, 1)), false);
+  // Available copy is kept under the partial preserved_prefix, source held/ object is kept,
+  // and DB stays held with preserved = 0.
+  const partialPrefix = ctx.getPreservedPrefix(ID_A);
+  assert.ok(partialPrefix, "expected partial preserved_prefix");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2, partialPrefix)), "img-part-2");
+  assert.equal(ctx.objects.has(preservedKey(ID_A, 1, partialPrefix)), false);
   assert.equal(ctx.readText(heldKey(ID_A, 2)), "img-part-2");
   assert.deepEqual(ctx.getShare(ID_A), { status: "held", preserved: 0, reports: 1, quarantined: 0 });
   const openReports = (
@@ -615,21 +634,28 @@ test("two-part remove-csam keeps part 2, reports missing part 1 without setting 
   ).count;
   assert.equal(blockedUsers, 0);
 
-  // Nightly cleanup past SWEEP_GRACE_MS retains both preserved/ and held/ copies while child-safety hold is open.
+  // Nightly cleanup past SWEEP_GRACE_MS retains both the partial preserved_prefix copy and held/ copy
+  // while child-safety hold is open, and sweeps unrelated abandoned attempt prefixes.
+  ctx.putObject(preservedKey(ID_A, 2, "abandonedprefix1"), "stale-copy", OLD);
   await cleanupShares(ctx.store, ctx.db, null, NOW + 2 * SWEEP_GRACE_MS);
-  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-part-2");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2, partialPrefix)), "img-part-2");
+  assert.equal(ctx.objects.has(preservedKey(ID_A, 2, "abandonedprefix1")), false);
   assert.equal(ctx.readText(heldKey(ID_A, 2)), "img-part-2");
 
-  // Once part 1 becomes available, retrying remove-csam completes preservation and removes the share.
+  // Once part 1 becomes available, retrying remove-csam completes preservation under a fresh committed prefix
+  // and removes the share.
   ctx.putObject(heldKey(ID_A, 1), "img-part-1");
   const retry = await runAdminActionCore(ctx.db, ctx.store, ID_A, "remove-csam", NOW + 2 * SWEEP_GRACE_MS);
   assert.equal(retry.ok, true);
   if (retry.ok) {
     assert.match(retry.message, /image preserved/i);
   }
+  const committedPrefix = ctx.getPreservedPrefix(ID_A);
+  assert.ok(committedPrefix && committedPrefix !== partialPrefix);
   assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
-  assert.equal(ctx.readText(preservedKey(ID_A, 1)), "img-part-1");
-  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "img-part-2");
+  assert.equal(ctx.readText(preservedKey(ID_A, 1, committedPrefix)), "img-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2, committedPrefix)), "img-part-2");
+  assert.equal(ctx.objects.has(preservedKey(ID_A, 2, partialPrefix)), false);
   assert.equal(ctx.objects.has(heldKey(ID_A, 1)), false);
   assert.equal(ctx.objects.has(heldKey(ID_A, 2)), false);
   const blockedAfter = (
@@ -754,9 +780,11 @@ test("overlapping remove-csam with one failed batch preserves all committed copi
   releaseAttempt1Batch();
   await assert.rejects(() => attempt1Promise, /attempt 1 D1 batch failed/);
 
-  // All committed preserved copies from attempt 2 must survive intact!
-  assert.equal(ctx.readText(preservedKey(ID_A, 1)), "csam-part-1");
-  assert.equal(ctx.readText(preservedKey(ID_A, 2)), "csam-part-2");
+  // All committed preserved copies from attempt 2 must survive intact under its committed prefix!
+  const committedPrefixA = ctx.getPreservedPrefix(ID_A);
+  assert.ok(committedPrefixA, "expected committed preserved_prefix for ID_A");
+  assert.equal(ctx.readText(preservedKey(ID_A, 1, committedPrefixA)), "csam-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_A, 2, committedPrefixA)), "csam-part-2");
   assert.deepEqual(ctx.getShare(ID_A), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
 
   // 2. Mid-preservation put failure rolls back ONLY keys written in this attempt (keeping pre-existing preserved keys)
@@ -772,7 +800,7 @@ test("overlapping remove-csam with one failed batch preserves all committed copi
     get: (key) => ctx.store.get(key),
     delete: (keys) => ctx.store.delete(keys),
     async put(key, value, options) {
-      if (key === preservedKey(ID_B, 3)) {
+      if (key.startsWith(`preserved/${ID_B}/`) && key.endsWith("/3")) {
         throw new Error("put failed on part 3");
       }
       return ctx.store.put(key, value, options);
@@ -783,22 +811,25 @@ test("overlapping remove-csam with one failed batch preserves all committed copi
     () => runAdminActionCore(ctx.db, failingPutStore, ID_B, "remove-csam", NOW),
     /put failed on part 3/
   );
-  // Part 1 (pre-existing) survives; part 2 (written by failed attempt) was rolled back.
+  // Pre-existing legacy part 1 survives; attempt-scoped writes were rolled back.
   assert.equal(ctx.readText(preservedKey(ID_B, 1)), "pre-existing-part-1");
-  assert.equal(ctx.objects.has(preservedKey(ID_B, 2)), false);
-  assert.equal(ctx.objects.has(preservedKey(ID_B, 3)), false);
+  assert.deepEqual(
+    [...ctx.objects.keys()].filter((key) => key.startsWith(`preserved/${ID_B}/`)),
+    []
+  );
   assert.deepEqual(ctx.getShare(ID_B), { status: "held", preserved: 0, reports: 1, quarantined: 1 });
 
   // Retry immediately succeeds because the failed attempt released its claim.
   const retryB = await runAdminActionCore(ctx.db, ctx.store, ID_B, "remove-csam", NOW);
   assert.equal(retryB.ok, true);
-  assert.equal(ctx.readText(preservedKey(ID_B, 1)), "pre-existing-part-1");
-  assert.equal(ctx.readText(preservedKey(ID_B, 2)), "held-part-2");
-  assert.equal(ctx.readText(preservedKey(ID_B, 3)), "held-part-3");
+  const committedPrefixB = ctx.getPreservedPrefix(ID_B);
+  assert.ok(committedPrefixB, "expected committed preserved_prefix for ID_B");
+  assert.equal(ctx.readText(preservedKey(ID_B, 1, committedPrefixB)), "pre-existing-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_B, 2, committedPrefixB)), "held-part-2");
+  assert.equal(ctx.readText(preservedKey(ID_B, 3, committedPrefixB)), "held-part-3");
 
   // 3. Rollback keeps the claim held until written preserved keys are deleted,
-  //    so an overlapping moderator arriving mid-rollback gets 409 instead of
-  //    committing against objects that the first attempt is about to delete.
+  //    so an overlapping moderator arriving mid-rollback gets 409 while the claim is fresh.
   const ID_C = "cccccccc";
   ctx.seedShare({ id: ID_C, status: "held", parts: 2, reports: 1, quarantined: 1 });
   ctx.seedReport("r3", ID_C, "child-safety");
@@ -847,6 +878,84 @@ test("overlapping remove-csam with one failed batch preserves all committed copi
   // Once rollback completes and releases the claim, a retry succeeds and preserves all parts.
   const retryC = await runAdminActionCore(ctx.db, ctx.store, ID_C, "remove-csam", NOW + 200);
   assert.equal(retryC.ok, true);
-  assert.equal(ctx.readText(preservedKey(ID_C, 1)), "held-c-1");
-  assert.equal(ctx.readText(preservedKey(ID_C, 2)), "held-c-2");
+  const committedPrefixC = ctx.getPreservedPrefix(ID_C);
+  assert.ok(committedPrefixC, "expected committed preserved_prefix for ID_C");
+  assert.equal(ctx.readText(preservedKey(ID_C, 1, committedPrefixC)), "held-c-1");
+  assert.equal(ctx.readText(preservedKey(ID_C, 2, committedPrefixC)), "held-c-2");
+});
+
+test("stalled rollback delete resuming after claim expiry and retry commit never deletes committed parts", async () => {
+  const ctx = setup();
+  const ID_D = "dddddddd";
+  ctx.seedShare({ id: ID_D, status: "held", parts: 3, reports: 1, quarantined: 1 });
+  ctx.seedReport("r4", ID_D, "child-safety");
+  ctx.putObject(heldKey(ID_D, 1), "evidence-part-1");
+  ctx.putObject(heldKey(ID_D, 2), "evidence-part-2");
+  ctx.putObject(heldKey(ID_D, 3), "evidence-part-3");
+
+  let releaseStalledDelete!: () => void;
+  const stalledDeleteGate = new Promise<void>((resolve) => {
+    releaseStalledDelete = resolve;
+  });
+  let markEnteredDelete!: () => void;
+  const enteredDelete = new Promise<void>((resolve) => {
+    markEnteredDelete = resolve;
+  });
+  const deletedByAttempt1: string[] = [];
+
+  const stallingDeleteStore: ShareStore = {
+    head: (key) => ctx.store.head(key),
+    get: (key) => ctx.store.get(key),
+    put: (key, value, options) => ctx.store.put(key, value, options),
+    async delete(keys) {
+      deletedByAttempt1.push(...keys);
+      markEnteredDelete();
+      await stalledDeleteGate;
+      return ctx.store.delete(keys);
+    },
+  };
+  const failingBatchDb: AdminDb = {
+    prepare: (sql: string) => ctx.db.prepare(sql),
+    async batch() {
+      throw new Error("attempt 1 batch failed");
+    },
+  };
+
+  // Attempt 1 writes its attempt-scoped preserved copies, fails db.batch, and stalls inside deleteBatchedKeys.
+  const attempt1 = runAdminActionCore(failingBatchDb, stallingDeleteStore, ID_D, "remove-csam", NOW);
+  await enteredDelete;
+  assert.equal(deletedByAttempt1.length, 3);
+
+  // Advance clock past PRESERVE_CLAIM_TTL_MS so attempt 2 takes over the expired claim and commits.
+  const afterExpiry = NOW + PRESERVE_CLAIM_TTL_MS + 1;
+  const attempt2 = await runAdminActionCore(ctx.db, ctx.store, ID_D, "remove-csam", afterExpiry);
+  assert.equal(attempt2.ok, true);
+  const committedPrefix = ctx.getPreservedPrefix(ID_D);
+  assert.ok(committedPrefix, "expected attempt 2 committed preserved_prefix");
+
+  // Resume attempt 1's stalled rollback delete and wait for it to reject.
+  releaseStalledDelete();
+  await assert.rejects(() => attempt1, /attempt 1 batch failed/);
+
+  // Every committed part from attempt 2 must survive intact and all attempt 1 copies must be gone.
+  assert.deepEqual(ctx.getShare(ID_D), { status: "removed", preserved: 1, reports: 0, quarantined: 0 });
+  assert.equal(ctx.getPreservedPrefix(ID_D), committedPrefix);
+  assert.equal(ctx.readText(preservedKey(ID_D, 1, committedPrefix)), "evidence-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_D, 2, committedPrefix)), "evidence-part-2");
+  assert.equal(ctx.readText(preservedKey(ID_D, 3, committedPrefix)), "evidence-part-3");
+  for (const rolledBackKey of deletedByAttempt1) {
+    assert.equal(ctx.objects.has(rolledBackKey), false);
+  }
+
+  // Nightly cleanup retains committed prefix before REMOVED_KEEP_MS and purges it after REMOVED_KEEP_MS.
+  await cleanupShares(ctx.store, ctx.db, null, afterExpiry + 2 * SWEEP_GRACE_MS);
+  assert.equal(ctx.readText(preservedKey(ID_D, 1, committedPrefix)), "evidence-part-1");
+  assert.equal(ctx.readText(preservedKey(ID_D, 2, committedPrefix)), "evidence-part-2");
+  assert.equal(ctx.readText(preservedKey(ID_D, 3, committedPrefix)), "evidence-part-3");
+
+  const purgeRes = await cleanupShares(ctx.store, ctx.db, null, afterExpiry + REMOVED_KEEP_MS + 1);
+  assert.equal(purgeRes.purged, 1);
+  assert.equal(ctx.objects.has(preservedKey(ID_D, 1, committedPrefix)), false);
+  assert.equal(ctx.objects.has(preservedKey(ID_D, 2, committedPrefix)), false);
+  assert.equal(ctx.objects.has(preservedKey(ID_D, 3, committedPrefix)), false);
 });

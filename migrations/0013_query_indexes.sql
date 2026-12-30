@@ -5,3 +5,4 @@ CREATE INDEX shares_status_created ON shares(status, created_at);
 ALTER TABLE shares ADD COLUMN quarantined INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE shares ADD COLUMN preserve_claim TEXT;
 ALTER TABLE shares ADD COLUMN preserve_claim_at INTEGER;
+ALTER TABLE shares ADD COLUMN preserved_prefix TEXT;

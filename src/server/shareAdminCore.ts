@@ -162,9 +162,17 @@ export const runAdminActionCore = async (
   now: number
 ): Promise<AdminActionResult> => {
   const share = await db
-    .prepare("SELECT id, user_id, status, md5, expires_at, parts FROM shares WHERE id = ?")
+    .prepare("SELECT id, user_id, status, md5, expires_at, parts, preserved_prefix FROM shares WHERE id = ?")
     .bind(id)
-    .first<{ id: string; user_id: string; status: string; md5: string | null; expires_at: number; parts: number }>();
+    .first<{
+      id: string;
+      user_id: string;
+      status: string;
+      md5: string | null;
+      expires_at: number;
+      parts: number;
+      preserved_prefix: string | null;
+    }>();
   if (!share) {
     return { ok: false, status: 404, error: "No link with that id." };
   }
@@ -192,7 +200,8 @@ export const runAdminActionCore = async (
           .bind(id),
         db
           .prepare(
-            `UPDATE shares SET status = 'expired', reports = 0, quarantined = 0 WHERE id = ? AND status IN ${LIVE_STATUSES}`
+            `UPDATE shares SET status = 'expired', reports = 0, quarantined = 0, preserved_prefix = NULL
+             WHERE id = ? AND status IN ${LIVE_STATUSES}`
           )
           .bind(id),
       ]);
@@ -257,7 +266,7 @@ export const runAdminActionCore = async (
         .bind(now, id, id, now),
       db
         .prepare(
-          `UPDATE shares SET status = 'live', reports = 0, restored_at = ?, quarantined = 0
+          `UPDATE shares SET status = 'live', reports = 0, restored_at = ?, quarantined = 0, preserved_prefix = NULL
            WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ? RETURNING id`
         )
         .bind(now, id, now),
@@ -272,7 +281,7 @@ export const runAdminActionCore = async (
   if (action === "dismiss") {
     await db.batch([
       resolveReports(db, id, now),
-      db.prepare("UPDATE shares SET reports = 0, quarantined = 0 WHERE id = ?").bind(id),
+      db.prepare("UPDATE shares SET reports = 0, quarantined = 0, preserved_prefix = NULL WHERE id = ?").bind(id),
     ]);
     await deleteHeldImages(store, [{ id, parts }]);
     return { ok: true, message: "Reports closed." };
@@ -282,10 +291,13 @@ export const runAdminActionCore = async (
     const csam = action === "remove-csam";
     // Material reported to NCMEC must be kept for a year (18 U.S.C. 2258A(h)),
     // somewhere the public can't reach. Read held/ first (protected from the
-    // 32-day shares/ lifecycle rule) and fall back to shares/.
+    // 32-day shares/ lifecycle rule) and fall back to shares/. Each attempt
+    // writes under its own claim prefix so a stalled rollback can never delete
+    // objects committed by a later attempt after claim expiry.
     let preserved = false;
     let didPreserve = false;
     let claim: string | null = null;
+    let previousPreservedPrefix: string | null = share.preserved_prefix ?? null;
     const copiedParts: number[] = [];
     const missingParts: number[] = [];
     const writtenPreservedKeys: string[] = [];
@@ -305,10 +317,10 @@ export const runAdminActionCore = async (
           `UPDATE shares SET preserve_claim = ?, preserve_claim_at = ?
            WHERE id = ? AND status IN ${LIVE_STATUSES}
              AND (preserve_claim IS NULL OR preserve_claim_at <= ?)
-           RETURNING id`
+           RETURNING id, preserved_prefix`
         )
         .bind(nextClaim, now, id, now - PRESERVE_CLAIM_TTL_MS)
-        .first<{ id: string }>();
+        .first<{ id: string; preserved_prefix: string | null }>();
       if (!claimed) {
         return {
           ok: false,
@@ -317,22 +329,21 @@ export const runAdminActionCore = async (
         };
       }
       claim = nextClaim;
+      previousPreservedPrefix = claimed.preserved_prefix ?? null;
       didPreserve = true;
     }
 
-    const ownsClaim = async (): Promise<boolean> => {
+    const canRollbackAttempt = async (): Promise<boolean> => {
       if (!claim) {
         return false;
       }
       try {
-        const owned = await db
-          .prepare(
-            `SELECT id FROM shares
-             WHERE id = ? AND preserve_claim = ? AND status IN ${LIVE_STATUSES} AND preserved = 0`
-          )
-          .bind(id, claim)
-          .first<{ id: string }>();
-        return Boolean(owned);
+        const row = await db
+          .prepare("SELECT preserved_prefix FROM shares WHERE id = ?")
+          .bind(id)
+          .first<{ preserved_prefix: string | null }>();
+        // Safe to delete this attempt's unique prefix unless D1 committed it.
+        return row !== null && row.preserved_prefix !== claim;
       } catch {
         return false;
       }
@@ -360,23 +371,14 @@ export const runAdminActionCore = async (
     let results: { results: unknown[] }[];
     let updateResultIndex = -1;
     try {
-      if (didPreserve && store) {
+      if (didPreserve && store && claim) {
         for (let part = 1; part <= parts; part++) {
-          const destKey = preservedKey(id, part);
-          const existingPreserved = await store.head(destKey);
-          if (existingPreserved) {
-            if (part > 1) {
-              const md5Bytes =
-                existingPreserved.checksums?.md5 ??
-                ((await store.head(heldKey(id, part))) ?? (await store.head(shareKey(id, part))))?.checksums?.md5;
-              if (md5Bytes) {
-                md5s.add(toHex(md5Bytes));
-              }
-            }
-            copiedParts.push(part);
-            continue;
-          }
-          const object = (await store.get(heldKey(id, part))) ?? (await store.get(shareKey(id, part)));
+          const destKey = preservedKey(id, part, claim);
+          const object =
+            (await store.get(heldKey(id, part))) ??
+            (await store.get(shareKey(id, part))) ??
+            (previousPreservedPrefix ? await store.get(preservedKey(id, part, previousPreservedPrefix)) : null) ??
+            (await store.get(preservedKey(id, part)));
           if (object) {
             const bytes = await new Response(object.body).arrayBuffer();
             const stored = (await store.put(destKey, bytes, {
@@ -393,7 +395,28 @@ export const runAdminActionCore = async (
           }
         }
         if (copiedParts.length > 0 && missingParts.length > 0) {
-          await releaseClaim();
+          const savedPartial = await db
+            .prepare(
+              `UPDATE shares SET preserved_prefix = ?, preserve_claim = NULL, preserve_claim_at = NULL
+               WHERE id = ? AND preserve_claim = ? AND status IN ${LIVE_STATUSES} AND preserved = 0
+               RETURNING id`
+            )
+            .bind(claim, id, claim)
+            .first<{ id: string }>();
+          if (!savedPartial) {
+            await deleteBatchedKeys(store, writtenPreservedKeys).catch(() => undefined);
+            return {
+              ok: false,
+              status: 409,
+              error: "Another preservation already completed or claimed this link.",
+            };
+          }
+          if (previousPreservedPrefix && previousPreservedPrefix !== claim) {
+            await deleteBatchedKeys(
+              store,
+              shareKeys(id, parts, (shareId, part) => preservedKey(shareId, part, previousPreservedPrefix))
+            ).catch(() => undefined);
+          }
           return {
             ok: false,
             status: 409,
@@ -438,11 +461,13 @@ export const runAdminActionCore = async (
           db
             .prepare(
               `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
-                 preserved = MAX(preserved, ?), quarantined = 0,
+                 preserved = MAX(preserved, ?),
+                 preserved_prefix = CASE WHEN ? = 1 THEN ? ELSE preserved_prefix END,
+                 quarantined = 0,
                  preserve_claim = NULL, preserve_claim_at = NULL
                WHERE id = ? AND preserve_claim = ? RETURNING id`
             )
-            .bind(now, reason, preserved ? 1 : 0, id, claim)
+            .bind(now, reason, preserved ? 1 : 0, preserved ? 1 : 0, claim, id, claim)
         );
       } else {
         statements.push(
@@ -490,7 +515,7 @@ export const runAdminActionCore = async (
     } catch (error) {
       if (claim) {
         try {
-          if (store && writtenPreservedKeys.length > 0 && (await ownsClaim())) {
+          if (store && writtenPreservedKeys.length > 0 && (await canRollbackAttempt())) {
             await deleteBatchedKeys(store, writtenPreservedKeys).catch(() => undefined);
           }
         } finally {
@@ -500,6 +525,9 @@ export const runAdminActionCore = async (
       throw error;
     }
     if (claim && results[updateResultIndex]?.results.length === 0) {
+      if (store && writtenPreservedKeys.length > 0) {
+        await deleteBatchedKeys(store, writtenPreservedKeys).catch(() => undefined);
+      }
       return {
         ok: false,
         status: 409,
@@ -516,6 +544,12 @@ export const runAdminActionCore = async (
       now
     );
     await deleteShareAndHeldImages(store, [{ id, parts }, ...others]);
+    if (preserved && previousPreservedPrefix && previousPreservedPrefix !== claim) {
+      await deleteBatchedKeys(
+        store,
+        shareKeys(id, parts, (shareId, part) => preservedKey(shareId, part, previousPreservedPrefix))
+      ).catch(() => undefined);
+    }
     if (!csam) {
       return { ok: true, message: "Removed. The same image can't be shared again." };
     }

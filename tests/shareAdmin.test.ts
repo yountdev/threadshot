@@ -348,8 +348,10 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
 
   // First test DB batch failure rolls back preserved R2 copies
   await assert.rejects(() => runAdminAction(createD1(sqlite, { failBatch: true }), "cs000001", "remove-csam", NOW, bucket));
-  assert.equal(objects.has("preserved/cs000001"), false);
-  assert.equal(objects.has("preserved/cs000001/2"), false);
+  assert.deepEqual(
+    [...objects.keys()].filter((key) => key.startsWith("preserved/")),
+    []
+  );
 
   // Now succeed
   const res = await runAdminAction(createD1(sqlite), "cs000001", "remove-csam", NOW, bucket);
@@ -358,12 +360,19 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
     message: "Removed, image preserved, account blocked. Now file a CyberTipline report.",
   });
 
-  const main = sqlite.prepare("SELECT status, removed_reason, preserved FROM shares WHERE id = 'cs000001'").get() as {
+  const main = sqlite
+    .prepare("SELECT status, removed_reason, preserved, preserved_prefix FROM shares WHERE id = 'cs000001'")
+    .get() as {
     status: string;
     removed_reason: string;
     preserved: number;
+    preserved_prefix: string | null;
   };
-  assert.deepEqual({ ...main }, { status: "removed", removed_reason: "child-safety", preserved: 1 });
+  assert.ok(main.preserved_prefix, "expected committed preserved_prefix");
+  assert.deepEqual(
+    { status: main.status, removed_reason: main.removed_reason, preserved: main.preserved },
+    { status: "removed", removed_reason: "child-safety", preserved: 1 }
+  );
 
   const other = sqlite.prepare("SELECT status, removed_reason FROM shares WHERE id = 'u1other1'").get() as {
     status: string;
@@ -371,9 +380,11 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
   };
   assert.deepEqual({ ...other }, { status: "removed", removed_reason: "account blocked" });
 
-  // Preserved copies exist; public shares are deleted
-  assert.deepEqual([...objects.keys()].sort(), ["preserved/cs000001", "preserved/cs000001/2"]);
-  assert.equal(objects.get("preserved/cs000001")?.contentType, "image/jpeg");
+  // Preserved copies exist under the committed prefix; public shares are deleted
+  const part1Key = `preserved/cs000001/${main.preserved_prefix}/1`;
+  const part2Key = `preserved/cs000001/${main.preserved_prefix}/2`;
+  assert.deepEqual([...objects.keys()].sort(), [part1Key, part2Key]);
+  assert.equal(objects.get(part1Key)?.contentType, "image/jpeg");
 
   // User and MD5 are blocked
   const blocks = sqlite.prepare("SELECT kind, value FROM share_blocks ORDER BY kind, value").all() as {

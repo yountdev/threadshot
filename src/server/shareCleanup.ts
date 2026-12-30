@@ -11,8 +11,8 @@ import {
   heldIdFromKey,
   heldKey,
   LIVE_STATUSES,
+  parsePreservedKey,
   partCount,
-  preservedIdFromKey,
   preservedKey,
   RECONCILE_SITE_STATS_SQL,
   REMOVED_KEEP_MS,
@@ -67,6 +67,7 @@ export interface ShareCleanupResult {
 interface Row {
   id: string;
   parts?: number;
+  preserved_prefix?: string | null;
 }
 
 const ids = (rows: Row[]) => rows.map((row) => row.id);
@@ -243,9 +244,10 @@ const backfillHeld = async (
 interface SweepConfig {
   prefix: string;
   cursorKey: string;
-  idFromKey: (key: string) => string | null;
+  parseKey: (key: string) => { id: string; prefix?: string | null } | null;
   keptSql: string;
   keptArgs: (candidates: string[]) => unknown[];
+  matchPrefix?: boolean;
 }
 
 const sweepPrefix = async (
@@ -290,8 +292,8 @@ const sweepPrefix = async (
     const keys = listing.objects
       .filter((object) => now - object.uploaded.getTime() >= SWEEP_GRACE_MS)
       .flatMap((object) => {
-        const id = config.idFromKey(object.key);
-        return id ? [{ id, key: object.key }] : [];
+        const parsed = config.parseKey(object.key);
+        return parsed ? [{ id: parsed.id, prefix: parsed.prefix ?? null, key: object.key }] : [];
       });
     const candidates = [...new Set(keys.map((entry) => entry.id))];
     if (candidates.length > 0) {
@@ -301,9 +303,17 @@ const sweepPrefix = async (
       const { results } = await db
         .prepare(config.keptSql)
         .bind(...config.keptArgs(candidates))
-        .all<{ id: string }>();
-      const kept = new Set(ids(results));
-      const stale = keys.filter((entry) => !kept.has(entry.id)).map((entry) => entry.key);
+        .all<{ id: string; preserved_prefix?: string | null }>();
+      let stale: string[];
+      if (config.matchPrefix) {
+        const kept = new Map(results.map((row) => [row.id, row.preserved_prefix ?? null]));
+        stale = keys
+          .filter((entry) => !kept.has(entry.id) || kept.get(entry.id) !== entry.prefix)
+          .map((entry) => entry.key);
+      } else {
+        const kept = new Set(ids(results));
+        stale = keys.filter((entry) => !kept.has(entry.id)).map((entry) => entry.key);
+      }
       if (stale.length > 0) {
         if (budget && !budget.trySpend(1)) {
           break;
@@ -389,14 +399,18 @@ export const cleanupShares = async (
     if (!budget || budget.trySpend(1)) {
       const preservedRows = (
         await db
-          .prepare("SELECT id, parts FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?")
+          .prepare(
+            "SELECT id, parts, preserved_prefix FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?"
+          )
           .bind(now - REMOVED_KEEP_MS, ROW_BATCH)
           .all<Row>()
       ).results;
       if (preservedRows.length > 0) {
         const deleted = await deleteKeys(
           bucket,
-          preservedRows.flatMap((row) => shareKeys(row.id, row.parts, preservedKey)),
+          preservedRows.flatMap((row) =>
+            shareKeys(row.id, row.parts, (shareId, part) => preservedKey(shareId, part, row.preserved_prefix))
+          ),
           budget
         );
         if (deleted && (!budget || budget.trySpend(1))) {
@@ -446,7 +460,10 @@ export const cleanupShares = async (
     {
       prefix: "shares/",
       cursorKey: SWEEP_CURSOR_KEY,
-      idFromKey: shareIdFromKey,
+      parseKey: (key) => {
+        const id = shareIdFromKey(key);
+        return id ? { id } : null;
+      },
       keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
         AND status IN ${UP_STATUSES} AND (expires_at > ? OR status = 'held' OR ${UNDER_CHILD_SAFETY_SQL})`,
       keptArgs: (candidates) => [JSON.stringify(candidates), now],
@@ -454,7 +471,8 @@ export const cleanupShares = async (
     budget
   );
 
-  // Unreferenced preserved/ objects older than SWEEP_GRACE_MS.
+  // Unreferenced preserved/ objects older than SWEEP_GRACE_MS (including
+  // abandoned attempt prefixes that do not match shares.preserved_prefix).
   orphans += await sweepPrefix(
     bucket,
     db,
@@ -463,10 +481,11 @@ export const cleanupShares = async (
     {
       prefix: "preserved/",
       cursorKey: PRESERVED_SWEEP_CURSOR_KEY,
-      idFromKey: preservedIdFromKey,
-      keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
+      parseKey: parsePreservedKey,
+      keptSql: `SELECT id, preserved_prefix FROM shares WHERE id IN (SELECT value FROM json_each(?))
         AND ((status = 'removed' AND preserved = 1) OR (status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}))`,
       keptArgs: (candidates) => [JSON.stringify(candidates)],
+      matchPrefix: true,
     },
     budget
   );
@@ -480,7 +499,10 @@ export const cleanupShares = async (
     {
       prefix: "held/",
       cursorKey: HELD_SWEEP_CURSOR_KEY,
-      idFromKey: heldIdFromKey,
+      parseKey: (key) => {
+        const id = heldIdFromKey(key);
+        return id ? { id } : null;
+      },
       keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
         AND status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}`,
       keptArgs: (candidates) => [JSON.stringify(candidates)],

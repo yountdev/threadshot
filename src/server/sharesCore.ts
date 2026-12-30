@@ -51,7 +51,8 @@ export const SHARE_MAX_PARTS = 20;
 // The first image keeps the plain key, so older links still work.
 export const shareKey = (id: string, part = 1) => (part > 1 ? `shares/${id}/${part}` : `shares/${id}`);
 export const heldKey = (id: string, part = 1) => (part > 1 ? `held/${id}/${part}` : `held/${id}`);
-export const preservedKey = (id: string, part = 1) => (part > 1 ? `preserved/${id}/${part}` : `preserved/${id}`);
+export const preservedKey = (id: string, part = 1, prefix?: string | null) =>
+  prefix ? `preserved/${id}/${prefix}/${part}` : part > 1 ? `preserved/${id}/${part}` : `preserved/${id}`;
 
 export const partCount = (parts: unknown) =>
   typeof parts === "number" && Number.isInteger(parts) && parts >= 1 && parts <= SHARE_MAX_PARTS ? parts : 1;
@@ -71,10 +72,40 @@ const idFromPrefixedKey = (prefix: string, key: string) => {
   return part >= 1 && part <= SHARE_MAX_PARTS ? match[1] : null;
 };
 
+export interface PreservedKeyInfo {
+  id: string;
+  prefix: string | null;
+}
+
+export const parsePreservedKey = (key: string): PreservedKeyInfo | null => {
+  if (!key.startsWith("preserved/")) {
+    return null;
+  }
+  const segments = key.slice("preserved/".length).split("/");
+  if (segments.length === 1) {
+    return isShareId(segments[0]) ? { id: segments[0], prefix: null } : null;
+  }
+  if (segments.length === 2) {
+    if (!isShareId(segments[0]) || !/^\d+$/.test(segments[1])) {
+      return null;
+    }
+    const part = Number(segments[1]);
+    return part >= 1 && part <= SHARE_MAX_PARTS ? { id: segments[0], prefix: null } : null;
+  }
+  if (segments.length === 3) {
+    if (!isShareId(segments[0]) || !/^[\w-]{1,64}$/.test(segments[1]) || !/^\d+$/.test(segments[2])) {
+      return null;
+    }
+    const part = Number(segments[2]);
+    return part >= 1 && part <= SHARE_MAX_PARTS ? { id: segments[0], prefix: segments[1] } : null;
+  }
+  return null;
+};
+
 // The link id behind an image's key in shares/, held/, or preserved/, or null.
 export const shareIdFromKey = (key: string) => idFromPrefixedKey("shares/", key);
 export const heldIdFromKey = (key: string) => idFromPrefixedKey("held/", key);
-export const preservedIdFromKey = (key: string) => idFromPrefixedKey("preserved/", key);
+export const preservedIdFromKey = (key: string) => parsePreservedKey(key)?.id ?? null;
 
 // Which image of a link a request asks for, from ?part=, or null.
 export const partParam = (input: string | null, parts: number) => {
