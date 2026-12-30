@@ -14,7 +14,7 @@ import {
   visitorHash,
 } from "../src/server/exportQuota.ts";
 
-const MIGRATION = readFileSync(new URL("../migrations/0014_daily_quotas.sql", import.meta.url), "utf8");
+const MIGRATION = readFileSync(new URL("../migrations/0015_daily_quotas.sql", import.meta.url), "utf8");
 
 interface BoundOp {
   sql: string;

@@ -25,7 +25,7 @@ import {
   type UploadStore,
 } from "../src/server/shareUpload.ts";
 
-const SCHEMA = ["0001_accounts.sql", "0002_export_history.sql", "0007_share_pages.sql", "0012_share_parts.sql", "0013_share_site_stats.sql"]
+const SCHEMA = ["0001_accounts.sql", "0002_export_history.sql", "0007_share_pages.sql", "0012_share_parts.sql", "0014_share_site_stats.sql"]
   .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
 

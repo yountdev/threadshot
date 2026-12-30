@@ -313,7 +313,7 @@ test("a new link asks for a sane number of images", () => {
   assert.equal(cleanShareEntry({ ...body, parts: SHARE_MAX_PARTS + 1 }), null);
 });
 
-const SHARE_SCHEMA = ["0001_accounts.sql", "0002_export_history.sql", "0007_share_pages.sql", "0012_share_parts.sql", "0013_share_site_stats.sql"]
+const SHARE_SCHEMA = ["0001_accounts.sql", "0002_export_history.sql", "0007_share_pages.sql", "0012_share_parts.sql", "0014_share_site_stats.sql"]
   .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
 

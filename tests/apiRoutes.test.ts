@@ -14,7 +14,7 @@ import {
 } from "./helpers/workerHarness.ts";
 
 const DAILY_QUOTAS_SQL = readFileSync(
-  new URL("../migrations/0014_daily_quotas.sql", import.meta.url),
+  new URL("../migrations/0015_daily_quotas.sql", import.meta.url),
   "utf8"
 );
 
