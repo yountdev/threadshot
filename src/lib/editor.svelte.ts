@@ -1,4 +1,3 @@
-import type { Context } from "modern-screenshot";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -6,7 +5,12 @@ import type { CommentSort } from "../types/reddit";
 import { account } from "./account.svelte";
 import { exportFileName, type AltResult } from "./altText";
 import { isTooLong, VIDEO_GIF_MAX_SECONDS, type AnimatedKind } from "./animated";
-import { captureOptions } from "./capture";
+import {
+  captureOptions,
+  resolveFontCssText,
+  withCaptureSession,
+  type CaptureSession,
+} from "./capture";
 import type { RedactStyle } from "./censorText";
 import { downloadBlob } from "./download";
 import { zipFiles } from "./zip";
@@ -538,7 +542,10 @@ class EditorState {
     }
     const node = this.findPreview();
     const { domToCanvas } = await import("modern-screenshot");
-    return thumbnailFrom(await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth)));
+    const fontCssText = await resolveFontCssText(node);
+    return thumbnailFrom(
+      await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth, undefined, fontCssText))
+    );
   };
 
   // Browsers can drop downloads started in the same instant, so they're spaced.
@@ -569,7 +576,7 @@ class EditorState {
   };
 
   // A frame asks for its network's width in pixels.
-  private capturePng = async (fit?: Fit, context?: Context<HTMLElement>) => {
+  private capturePng = async (fit?: Fit, session?: CaptureSession) => {
     const node = this.findPreview();
     await this.ensureReady(node);
     const width = node.offsetWidth;
@@ -581,16 +588,11 @@ class EditorState {
     );
     const scale = fit ? fit(width, height, baseScale) : baseScale;
     const { domToBlob } = await import("modern-screenshot");
-    if (context) {
-      context.node = node;
-      context.width = width;
-      context.height = height;
-      context.scale = scale;
-      context.dpi = scale === 1 ? null : 96 * scale;
-      context.backgroundColor = getComputedStyle(node).backgroundColor;
-      return domToBlob(context);
+    if (session) {
+      return session.toBlob(node, { scale });
     }
-    return domToBlob(node, captureOptions(node, scale));
+    const fontCssText = await resolveFontCssText(node);
+    return domToBlob(node, captureOptions(node, scale, undefined, fontCssText));
   };
 
   renderPng = () => this.capturePng();
@@ -621,27 +623,21 @@ class EditorState {
 
   // Each picture gets an image of its own, with the rest of the post around it.
   private capturePhotoParts = async (fit?: Fit): Promise<Blob[]> => {
-    const node = this.findPreview();
     const keys = this.shownPostMedia;
     const hidden = this.hiddenMedia;
     const blobs: Blob[] = [];
     this.capturingPhotos = keys.length;
     await this.holdPreview();
-    let context: Context<HTMLElement> | null = null;
-    let screenshot: typeof import("modern-screenshot") | null = null;
     try {
-      screenshot = await import("modern-screenshot");
-      context = await screenshot.createContext(node, captureOptions(node, 1));
-      for (const [index, key] of keys.entries()) {
-        this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
-        this.photoPart = index;
-        await this.settle();
-        blobs.push(await this.capturePng(fit, context));
-      }
+      await withCaptureSession(async (session) => {
+        for (const [index, key] of keys.entries()) {
+          this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
+          this.photoPart = index;
+          await this.settle();
+          blobs.push(await this.capturePng(fit, session));
+        }
+      });
     } finally {
-      if (context && screenshot) {
-        screenshot.destroyContext(context);
-      }
       this.hiddenMedia = hidden;
       this.photoPart = 0;
       await this.settle();
@@ -658,29 +654,24 @@ class EditorState {
     const node = this.findPreview();
     await this.holdPreview();
     const blobs: Blob[] = [];
-    let context: Context<HTMLElement> | null = null;
-    let screenshot: typeof import("modern-screenshot") | null = null;
     try {
       // Planned again from the preview as it is now, in case it changed since.
       const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
       if (!plan) {
         return [await this.capturePng(fit)];
       }
-      screenshot = await import("modern-screenshot");
-      context = await screenshot.createContext(node, captureOptions(node, 1));
-      for (const index of plan.groups.keys()) {
-        const restore = showPart(node, plan, index);
-        try {
-          await this.settle();
-          blobs.push(await this.capturePng(fit, context));
-        } finally {
-          restore();
+      await withCaptureSession(async (session) => {
+        for (const index of plan.groups.keys()) {
+          const restore = showPart(node, plan, index);
+          try {
+            await this.settle();
+            blobs.push(await this.capturePng(fit, session));
+          } finally {
+            restore();
+          }
         }
-      }
+      });
     } finally {
-      if (context && screenshot) {
-        screenshot.destroyContext(context);
-      }
       await this.settle();
       this.isCapturingParts = false;
     }

@@ -89,7 +89,11 @@ export const domToCanvas = async () => ({
 `;
 
 const CAPTURE_STUB = `
-export const captureOptions = () => ({});
+export const resolveFontCssText = async () => "";
+export const withCaptureSession = async (run) => run({ toCanvas: async () => {
+  const { domToCanvas } = await import("modern-screenshot");
+  return domToCanvas();
+} });
 `;
 
 const VIDEO_FRAME_STUB = `
