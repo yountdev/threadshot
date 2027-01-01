@@ -214,7 +214,7 @@ test("limitedStream passes streams within the cap and errors when exceeding maxB
   await assert.rejects(new Response(limitedStream(tooBig, 5)).arrayBuffer(), /too large/i);
 });
 
-test("storeUpstream fallback stores chunked videos larger than MAX_IMAGE_BYTES up to maxBytes", async () => {
+test("storeUpstream fallback caps chunked video reads at MAX_IMAGE_BYTES and skips R2 when larger", async () => {
   const stored = new Map<string, { size: number; contentType?: string }>();
   const fakeStore = {
     put: async (key: string, value: ArrayBuffer | ReadableStream, opts?: R2PutOptions) => {
@@ -227,9 +227,32 @@ test("storeUpstream fallback stores chunked videos larger than MAX_IMAGE_BYTES u
     },
   } as unknown as R2Bucket;
 
+  const fallbackCap = Math.min(MAX_VIDEO_BYTES, MAX_IMAGE_BYTES);
+
+  // A chunked video within MAX_IMAGE_BYTES is buffered and stored in R2.
+  const oneMb = 1024 * 1024;
+  const smallChunk = new Uint8Array(oneMb);
+  const smallStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(smallChunk);
+      controller.close();
+    },
+  });
+  const smallUpstream = new Response(smallStream, { headers: { "content-type": "video/mp4" } });
+  const smallOk = await storeUpstream(
+    fakeStore,
+    "media/small-video",
+    smallUpstream,
+    "video/mp4",
+    MAX_VIDEO_BYTES,
+    () => readLimitedBody(smallUpstream, fallbackCap)
+  );
+  assert.equal(smallOk, true);
+  assert.deepEqual(stored.get("media/small-video"), { size: oneMb, contentType: "video/mp4" });
+
   // Simulate an 11 MB chunked video (no Content-Length) with maxBytes = MAX_VIDEO_BYTES.
-  const elevenMb = MAX_IMAGE_BYTES + 1024 * 1024;
-  const chunk = new Uint8Array(1024 * 1024);
+  // Fallback reads cap at MAX_IMAGE_BYTES, so it skips R2 storage instead of buffering 128 MB.
+  const chunk = new Uint8Array(oneMb);
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       for (let i = 0; i < 11; i += 1) {
@@ -245,10 +268,10 @@ test("storeUpstream fallback stores chunked videos larger than MAX_IMAGE_BYTES u
     upstream,
     "video/mp4",
     MAX_VIDEO_BYTES,
-    () => readLimitedBody(upstream, MAX_VIDEO_BYTES)
+    () => readLimitedBody(upstream, fallbackCap)
   );
-  assert.equal(ok, true);
-  assert.deepEqual(stored.get("media/big-video"), { size: elevenMb, contentType: "video/mp4" });
+  assert.equal(ok, false);
+  assert.equal(stored.has("media/big-video"), false);
 
   // Empty fallback body is never stored.
   const emptyUpstream = new Response(new Uint8Array(0), { headers: { "content-type": "video/mp4" } });
@@ -258,7 +281,7 @@ test("storeUpstream fallback stores chunked videos larger than MAX_IMAGE_BYTES u
     emptyUpstream,
     "video/mp4",
     MAX_VIDEO_BYTES,
-    () => readLimitedBody(emptyUpstream, MAX_VIDEO_BYTES)
+    () => readLimitedBody(emptyUpstream, fallbackCap)
   );
   assert.equal(emptyOk, false);
   assert.equal(stored.has("media/empty"), false);

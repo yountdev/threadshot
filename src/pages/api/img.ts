@@ -232,9 +232,9 @@ const storeVideo = async (
     await upstream?.body?.cancel().catch(() => undefined);
     return false;
   }
-  return storeUpstream(store, key, upstream, type, maxBytes, () => readLimitedBody(upstream, maxBytes)).catch(
-    () => false
-  );
+  return storeUpstream(store, key, upstream, type, maxBytes, () =>
+    readLimitedBody(upstream, Math.min(maxBytes, MAX_IMAGE_BYTES))
+  ).catch(() => false);
 };
 
 // An upstream reply as ours, keeping its status and range.
