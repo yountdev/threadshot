@@ -1,6 +1,6 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { fetchChecked } from "./apiFetch";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { fetchChecked } from "./apiFetch.ts";
+import { sanitizeHtml } from "./sanitizeHtml.ts";
 
 const MAX_DEPTH = 100;
 

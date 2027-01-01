@@ -459,3 +459,51 @@ test("alphanumeric Fediverse status IDs round-trip with /@user/statuses/id", () 
     url: "https://pleroma.org/@alice@remote.org/statuses/AbCdEf123",
   });
 });
+
+test("handles boosts, self-replies, malformed JSON, 404 statuses, and network failures", async () => {
+  const { verdicts } = memoryCache();
+
+  // Boost unwraps to the original status
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/statuses/900")) {
+      return jsonResponse(status("900", { reblog: status("800", { content: "<p>Original</p>" }) }));
+    }
+    return jsonResponse({ ancestors: [], descendants: [] });
+  };
+  const boosted = await fetchMastodonThread({ host: "mastodon.social", id: "900" }, verdicts);
+  assert.equal(boosted.post.id, "800");
+  assert.equal(boosted.post.html, "<p>Original</p>");
+
+  // Self-reply sets replyingTo to the author's own handle
+  const selfReply = threadOf(
+    status("901", { in_reply_to_account_id: "1" }),
+    null,
+    "mastodon.social"
+  );
+  assert.equal(selfReply.post.replyingTo, "alice@mastodon.social");
+
+  // 404 status -> UpstreamError(404)
+  globalThis.fetch = async () => new Response("", { status: 404 });
+  await assert.rejects(
+    () => fetchMastodonThread({ host: "mastodon.social", id: "404" }, verdicts),
+    (err: unknown) => err instanceof UpstreamError && err.status === 404
+  );
+
+  // Invalid JSON body -> UpstreamError(502)
+  globalThis.fetch = async () =>
+    new Response("{bad json", { headers: { "content-type": "application/json" } });
+  await assert.rejects(
+    () => fetchMastodonThread({ host: "mastodon.social", id: "bad" }, verdicts),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
+
+  // Network failure -> UpstreamError(502)
+  globalThis.fetch = async () => {
+    throw new Error("connection refused");
+  };
+  await assert.rejects(
+    () => fetchMastodonThread({ host: "mastodon.social", id: "down" }, verdicts),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
+});

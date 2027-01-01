@@ -8,9 +8,9 @@ import type {
   RedditSubmission,
 } from "../types/reddit";
 import type { Credentials } from "./credentials.svelte";
-import { parseComments, parseSubmission } from "./redditParse";
-import { sampleRedditResponse } from "./sampleThread";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { parseComments, parseSubmission } from "./redditParse.ts";
+import { sampleRedditResponse } from "./sampleThread.ts";
+import { sanitizeHtml } from "./sanitizeHtml.ts";
 
 export type RedditData = [
   RedditSubmission,
@@ -78,16 +78,20 @@ export const isUserIcons = (value: unknown): value is UserIcons =>
   Object.values(value).every(isImageUrl);
 
 const MAX_ICON_USERS = 500;
+const ACCOUNT_ID = /^t2_[a-z0-9]+$/i;
 
-// Every author in the thread, for looking up their profile pictures.
-const authorIds = (thread: RawThread): string[] => {
+export const isAccountId = (value: unknown): value is string =>
+  typeof value === "string" && ACCOUNT_ID.test(value);
+
+// Every valid t2_ author in the thread, for looking up their profile pictures.
+export const authorIds = (thread: RawThread): string[] => {
   const ids = new Set<string>();
   const walk = (node: unknown) => {
     if (Array.isArray(node)) {
       node.forEach(walk);
     } else if (node && typeof node === "object") {
       const { author_fullname } = node as { author_fullname?: unknown };
-      if (typeof author_fullname === "string") {
+      if (isAccountId(author_fullname)) {
         ids.add(author_fullname);
       }
       Object.values(node).forEach(walk);
@@ -96,6 +100,18 @@ const authorIds = (thread: RawThread): string[] => {
   walk(thread);
   return [...ids].slice(0, MAX_ICON_USERS);
 };
+
+// Attaches fetched profile pictures onto parsed comments without mutating them.
+export const applyUserIcons = (list: Comments, icons: UserIcons): Comments =>
+  list.map((item) =>
+    item.type === "comment"
+      ? {
+          ...item,
+          authorIcon: iconFor(item.author_fullname, icons) ?? item.authorIcon,
+          replyTree: applyUserIcons(item.replyTree, icons),
+        }
+      : item
+  );
 
 // Parse a raw reddit thread (the sample, or data sent from Reddit) and apply the
 // chosen sort, since nothing server-side sorts it for us. Every thread the
@@ -135,19 +151,23 @@ export const loadSampleData = (sort: CommentSort = "best"): RedditData => {
   return [{ ...submission, subredditIcon: "/sample/woodworking.svg" }, comments];
 };
 
-// Guards data that arrives from outside (a window message) before it is parsed.
+// Guards data that arrives from outside (a window message or /api/reddit) before it is parsed.
 export const isRawThread = (value: unknown): value is RawThread => {
   if (!Array.isArray(value) || value.length < 2) {
     return false;
   }
   const [post, comments] = value as Array<{
     kind?: string;
-    data?: { children?: Array<{ kind?: string }> };
+    data?: { children?: Array<{ kind?: string; data?: unknown }> };
   }>;
+  const firstPost = post?.data?.children?.[0];
   return (
     post?.kind === "Listing" &&
     Array.isArray(post.data?.children) &&
-    post.data.children[0]?.kind === "t3" &&
+    firstPost?.kind === "t3" &&
+    typeof firstPost.data === "object" &&
+    firstPost.data !== null &&
+    !Array.isArray(firstPost.data) &&
     comments?.kind === "Listing" &&
     Array.isArray(comments.data?.children)
   );
@@ -161,11 +181,11 @@ export type RawThread = [
 // A failure that came with an explanation from our own server. `code` is
 // "credentials" when the visitor's Reddit credentials were the problem.
 export class RedditRequestError extends Error {
-  constructor(
-    message: string,
-    readonly code?: string
-  ) {
+  readonly code?: string;
+
+  constructor(message: string, code?: string) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -252,7 +272,7 @@ export const fetchRedditData = async (
     throw new RedditRequestError("That link does not point to a Reddit post.");
   }
 
-  const thread = await post<RawThread>(
+  const thread = await post<unknown>(
     "/api/reddit",
     {
       sub: target.subreddit,
@@ -263,17 +283,27 @@ export const fetchRedditData = async (
     credentials,
     signal
   );
-  // Profile pictures are a nicety, so the thread still loads without them.
-  const icons = await post<UserIcons>(
+  if (!isRawThread(thread)) {
+    throw new RedditRequestError("Reddit sent a thread this app can't read.");
+  }
+  return parseThread(thread, "best", {});
+};
+
+// Fetches profile pictures for a set of visible Reddit author account IDs.
+export const fetchUserIcons = async (
+  ids: string[],
+  credentials: Credentials,
+  signal?: AbortSignal
+): Promise<UserIcons> => {
+  const validIds = [...new Set(ids.filter(isAccountId))].slice(0, MAX_ICON_USERS);
+  if (!validIds.length) {
+    return {};
+  }
+  const icons = await post<unknown>(
     "/api/users",
-    { ids: authorIds(thread) },
+    { ids: validIds },
     credentials,
     signal
-  ).catch((error) => {
-    if (signal?.aborted) {
-      throw error;
-    }
-    return {};
-  });
-  return parseThread(thread, "best", isUserIcons(icons) ? icons : {});
+  );
+  return isUserIcons(icons) ? icons : {};
 };

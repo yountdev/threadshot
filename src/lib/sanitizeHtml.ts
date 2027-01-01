@@ -35,6 +35,17 @@ const ALLOWED_TAGS = [
   "ul",
 ];
 
+type HtmlSanitizer = (html: string) => string;
+
+let testSanitizer: HtmlSanitizer | null = null;
+
+// Allows Node unit tests (which have no browser DOM) to supply a sanitizer stub.
+export const setSanitizerForTest = (fn: HtmlSanitizer | null) => {
+  testSanitizer = fn;
+};
+
 // Needs a DOM, so this only runs in the browser.
 export const sanitizeHtml = (html: string): string =>
-  DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR: [] });
+  testSanitizer
+    ? testSanitizer(html)
+    : DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR: [] });

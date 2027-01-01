@@ -22,10 +22,13 @@
     redditPickTree,
     shownComments,
     shownXReplies,
+    visibleRedditAuthorIds,
     xPickTree,
   } from "../lib/shownThread";
   import {
+    applyUserIcons,
     fetchRedditData,
+    fetchUserIcons,
     isRawThread,
     isUserIcons,
     loadSampleData,
@@ -476,6 +479,40 @@
     return () => controller.abort();
   });
 
+  // Cached profile pictures for the loaded live Reddit thread (null = fetched, no avatar).
+  const avatarCache = new SvelteMap<string, string | null>();
+  let avatarRequestsInFlight = $state(0);
+
+  const cachedIconsRecord = (): UserIcons => {
+    const icons: UserIcons = {};
+    for (const [id, url] of avatarCache) {
+      if (url) {
+        icons[id] = url;
+      }
+    }
+    return icons;
+  };
+
+  const visibleAvatarIds = $derived(
+    data && !isSample && !isFromBookmark
+      ? visibleRedditAuthorIds(data[1], {
+          showComments: editor.showComments,
+          hideBots: editor.hideBots,
+          topLevelComments: editor.topLevelComments,
+          commentReplies: editor.commentReplies,
+          replyDepth: editor.replyDepth,
+          pickedIds: editor.pickedIds,
+          isChoosing: editor.isChoosing,
+        })
+      : []
+  );
+
+  const missingAvatarIds = $derived(
+    editor.showProfileIcons && !editor.isCensorUsernames && credentials.value
+      ? visibleAvatarIds.filter((id) => !avatarCache.has(id))
+      : []
+  );
+
   $effect(() => {
     if (isFromBookmark || isXCard || isHn) {
       return;
@@ -503,7 +540,10 @@
       controller.signal
     )
       .then((result) => {
-        data = result;
+        const cached = cachedIconsRecord();
+        data = Object.keys(cached).length
+          ? [result[0], applyUserIcons(result[1], cached)]
+          : result;
         isLoading = false;
       })
       .catch((error: Error) => {
@@ -513,6 +553,55 @@
             error instanceof RedditRequestError && error.code === "credentials";
           isLoading = false;
         }
+      });
+
+    return () => controller.abort();
+  });
+
+  // Lazily fetch avatars only for currently visible Reddit comment authors when
+  // profile icons are enabled and usernames are not redacted.
+  $effect(() => {
+    const ownCredentials = credentials.value;
+    if (
+      !data ||
+      isSample ||
+      isFromBookmark ||
+      !editor.showProfileIcons ||
+      editor.isCensorUsernames ||
+      !ownCredentials ||
+      !missingAvatarIds.length
+    ) {
+      return;
+    }
+    const toFetch = [...missingAvatarIds];
+    const controller = new AbortController();
+    avatarRequestsInFlight += 1;
+
+    fetchUserIcons(toFetch, ownCredentials, controller.signal)
+      .then((icons) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        for (const id of toFetch) {
+          avatarCache.set(id, icons[id] ?? null);
+        }
+        if (Object.keys(icons).length) {
+          untrack(() => {
+            if (data) {
+              data = [data[0], applyUserIcons(data[1], icons)];
+            }
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          for (const id of toFetch) {
+            avatarCache.set(id, null);
+          }
+        }
+      })
+      .finally(() => {
+        avatarRequestsInFlight -= 1;
       });
 
     return () => controller.abort();
@@ -580,7 +669,15 @@
     }
     const isWaitingForReplies = Boolean(xPost) && editor.showXReplies && replyStatus === "loading";
     const isWaitingForTranslation = Boolean(xPost) && editor.showTranslation && translateStatus === "loading";
-    if (card && !isLoading && !isWaitingForReplies && !isWaitingForTranslation) {
+    const isWaitingForAvatars =
+      Boolean(data) &&
+      !isSample &&
+      !isFromBookmark &&
+      editor.showProfileIcons &&
+      !editor.isCensorUsernames &&
+      Boolean(credentials.value) &&
+      (avatarRequestsInFlight > 0 || missingAvatarIds.length > 0);
+    if (card && !isLoading && !isWaitingForReplies && !isWaitingForTranslation && !isWaitingForAvatars) {
       isRendering = true;
       untrack(renderCard);
     }
