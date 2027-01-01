@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FRAME_SWATCHES, exportScale, frameSize, isFrameSwatch } from "../src/lib/frame.ts";
+import {
+  CARD_WIDTH,
+  FRAME_SWATCHES,
+  SOCIAL_PRESETS,
+  exportScale,
+  frameSize,
+  isFrameSwatch,
+} from "../src/lib/frame.ts";
 
 const card = { width: 390, height: 600 };
 
@@ -36,6 +43,24 @@ test("export scale matches the network's width when sharp enough", () => {
   assert.equal(exportScale(454, 1080), 1080 / 454);
   assert.equal(exportScale(800, 1080), 3);
   assert.equal(exportScale(454), 3);
+});
+
+test("export scale never drops 1px on Math.floor for target preset widths", () => {
+  // Previously underflowing width: 535 * (1080 / 535) = 1079.9999999999998
+  const scale535 = exportScale(535, 1080);
+  assert.equal(Math.floor(535 * scale535), 1080);
+
+  for (const preset of SOCIAL_PRESETS) {
+    const targetWidth = preset.pixels![0];
+    for (let width = CARD_WIDTH; width <= Math.floor(targetWidth / 2); width++) {
+      const scale = exportScale(width, targetWidth);
+      assert.equal(
+        Math.floor(width * scale),
+        targetWidth,
+        `${preset.id} width=${width} target=${targetWidth}`
+      );
+    }
+  }
 });
 
 test("every frame swatch has a unique name and value", () => {
