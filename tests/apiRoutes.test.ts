@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test } from "node:test";
 
 import {
@@ -6,11 +8,15 @@ import {
   makeContext,
   makeMockCache,
   makeMockDb,
-  makeMockKv,
   makeMockLimiter,
   resetTestEnv,
   testEnv,
 } from "./helpers/workerHarness.ts";
+
+const DAILY_QUOTAS_SQL = readFileSync(
+  new URL("../migrations/0015_daily_quotas.sql", import.meta.url),
+  "utf8"
+);
 
 installSrcModuleHooks();
 
@@ -349,7 +355,7 @@ test("/api/me enforces CSRF, authentication, DB fallback, and PATCH validation",
   assert.equal(emptyPatch.status, 400);
 });
 
-test("/api/animated enforces CSRF, auth, and KV quota checks", async () => {
+test("/api/animated enforces CSRF, auth, and D1 daily_quotas checks", async () => {
   assert.equal(
     (
       await animatedRoute.GET(
@@ -367,19 +373,75 @@ test("/api/animated enforces CSRF, auth, and KV quota checks", async () => {
   assert.equal(unauth.status, 401);
   assert.deepEqual(await unauth.json(), { available: false, reason: "signin", retryAfter: 0 });
 
-  testEnv.DB = makeMockDb({
-    first: (query) => (query.includes("FROM sessions") ? { user_id: "user-anim" } : null),
-  });
-  const noKv = await animatedRoute.GET(
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(DAILY_QUOTAS_SQL);
+
+  interface BoundStmt {
+    sql: string;
+    values: unknown[];
+  }
+  const makeQuotaD1 = (failQuotas = false): D1Database => {
+    const makeStmt = (sql: string, values: unknown[] = []): D1PreparedStatement & { _op: BoundStmt } => ({
+      _op: { sql, values },
+      bind(...next: unknown[]) {
+        return makeStmt(sql, next);
+      },
+      async first<T>() {
+        if (sql.includes("FROM sessions")) {
+          return { user_id: "user-anim" } as T;
+        }
+        return null;
+      },
+      async all<T>() {
+        if (failQuotas && sql.includes("daily_quotas")) {
+          throw new Error("D1 unavailable");
+        }
+        return {
+          results: sqlite.prepare(sql).all(...(values as never[])) as T[],
+          success: true,
+          meta: { changes: 0 },
+        };
+      },
+      async run() {
+        return { results: [], success: true, meta: { changes: 0 } };
+      },
+    });
+    return {
+      prepare: (sql: string) => makeStmt(sql),
+      async batch<T = unknown>(statements: D1PreparedStatement[]) {
+        if (failQuotas) {
+          throw new Error("D1 unavailable");
+        }
+        sqlite.exec("BEGIN");
+        try {
+          const out = statements.map((stmt) => {
+            const { sql, values } = (stmt as D1PreparedStatement & { _op: BoundStmt })._op;
+            return {
+              results: sqlite.prepare(sql).all(...(values as never[])) as T[],
+              success: true,
+              meta: { changes: 0 },
+            };
+          });
+          sqlite.exec("COMMIT");
+          return out;
+        } catch (error) {
+          sqlite.exec("ROLLBACK");
+          throw error;
+        }
+      },
+    };
+  };
+
+  testEnv.DB = makeQuotaD1(true);
+  const unavailable = await animatedRoute.GET(
     makeContext(`${ORIGIN}/api/animated`, {
       headers: { "sec-fetch-site": "same-origin" },
       cookies: { [HOST_SESSION_COOKIE]: "valid-session" },
     }).context
   );
-  assert.equal(noKv.status, 429);
+  assert.equal(unavailable.status, 429);
 
-  const kv = makeMockKv();
-  testEnv.LIMITS = kv;
+  testEnv.DB = makeQuotaD1(false);
   const available = await animatedRoute.GET(
     makeContext(`${ORIGIN}/api/animated`, {
       headers: { "sec-fetch-site": "same-origin" },
@@ -397,7 +459,12 @@ test("/api/animated enforces CSRF, auth, and KV quota checks", async () => {
     }).context
   );
   assert.equal(spent.status, 200);
-  assert.ok(kv.store.size >= 2);
+  const quotaRows = sqlite
+    .prepare("SELECT prefix, bucket_type, count FROM daily_quotas ORDER BY bucket_type")
+    .all() as { prefix: string; bucket_type: string; count: number }[];
+  assert.ok(quotaRows.length >= 2);
+  assert.ok(quotaRows.some((row) => row.prefix === "animated" && row.bucket_type === "account" && row.count === 1));
+  assert.ok(quotaRows.some((row) => row.prefix === "animated" && row.bucket_type === "site" && row.count === 1));
 });
 
 test("/api/shares/[id]/report, /api/img, and /api/express enforce request boundaries", async () => {

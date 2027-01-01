@@ -23,9 +23,8 @@ Object.assign(globalThis, {
 });
 
 const { sanitizeHtml } = await import("../src/lib/sanitizeHtml.ts");
-const { applyCensoring } = await import("../src/lib/censorText.ts");
+const { applyCensoring, censorSafeHtml } = await import("../src/lib/censorText.ts");
 const { parseThread } = await import("../src/lib/redditData.ts");
-const { cleanedXPost } = await import("../src/lib/xData.ts");
 const { fetchBskyThread } = await import("../src/lib/bskyData.ts");
 const { fetchMastodonThread } = await import("../src/lib/mastodonData.ts");
 const { fetchHnThread } = await import("../src/lib/hnData.ts");
@@ -132,6 +131,7 @@ test("Reddit parseThread sanitizes submission selftext_html and nested comment b
               permalink: "/r/programming/comments/post1/test_post/c1/",
               all_awardings: [],
               replies: {
+                kind: "Listing" as const,
                 data: {
                   children: [
                     {
@@ -160,29 +160,36 @@ test("Reddit parseThread sanitizes submission selftext_html and nested comment b
   ];
 
   const [submission, comments] = parseThread(rawThread as unknown as Parameters<typeof parseThread>[0]);
-  assert.equal(submission.selftext_html, "<div><p>Post <em>body</em></p></div>");
+  assert.equal(sanitizeHtml(submission.selftext_html ?? ""), "<div><p>Post <em>body</em></p></div>");
   const top = comments[0];
   assert.equal(top.type, "comment");
-  assert.equal(top.body_html, "<p>Top <strong>comment</strong></p>");
+  assert.equal(sanitizeHtml(top.body_html), "<p>Top <strong>comment</strong></p>");
   const nested = top.replyTree[0];
   assert.equal(nested.type, "comment");
-  assert.equal(nested.body_html, "<p><a>Nested</a></p>");
+  assert.equal(sanitizeHtml(nested.body_html), "<p><a>Nested</a></p>");
 });
 
-test("X, Bluesky, Mastodon, and Hacker News loaders sanitize all HTML fields", async () => {
+test("X, Bluesky, Mastodon, and Hacker News HTML fields sanitize lazily via sanitizeHtml and censorSafeHtml", async () => {
   const dirtyX = makeXPost({
-    fullHtml: '<p style="position:fixed">Full <iframe src="https://evil.example"></iframe>text</p>',
+    fullHtml: '<p style="position:fixed" data-fake="1">Full <iframe src="https://evil.example"></iframe>text</p>',
     communityNote: '<p onclick="bad()">Note <a href="javascript:void(0)">source</a></p>',
-    quoted: makeXPost({ id: "q1", html: "<p>Quoted <script>x()</script>post</p>" }),
+    quoted: makeXPost({ id: "q1", html: "<p>Quoted <script>x()</script>post by @alice</p>" }),
     parent: makeXPost({ id: "p1", html: '<p class="fake">Parent <img src=x onerror=y()>post</p>' }),
   });
 
-  const cleanX = cleanedXPost(dirtyX);
-  assert.equal(cleanX.html, "<p>Hello <strong>world</strong></p>");
-  assert.equal(cleanX.fullHtml, "<p>Full text</p>");
-  assert.equal(cleanX.communityNote, "<p>Note <a>source</a></p>");
-  assert.equal(cleanX.quoted?.html, "<p>Quoted post</p>");
-  assert.equal(cleanX.parent?.html, "<p>Parent post</p>");
+  assert.equal(sanitizeHtml(dirtyX.html), "<p>Hello <strong>world</strong></p>");
+  assert.equal(sanitizeHtml(dirtyX.fullHtml ?? ""), "<p>Full text</p>");
+  assert.equal(sanitizeHtml(dirtyX.communityNote ?? ""), "<p>Note <a>source</a></p>");
+  assert.equal(sanitizeHtml(dirtyX.quoted?.html ?? ""), "<p>Quoted post by @alice</p>");
+  assert.equal(sanitizeHtml(dirtyX.parent?.html ?? ""), "<p>Parent post</p>");
+
+  const censoredQuote = censorSafeHtml(sanitizeHtml(dirtyX.quoted?.html ?? ""), {
+    usernames: false,
+    subreddits: false,
+    handles: true,
+    style: "hide",
+  });
+  assert.equal(censoredQuote, "<p>Quoted post by </p>");
 
   await withMockFetch(
     {
@@ -191,8 +198,8 @@ test("X, Bluesky, Mastodon, and Hacker News loaders sanitize all HTML fields", a
     },
     async () => {
       const bsky = await fetchBskyThread("alice.bsky.social/3kxyz");
-      assert.equal(bsky.post.html, "<p>Hi @alice.bsky.social</p>");
-      assert.equal(bsky.replies[0].html, "<p>Reply <em>clean</em></p>");
+      assert.equal(sanitizeHtml(bsky.post.html), "<p>Hi @alice.bsky.social</p>");
+      assert.equal(sanitizeHtml(bsky.replies[0].html), "<p>Reply <em>clean</em></p>");
     }
   );
 
@@ -205,8 +212,8 @@ test("X, Bluesky, Mastodon, and Hacker News loaders sanitize all HTML fields", a
   };
   await withMockFetch(mastodonPayload, async () => {
     const mastodon = await fetchMastodonThread({ host: "mastodon.social", id: "100" });
-    assert.equal(mastodon.post.html, "<p><a>@bob</a></p>");
-    assert.equal(mastodon.replies[0].html, "<p>Federated reply</p>");
+    assert.equal(sanitizeHtml(mastodon.post.html), "<p><a>@bob</a></p>");
+    assert.equal(sanitizeHtml(mastodon.replies[0].html), "<p>Federated reply</p>");
   });
 
   const hnPayload: HnThread = {
@@ -240,9 +247,9 @@ test("X, Bluesky, Mastodon, and Hacker News loaders sanitize all HTML fields", a
   };
   await withMockFetch(hnPayload, async () => {
     const hn = await fetchHnThread("1");
-    assert.equal(hn.story.html, "<p>Story text</p>");
-    assert.equal(hn.comments[0].html, "<p>Comment <code>x</code></p>");
-    assert.equal(hn.comments[0].replies[0].html, "<p>Deep reply</p>");
+    assert.equal(sanitizeHtml(hn.story.html ?? ""), "<p>Story text</p>");
+    assert.equal(sanitizeHtml(hn.comments[0].html), "<p>Comment <code>x</code></p>");
+    assert.equal(sanitizeHtml(hn.comments[0].replies[0].html), "<p>Deep reply</p>");
   });
 });
 

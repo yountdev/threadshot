@@ -39,7 +39,7 @@ import {
   parseFlair,
   parseSubmission,
 } from "../src/lib/redditParse.ts";
-import { setSanitizerForTest } from "../src/lib/sanitizeHtml.ts";
+import { sanitizeHtml, setSanitizerForTest } from "../src/lib/sanitizeHtml.ts";
 import { trimRedditThread } from "../src/server/redditTrim.ts";
 import {
   CredentialsError,
@@ -49,7 +49,7 @@ import {
 } from "../src/server/reddit.ts";
 import { resolveShareLink } from "../src/server/resolveShare.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
-import type { ListedRawComment, RawComment, RawSubmission } from "../src/types/reddit.ts";
+import type { ListedRawComment, RawSubmission } from "../src/types/reddit.ts";
 
 const { redditRoute, reply } = await import("../src/server/redditRoute.ts");
 const { POST: redditPost } = await import("../src/pages/api/reddit.ts");
@@ -179,7 +179,7 @@ test("parseSubmission handles missing all_awardings and strips extraneous fields
 
 test("parseFlair preserves colorless flairs, plain-text fallbacks, and HTTPS-only icons", () => {
   assert.deepEqual(
-    parseFlair([{ e: "text", t: "Discussion" }], "dark", ""),
+    parseFlair([{ "e": "text", "t": "Discussion" }], "dark", ""),
     { img: undefined, text: "Discussion", textColor: "dark", backgroundColor: undefined }
   );
   assert.deepEqual(
@@ -187,11 +187,11 @@ test("parseFlair preserves colorless flairs, plain-text fallbacks, and HTTPS-onl
     { img: undefined, text: "Plain Flair", textColor: undefined, backgroundColor: undefined }
   );
   assert.deepEqual(
-    parseFlair([{ e: "emoji", u: "http://insecure.example/a.png" }, { e: "text", t: "Safe" }]),
+    parseFlair([{ "e": "emoji", "u": "http://insecure.example/a.png" }, { "e": "text", "t": "Safe" }]),
     { img: undefined, text: "Safe", textColor: undefined, backgroundColor: undefined }
   );
   assert.deepEqual(
-    parseFlair([{ e: "emoji", u: "https://emoji.redditmedia.com/abc" }]),
+    parseFlair([{ "e": "emoji", "u": "https://emoji.redditmedia.com/abc" }]),
     {
       img: "https://emoji.redditmedia.com/abc",
       text: "",
@@ -209,7 +209,7 @@ test("parseSubmission renders flairs with empty background color and plain-text 
       link_flair_text: "Question",
       link_flair_background_color: "",
       link_flair_text_color: "dark",
-      author_flair_richtext: [{ e: "text", t: "Verified" }],
+      author_flair_richtext: [{ "e": "text", "t": "Verified" }],
       author_flair_background_color: "",
       author_flair_text_color: "",
     })
@@ -301,7 +301,7 @@ test("trimRedditThread projects required fields, strips bloat, and reduces large
         ],
       },
       media_metadata: {
-        img1: { s: { u: "https://i.redd.it/img1.jpg" }, p: [{ u: bloat }] },
+        img1: { "s": { "u": "https://i.redd.it/img1.jpg" }, "p": [{ "u": bloat }] },
       },
       gallery_data: { items: [{ media_id: "img1", id: 999 }] },
       selftext: bloat,
@@ -358,7 +358,7 @@ test("isRawThread checks t3.data and isUserIcons checks https URLs", () => {
   assert.equal(isAccountId("bad_id"), false);
 });
 
-test("parseThread sorts comments while keeping stickied comments first and sanitizes HTML", () => {
+test("parseThread sorts comments while keeping stickied comments first and sanitizes HTML lazily", async () => {
   const thread = makeRawThread(
     { selftext_html: "<p>Body</p><script>alert(1)</script>" },
     [
@@ -369,13 +369,13 @@ test("parseThread sorts comments while keeping stickied comments first and sanit
   );
 
   const [sub, topComments] = parseThread(thread, "top", { t2_bob1: "https://i.redd.it/bob.png" });
-  assert.equal(sub.selftext_html, "<p>Body</p>");
+  assert.equal(sanitizeHtml(sub.selftext_html ?? ""), "<p>Body</p>");
   assert.deepEqual(
     topComments.map((comment) => comment.id),
     ["pin", "high", "low"]
   );
   assert.equal(topComments[0].type === "comment" && topComments[0].authorIcon, "https://i.redd.it/bob.png");
-  assert.equal(topComments[2].type === "comment" && topComments[2].body_html, "<p>low</p>");
+  assert.equal(topComments[2].type === "comment" && sanitizeHtml(topComments[2].body_html), "<p>low</p>");
 
   const [, oldComments] = parseThread(thread, "old");
   assert.deepEqual(
@@ -389,7 +389,7 @@ test("parseThread sorts comments while keeping stickied comments first and sanit
     ["pin", "high", "low"]
   );
 
-  const [sampleSub, sampleComments] = loadSampleData("top");
+  const [sampleSub, sampleComments] = await loadSampleData("top");
   assert.equal(sampleSub.subredditIcon, "/sample/woodworking.svg");
   assert.ok(sampleComments.length > 0);
 });

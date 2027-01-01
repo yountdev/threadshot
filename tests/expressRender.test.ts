@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
-import { EXPRESS_QUOTA, type QuotaStore } from "../src/server/exportQuota.ts";
+import { EXPRESS_QUOTA, type QuotaDb, type QuotaStatement } from "../src/server/exportQuota.ts";
 import { runExpressWithQuota } from "../src/server/expressCore.ts";
 import {
   decodeBase64Chunked,
@@ -11,15 +13,61 @@ import {
   RenderError,
 } from "../src/server/expressRender.ts";
 
-const memoryStore = (): QuotaStore & { data: Map<string, string> } => {
-  const data = new Map<string, string>();
-  return {
-    data,
-    get: async (key) => data.get(key) ?? null,
-    put: async (key, value) => {
-      data.set(key, value);
+const MIGRATION = readFileSync(new URL("../migrations/0015_daily_quotas.sql", import.meta.url), "utf8");
+
+interface BoundOp {
+  sql: string;
+  values: unknown[];
+}
+
+const createQuotaDb = () => {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(MIGRATION);
+
+  const makeStmt = (sql: string, values: unknown[] = []): QuotaStatement & { _op: BoundOp } => ({
+    _op: { sql, values },
+    bind(...next: unknown[]) {
+      return makeStmt(sql, next);
+    },
+    async all<T>() {
+      return { results: sqlite.prepare(sql).all(...(values as never[])) as T[] };
+    },
+  });
+
+  const db: QuotaDb = {
+    prepare: (sql: string) => makeStmt(sql),
+    async batch(statements: QuotaStatement[]) {
+      sqlite.exec("BEGIN");
+      try {
+        const out = statements.map((stmt) => {
+          const { sql, values } = (stmt as QuotaStatement & { _op: BoundOp })._op;
+          return { results: sqlite.prepare(sql).all(...(values as never[])) };
+        });
+        sqlite.exec("COMMIT");
+        return out;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
     },
   };
+
+  const rows = () =>
+    sqlite
+      .prepare("SELECT prefix, day, bucket_type, bucket_id, count FROM daily_quotas ORDER BY bucket_type")
+      .all() as { prefix: string; day: string; bucket_type: string; bucket_id: string; count: number }[];
+
+  const setCount = (prefix: string, day: string, bucketType: string, bucketId: string, count: number) => {
+    sqlite
+      .prepare(
+        `INSERT INTO daily_quotas (prefix, day, bucket_type, bucket_id, count)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (prefix, day, bucket_type, bucket_id) DO UPDATE SET count = excluded.count`
+      )
+      .run(prefix, day, bucketType, bucketId, count);
+  };
+
+  return { db, rows, setCount };
 };
 
 test("decodeDataUrl decodes base64 payloads and matches chunked fallback", () => {
@@ -40,7 +88,7 @@ test("decodeDataUrl uses Uint8Array.fromBase64 when available and falls back whe
   const encoded = Buffer.from(sample).toString("base64");
   const dataUrl = `${PNG_DATA_PREFIX}${encoded}`;
 
-  const ctor = Uint8Array as typeof Uint8Array & {
+  const ctor = Uint8Array as unknown as {
     fromBase64?: (value: string) => Uint8Array<ArrayBuffer>;
   };
   const original = ctor.fromBase64;
@@ -76,51 +124,78 @@ test("decodeDataUrl enforces MAX_RENDER_PNG_BYTES and rejects invalid data URLs"
 });
 
 test("runExpressWithQuota does not spend quota when render fails", async () => {
-  const store = memoryStore();
+  const { db, rows } = createQuotaDb();
   const now = new Date("2026-11-30T12:00:00Z");
   const outcome = await runExpressWithQuota({
-    store,
+    db,
     userId: "user-1",
-    visitor: "203.0.113.10",
+    clientIp: "203.0.113.10",
     now,
     render: async () => {
       throw new RenderError("The post took too long to load. Try again.");
     },
   });
   assert.equal(outcome.status, "render-error");
-  assert.equal(store.data.size, 0);
+  assert.equal(rows().length, 0);
 });
 
 test("runExpressWithQuota spends quota only after render succeeds", async () => {
-  const store = memoryStore();
+  const { db, rows } = createQuotaDb();
   const now = new Date("2026-11-30T12:00:00Z");
-  let storeSizeDuringRender = -1;
+  let rowsDuringRender = -1;
   const outcome = await runExpressWithQuota({
-    store,
+    db,
     userId: "user-1",
-    visitor: "203.0.113.10",
+    clientIp: "203.0.113.10",
     now,
     render: async () => {
-      storeSizeDuringRender = store.data.size;
+      rowsDuringRender = rows().length;
       return { bytes: new Uint8Array([1, 2, 3]), name: "out.png" };
     },
   });
-  assert.equal(storeSizeDuringRender, 0);
+  assert.equal(rowsDuringRender, 0);
   assert.equal(outcome.status, "ok");
-  assert.equal(store.data.get("express:2026-11-30"), "1");
-  assert.equal(store.data.get("express:2026-11-30:user:user-1"), "1");
-  assert.equal(store.data.size, 3);
+  const after = rows();
+  assert.equal(after.length, 3);
+  assert.deepEqual(
+    after.map((row) => [row.prefix, row.day, row.bucket_type, row.count]),
+    [
+      ["express", "2026-11-30", "account", 1],
+      ["express", "2026-11-30", "site", 1],
+      ["express", "2026-11-30", "visitor", 1],
+    ]
+  );
+});
+
+test("runExpressWithQuota omits visitor bucket when clientIp is null", async () => {
+  const { db, rows } = createQuotaDb();
+  const now = new Date("2026-11-30T12:00:00Z");
+  const outcome = await runExpressWithQuota({
+    db,
+    userId: "user-1",
+    clientIp: null,
+    now,
+    render: async () => ({ bytes: new Uint8Array([1, 2, 3]), name: "out.png" }),
+  });
+  assert.equal(outcome.status, "ok");
+  assert.deepEqual(
+    rows().map((row) => [row.bucket_type, row.count]),
+    [
+      ["account", 1],
+      ["site", 1],
+    ]
+  );
 });
 
 test("runExpressWithQuota rejects exhausted accounts before rendering", async () => {
-  const store = memoryStore();
+  const { db, setCount } = createQuotaDb();
   const now = new Date("2026-11-30T12:00:00Z");
-  store.data.set("express:2026-11-30:user:user-1", String(EXPRESS_QUOTA.account));
+  setCount("express", "2026-11-30", "account", "user-1", EXPRESS_QUOTA.account);
   let rendered = false;
   const outcome = await runExpressWithQuota({
-    store,
+    db,
     userId: "user-1",
-    visitor: "203.0.113.10",
+    clientIp: "203.0.113.10",
     now,
     render: async () => {
       rendered = true;

@@ -10,8 +10,7 @@
   "include": [
     "scripts/types.d.ts",
     "scripts/**/*.mjs",
-    "scripts/**/*.cjs",
-    "extension/**/*.js"
+    "scripts/**/*.cjs"
   ],
   "exclude": [
     "dist",
