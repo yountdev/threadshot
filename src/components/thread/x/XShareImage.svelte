@@ -58,6 +58,9 @@
   });
   const parent = $derived(ancestors.at(-1));
   const timestamp = $derived(editor.timestamp(post.createdUtc));
+  const isAuthorHidden = $derived(
+    editor.isCensorUsernames && editor.redactStyle === "hide"
+  );
 </script>
 
 {#snippet avatar(author: XPost["author"])}
@@ -66,13 +69,14 @@
     size={40}
     src={author.avatar}
     isSquare={author.isSquare}
+    variant="neutral"
   />
 {/snippet}
 
 <!-- The same share card as a Reddit thread, laid out like a post on X. -->
 <div
   {id}
-  class="ap relative bg-ap-bg font-export text-left text-[15px] text-ap-text"
+  class="ap relative bg-ap-bg font-export text-start text-[15px] text-ap-text"
   style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
 >
@@ -92,7 +96,9 @@
         <div class={["flex items-center gap-1", index === 0 && editor.showLogo && "pr-7"]}>
           <XName author={above.author} inline />
           {#if aboveTimestamp}
-            <span class="shrink-0 text-ap-muted">· {aboveTimestamp}</span>
+            <span class="shrink-0 text-ap-muted">
+              {isAuthorHidden ? aboveTimestamp : `· ${aboveTimestamp}`}
+            </span>
           {/if}
         </div>
         <XBody post={above} />

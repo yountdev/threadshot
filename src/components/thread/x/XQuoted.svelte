@@ -2,7 +2,7 @@
   import { censorSafeHtml } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
   import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
-  import { xPostHtml } from "../../../lib/xTranslate";
+  import { xPostHtml, xPostLang } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Avatar from "../Avatar.svelte";
   import Poll from "../Poll.svelte";
@@ -21,6 +21,10 @@
   const timestamp = $derived(
     editor.commentTimestamp(post.createdUtc, quotedBy.createdUtc)
   );
+  const isAuthorHidden = $derived(
+    editor.isCensorUsernames && editor.redactStyle === "hide"
+  );
+  const lang = $derived(xPostLang(post, editor));
   const body: SanitizedHtml = $derived(
     censorSafeHtml(sanitizeHtml(xPostHtml(post, editor)), {
       usernames: false,
@@ -39,15 +43,18 @@
           name={post.author.handle}
           src={post.author.avatar}
           isSquare={post.author.isSquare}
+          variant="neutral"
         />
       {/if}
       <XName author={post.author} inline />
       {#if timestamp}
-        <span class="shrink-0 text-ap-muted">· {timestamp}</span>
+        <span class="shrink-0 text-ap-muted">
+          {isAuthorHidden ? timestamp : `· ${timestamp}`}
+        </span>
       {/if}
     </div>
     {#if body}
-      <div class="md mt-1 text-[15px] leading-5">
+      <div dir="auto" {lang} class="md mt-1 text-[15px] leading-5">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
         {@html body}
       </div>

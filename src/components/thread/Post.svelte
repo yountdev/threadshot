@@ -45,7 +45,10 @@
   class={["border-ap-line px-4 pt-5 pb-4", isPostLast ? "" : "border-b"]}
 >
   <!-- Room for the logo in the corner, when it is shown. -->
-  <h2 class={["text-[22px] leading-[1.2] font-bold", editor.showLogo && "pr-9"]}>
+  <h2
+    dir="auto"
+    class={["text-[22px] leading-[1.2] font-bold wrap-anywhere", editor.showLogo && "pr-9"]}
+  >
     {#if titleHtml}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped and redacted -->
       {@html titleHtml}

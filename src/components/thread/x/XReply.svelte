@@ -28,6 +28,9 @@
     editor.showXProfileIcons && !editor.isCensorUsernames
   );
   const timestamp = $derived(editor.commentTimestamp(reply.createdUtc, postUtc));
+  const isAuthorHidden = $derived(
+    editor.isCensorUsernames && editor.redactStyle === "hide"
+  );
 </script>
 
 <div class="flex gap-3 border-t border-ap-line px-4 py-3">
@@ -43,6 +46,7 @@
         size={40}
         src={reply.author.avatar}
         isSquare={reply.author.isSquare}
+        variant="neutral"
       />
     </div>
   {/if}
@@ -50,7 +54,9 @@
     <div class="flex items-center gap-1">
       <XName author={reply.author} inline />
       {#if timestamp}
-        <span class="shrink-0 text-ap-muted">· {timestamp}</span>
+        <span class="shrink-0 text-ap-muted">
+          {isAuthorHidden ? timestamp : `· ${timestamp}`}
+        </span>
       {/if}
     </div>
     <XBody post={reply} />

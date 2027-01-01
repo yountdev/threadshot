@@ -80,3 +80,20 @@ test("applies box, scribble, and hide styles across usernames, subreddits, and h
   });
   assert.equal(hidden, "<p>  </p>");
 });
+
+test("redacts hyphenated, dotted, and long Mastodon handles without redacting email addresses", () => {
+  const longLocal = "a".repeat(36);
+  const sample = `<p>Hi @foo-bar@mastodon.social, @first.last@mastodon.social, @${longLocal}@mastodon.social, @pg, and email user@example.com or first.last@example.com</p>`;
+  const redacted = applyCensoring(sample, {
+    usernames: true,
+    subreddits: false,
+    handles: true,
+    style: "box",
+  });
+
+  for (const leaked of ["foo-bar", "first.last@mastodon", "mastodon.social", longLocal, "@pg"]) {
+    assert.ok(!redacted.includes(leaked), `${leaked} leaked into: ${redacted}`);
+  }
+  assert.ok(redacted.includes("user@example.com"));
+  assert.ok(redacted.includes("first.last@example.com"));
+});

@@ -29,7 +29,7 @@ export const captureOptions = (
       }
       if (!(cloned instanceof HTMLImageElement) && !cloned.hasAttribute("data-keep-size")) {
         cloned.style.height = "auto";
-        if (cloned.id !== node.id && !cloned.hasAttribute("data-keep-width")) {
+        if (cloned.id !== node.id && !cloned.hasAttribute("data-keep-width") && !(cloned instanceof HTMLTableElement)) {
           cloned.style.width = "auto";
         }
       }

@@ -285,6 +285,26 @@ test("hnAltText leaves out redacted names and a hidden body", () => {
   assert.ok(!alt.text.includes("dang"));
 });
 
+test("hnAltText censors @ handles in story titles, bodies, comments, and slug", () => {
+  const story = hnStory({
+    title: "Ask HN: What happened to @pg and @foo-bar@mastodon.social?",
+    html: "<p>Ping @dang for details</p>",
+  });
+  const alt = hnAltText(
+    story,
+    [hnComment({ html: "<p>CC @tptacek</p>" })],
+    {
+      ...options,
+      isCensorUsernames: true,
+    },
+  );
+  for (const leaked of ["pg", "foo-bar", "mastodon.social", "dang", "tptacek"]) {
+    assert.ok(!alt.text.includes(leaked), `${leaked} leaked into alt text: ${alt.text}`);
+    assert.ok(!alt.slug.includes(leaked), `${leaked} leaked into slug: ${alt.slug}`);
+  }
+  assert.match(alt.text, /\[redacted\]/);
+});
+
 test("a post that is one quotation reads naturally, with a quoted post named in full", () => {
   const { text } = xAltText(
     xPost({
