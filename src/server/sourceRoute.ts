@@ -3,9 +3,9 @@ import type { APIContext, APIRoute } from "astro";
 import type { LoadSource } from "../lib/statsEvent";
 import { isAllowedClient } from "./clientAccess";
 import { edgeCached, type LimitName, limitVisitor } from "./edge";
+import { sourceErrorResponse } from "./edgeCore";
 import { json, NOT_CACHED } from "./http";
 import { countLoad } from "./stats";
-import { UpstreamError } from "./upstream";
 
 // Cache headers for Cloudflare's Cache API (see edgeCached), which keys on
 // s-maxage. Threads gain replies quickly, so they are kept for less time.
@@ -60,9 +60,6 @@ const load = async <T>(source: Source<T>, target: T, context: APIContext) => {
   try {
     return json(await source.load(target, context), 200, source.cache);
   } catch (error) {
-    const isUpstream = error instanceof UpstreamError;
-    const status = isUpstream ? error.status : 502;
-    const message = isUpstream ? error.message : (source.noAnswer ?? (error as Error).message);
-    return json({ error: message }, status, source.errorCache?.[status] ?? NOT_CACHED);
+    return sourceErrorResponse(error, source.noAnswer, source.errorCache);
   }
 };

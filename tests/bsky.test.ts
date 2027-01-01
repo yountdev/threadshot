@@ -9,6 +9,8 @@ import {
   bskyHtml,
   fetchBskyThread,
   MAX_REPLIES,
+  parseBskyParams,
+  postOf,
   threadOf,
   type PostView,
   type ThreadNode,
@@ -311,4 +313,90 @@ test("quoted recordWithMedia preserves external link card and hidden parent supp
     domain: "example.com",
     image: undefined,
   });
+});
+
+test("bskyHtml handles null facets, mid-UTF-8 byte offsets, and cross-paragraph facets safely", () => {
+  assert.equal(bskyHtml("Hello world", null), "<p>Hello world</p>");
+
+  // 'é' is 2 bytes (0xc3 0xa9), '👋' is 4 bytes. Slicing at byte 1 or inside '👋' must skip the facet without U+FFFD.
+  const utf8Text = "é 👋 ok";
+  const midEmojiHtml = bskyHtml(utf8Text, [
+    { index: { byteStart: 1, byteEnd: 4 }, features: [{ $type: "app.bsky.richtext.facet#link" }] },
+    { index: { byteStart: 3, byteEnd: 5 }, features: [{ $type: "app.bsky.richtext.facet#link" }] },
+  ]);
+  assert.equal(midEmojiHtml, "<p>é 👋 ok</p>");
+  assert.equal(midEmojiHtml.includes("\uFFFD"), false);
+
+  // A facet spanning double newlines must close and reopen <a> inside each <p>.
+  const crossParagraph = "first\n\nsecond";
+  const crossBytes = new TextEncoder().encode(crossParagraph);
+  assert.equal(
+    bskyHtml(crossParagraph, [
+      {
+        index: { byteStart: 0, byteEnd: crossBytes.length },
+        features: [{ $type: "app.bsky.richtext.facet#link" }],
+      },
+    ]),
+    "<p><a>first</a></p><p><a>second</a></p>",
+  );
+});
+
+test("postOf handles missing view.record and threadOf maps blocked roots to 403", () => {
+  const noRecord = postOf({
+    uri: "at://did:plc:alice/app.bsky.feed.post/3empty",
+    author: author("alice.bsky.social"),
+    indexedAt: "2026-11-30T10:00:01.000Z",
+  });
+  assert.equal(noRecord.html, "");
+
+  assert.throws(
+    () => threadOf({ thread: { $type: "app.bsky.feed.defs#blockedPost" } }),
+    (error: unknown) => error instanceof UpstreamError && error.status === 403,
+  );
+  assert.throws(
+    () => threadOf({ thread: { blocked: true } }),
+    (error: unknown) => error instanceof UpstreamError && error.status === 403,
+  );
+});
+
+test("parseBskyParams lowercases mixed-case actor handles", () => {
+  assert.deepEqual(
+    parseBskyParams(new URLSearchParams({ actor: "Alice.Bsky.Social", rkey: "3abc" })),
+    { actor: "alice.bsky.social", rkey: "3abc" },
+  );
+  assert.equal(parseBskyParams(new URLSearchParams({ actor: "bad", rkey: "3abc" })), null);
+});
+
+test("fetchBskyThread rejects non-JSON HTML and oversized responses", async () => {
+  globalThis.fetch = (async () =>
+    new Response("<html>blocked</html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    })) as typeof fetch;
+  await assert.rejects(
+    fetchBskyThread("alice.bsky.social", "3a"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+
+  let cancelled = false;
+  globalThis.fetch = (async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{}"));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Length": String(10 * 1024 * 1024) },
+      },
+    )) as typeof fetch;
+  await assert.rejects(
+    fetchBskyThread("alice.bsky.social", "3a"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+  assert.equal(cancelled, true);
 });

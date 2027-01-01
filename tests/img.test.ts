@@ -101,17 +101,22 @@ test("rejects SVG and other Content-Types", () => {
   }
 });
 
-test("readLimitedBody rejects oversized Content-Length before reading", async () => {
+test("readLimitedBody rejects oversized Content-Length before reading and cancels stream", async () => {
+  let cancelled = false;
   const body = new ReadableStream({
     start(controller) {
       controller.enqueue(new Uint8Array([1, 2, 3]));
       controller.close();
+    },
+    cancel() {
+      cancelled = true;
     },
   });
   const upstream = new Response(body, {
     headers: { "Content-Length": String(MAX_IMAGE_BYTES + 1) },
   });
   assert.equal(await readLimitedBody(upstream), null);
+  assert.equal(cancelled, true);
 });
 
 test("readLimitedBody rejects streams that exceed the cap", async () => {

@@ -1,10 +1,11 @@
 import type { XAuthor, XLinkCard, XMedia, XPost, XVerified } from "../types/x";
 import { MAX_VIDEO_BYTES } from "./img.ts";
-import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
+import { JSON_HEADERS, readUpstreamJson, UpstreamError } from "./upstream.ts";
 
 // FxTwitter's public API, which has the whole text of a long post.
 const FULL_TEXT_URL = "https://api.fxtwitter.com/status/";
 const FULL_TEXT_TIMEOUT_MS = 4000;
+const MAX_X_JSON_BYTES = 2 * 1024 * 1024;
 
 // X's syndication endpoint, the one its embedded posts load from. It needs no
 // key; the token is derived from the id the same way X's embed script does.
@@ -153,7 +154,7 @@ const unescapeHtml = (text: string) =>
 // plain anchors with no href: the image needs the color, not the target, and
 // a mention's href would keep a redacted handle in the page.
 const postHtml = (post: RawPost, cardUrl?: string, isFull = false) => {
-  const chars = Array.from(post.text);
+  const chars = Array.from(typeof post.text === "string" ? post.text : "");
   const [start, rangeEnd] = post.display_text_range ?? [0, chars.length];
   const { entities = {} } = post;
   // Attached media and a link shown as a card are drawn below, not as text.
@@ -269,11 +270,30 @@ const verifiedOf = (user: RawUser): XVerified => {
   return user.is_blue_verified || user.verified ? "blue" : null;
 };
 
+const httpsUrl = (url: unknown): string | undefined =>
+  typeof url === "string" && url.startsWith("https://") ? url : undefined;
+
+const isValidRawPost = (value: unknown): value is RawPost => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const post = value as Partial<RawPost>;
+  return (
+    post.__typename !== "TweetTombstone" &&
+    typeof post.id_str === "string" &&
+    post.id_str.length > 0 &&
+    typeof post.user === "object" &&
+    post.user !== null &&
+    typeof post.user.name === "string" &&
+    typeof post.user.screen_name === "string"
+  );
+};
+
 // The listed picture is 48px; the 400px one stays sharp in a 3x export.
 const authorOf = (user: RawUser): XAuthor => ({
   name: user.name,
   handle: user.screen_name,
-  avatar: user.profile_image_url_https?.replace(/_normal(\.\w+)$/, "_400x400$1"),
+  avatar: httpsUrl(user.profile_image_url_https)?.replace(/_normal(\.\w+)$/, "_400x400$1"),
   isSquare: user.profile_image_shape === "Square",
   verified: verifiedOf(user),
 });
@@ -296,7 +316,7 @@ interface RawVariant {
 
 export const pickVariant = (variants: RawVariant[], seconds: number, maxBits: number) => {
   const mp4s = variants
-    .filter((variant) => variant.content_type === "video/mp4" && variant.url)
+    .filter((variant) => variant.content_type === "video/mp4" && Boolean(httpsUrl(variant.url)))
     .sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0));
   if (seconds <= 0) {
     return mp4s[0]?.url;
@@ -319,16 +339,24 @@ const altOf = (value: unknown) =>
   typeof value === "string" && value.trim() ? value.trim().slice(0, 1000) : undefined;
 
 const mediaOf = (media: RawMedia[] = []): XMedia[] =>
-  media.map((item) => ({
-    type:
-      item.type === "animated_gif" ? "gif" : item.type === "video" ? "video" : "photo",
-    url: item.media_url_https,
-    width: item.original_info?.width ?? 16,
-    height: item.original_info?.height ?? 9,
-    ...(item.type === "photo" ? {} : videosOf(item)),
-    duration: item.video_info?.duration_millis ? item.video_info.duration_millis / 1000 : undefined,
-    alt: altOf(item.ext_alt_text),
-  }));
+  media.flatMap((item): XMedia[] => {
+    const url = httpsUrl(item.media_url_https);
+    if (!url) {
+      return [];
+    }
+    return [
+      {
+        type:
+          item.type === "animated_gif" ? "gif" : item.type === "video" ? "video" : "photo",
+        url,
+        width: item.original_info?.width ?? 16,
+        height: item.original_info?.height ?? 9,
+        ...(item.type === "photo" ? {} : videosOf(item)),
+        duration: item.video_info?.duration_millis ? item.video_info.duration_millis / 1000 : undefined,
+        alt: altOf(item.ext_alt_text),
+      },
+    ];
+  });
 
 const CARD_IMAGES = [
   "summary_photo_image_large",
@@ -346,7 +374,7 @@ const cardOf = (card?: RawCard): XLinkCard | undefined => {
   return {
     title,
     domain: values.vanity_url?.string_value ?? values.domain?.string_value ?? "",
-    image: CARD_IMAGES.map((key) => values[key]?.image_value?.url).find(Boolean),
+    image: CARD_IMAGES.map((key) => httpsUrl(values[key]?.image_value?.url)).find(Boolean),
   };
 };
 
@@ -357,10 +385,11 @@ type Level = "main" | "parent" | "quote";
 const toPost = (raw: RawPost, level: Level = "main"): XPost => {
   const card = cardOf(raw.card);
   const note = raw.note ?? noteOf(raw.birdwatch_pivot?.subtitle);
+  const parsedTime = Date.parse(raw.created_at);
   return {
     id: raw.id_str,
     author: authorOf(raw.user),
-    createdUtc: Math.floor(Date.parse(raw.created_at) / 1000),
+    createdUtc: Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : 0,
     html: postHtml(raw, card ? raw.card?.url : undefined),
     fullHtml: raw.full && postHtml({ ...raw, ...raw.full }, card ? raw.card?.url : undefined, true),
     likes: raw.favorite_count ?? 0,
@@ -372,37 +401,70 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
     lang: typeof raw.lang === "string" ? raw.lang : undefined,
     communityNote: note && level === "main" ? noteHtml(note) : undefined,
     quoted:
-      raw.quoted_tweet && level !== "quote" ? toPost(raw.quoted_tweet, "quote") : undefined,
-    parent: raw.parent && level !== "quote" ? toPost(raw.parent, "parent") : undefined,
+      isValidRawPost(raw.quoted_tweet) && level !== "quote" ? toPost(raw.quoted_tweet, "quote") : undefined,
+    parent: isValidRawPost(raw.parent) && level !== "quote" ? toPost(raw.parent, "parent") : undefined,
   };
 };
+
+type UpstreamSource = "syndication" | "fx_v2" | "fx_v1";
+
+interface FetchContext {
+  source?: UpstreamSource;
+  noteTriedForMain: boolean;
+}
+
+interface FxResult<T> {
+  data: T | null;
+  notFound: boolean;
+}
+
+const POST_UNAVAILABLE = "That post is not available. It may be deleted, private or age-restricted.";
+const POST_NOT_FOUND = "X could not find that post.";
 
 // X's embed endpoint started refusing outside callers in December 2026, so
 // FxTwitter stands in whenever it fails.
 // FxTwitter's /2 route refuses some hosts (Cloudflare's among them), so the
-// plain /status route, which carries the same post, is tried after it.
-const fetchFxJson = async <T>(url: string, id: string): Promise<T | null> => {
-  const res = await fetch(url + id, {
-    headers: JSON_HEADERS,
-    signal: AbortSignal.timeout(8000),
-  }).catch(() => null);
+// plain /status route, which carries the same post, is raced alongside it.
+const fetchFxJson = async <T>(
+  url: string,
+  id: string,
+  abortSignal?: AbortSignal
+): Promise<FxResult<T>> => {
+  const timeout = AbortSignal.timeout(8000);
+  const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout;
+  const res = await fetch(url + id, { headers: JSON_HEADERS, signal }).catch(() => null);
   if (res?.status === 404) {
-    throw new UpstreamError(404, "That post is not available. It may be deleted, private or age-restricted.");
+    await res.body?.cancel().catch(() => {});
+    return { data: null, notFound: true };
   }
-  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+  if (!res?.ok) {
+    await res?.body?.cancel().catch(() => {});
+    return { data: null, notFound: false };
+  }
+  const data = await readUpstreamJson<T>(res, { maxBytes: MAX_X_JSON_BYTES }).catch(() => null);
+  return { data, notFound: false };
 };
 
-const fetchFxRaw = async (id: string, xStatus?: number): Promise<RawPost> => {
-  const v2 = (await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id))?.status;
-  const tweet = v2 ?? statusOfFxTweet((await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id))?.tweet);
-  const data = tweet && rawOfFx(tweet);
-  if (!data) {
-    throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
-  }
-  return data;
+const fetchFxV2 = async (id: string, signal?: AbortSignal): Promise<FxResult<RawPost>> => {
+  const res = await fetchFxJson<{ status?: FxStatus }>(NOTE_URL, id, signal);
+  return {
+    data: res.data?.status ? (rawOfFx(res.data.status) ?? null) : null,
+    notFound: res.notFound,
+  };
 };
 
-const fetchRaw = async (id: string): Promise<RawPost> => {
+const fetchFxV1 = async (id: string, signal?: AbortSignal): Promise<FxResult<RawPost>> => {
+  const res = await fetchFxJson<{ tweet?: FxTweet }>(FULL_TEXT_URL, id, signal);
+  const status = statusOfFxTweet(res.data?.tweet);
+  return {
+    data: status ? (rawOfFx(status) ?? null) : null,
+    notFound: res.notFound,
+  };
+};
+
+const fetchSyndicationRaw = async (
+  id: string
+): Promise<{ data: RawPost | null; status?: number }> => {
   const url = new URL(SYNDICATION_URL);
   url.searchParams.set("id", id);
   url.searchParams.set("lang", "en");
@@ -412,19 +474,122 @@ const fetchRaw = async (id: string): Promise<RawPost> => {
     () => null,
   );
   if (res?.status === 404) {
-    throw new UpstreamError(404, "X could not find that post.");
+    await res.body?.cancel().catch(() => {});
+    throw new UpstreamError(404, POST_NOT_FOUND);
   }
   if (!res?.ok) {
-    return fetchFxRaw(id, res?.status);
+    await res?.body?.cancel().catch(() => {});
+    return { data: null, status: res?.status };
   }
-  const data = (await res.json().catch(() => null)) as RawPost | null;
+  let data: RawPost;
+  try {
+    data = await readUpstreamJson<RawPost>(res, { maxBytes: MAX_X_JSON_BYTES });
+  } catch {
+    // A 200 HTML WAF challenge or malformed payload triggers FxTwitter fallback.
+    return { data: null, status: res.status };
+  }
   if (data?.__typename === "TweetTombstone") {
-    throw new UpstreamError(404, "That post is not available. It may be deleted, private or age-restricted.");
+    throw new UpstreamError(404, POST_UNAVAILABLE);
   }
-  if (!data?.id_str || !data.user) {
-    throw new UpstreamError(404, "X could not find that post.");
+  if (!isValidRawPost(data)) {
+    throw new UpstreamError(404, POST_NOT_FOUND);
   }
-  return data;
+  return { data };
+};
+
+const fetchFxRaw = async (
+  id: string,
+  ctx: FetchContext,
+  isMain: boolean,
+  xStatus?: number
+): Promise<RawPost> => {
+  if (isMain) {
+    ctx.noteTriedForMain = true;
+  }
+  const v2Controller = new AbortController();
+  const v1Controller = new AbortController();
+  const v2Promise = fetchFxV2(id, v2Controller.signal);
+  const v1Promise = fetchFxV1(id, v1Controller.signal);
+
+  const v2 = await v2Promise;
+  if (v2.notFound) {
+    v1Controller.abort();
+    throw new UpstreamError(404, POST_UNAVAILABLE);
+  }
+  if (v2.data) {
+    v1Controller.abort();
+    ctx.source = "fx_v2";
+    return v2.data;
+  }
+
+  const v1 = await v1Promise;
+  if (v1.notFound) {
+    throw new UpstreamError(404, POST_UNAVAILABLE);
+  }
+  if (v1.data) {
+    ctx.source = "fx_v1";
+    return v1.data;
+  }
+  throw new UpstreamError(502, xStatus ? `X returned ${xStatus}.` : "Could not reach X.");
+};
+
+const fetchRaw = async (id: string, ctx: FetchContext, isMain = false): Promise<RawPost> => {
+  if (ctx.source === "fx_v2") {
+    const v2 = await fetchFxV2(id);
+    if (v2.notFound) {
+      throw new UpstreamError(404, POST_UNAVAILABLE);
+    }
+    if (v2.data) {
+      return v2.data;
+    }
+    const v1 = await fetchFxV1(id);
+    if (v1.notFound) {
+      throw new UpstreamError(404, POST_UNAVAILABLE);
+    }
+    if (v1.data) {
+      return v1.data;
+    }
+    const syndication = await fetchSyndicationRaw(id);
+    if (syndication.data) {
+      return syndication.data;
+    }
+    throw new UpstreamError(
+      502,
+      syndication.status ? `X returned ${syndication.status}.` : "Could not reach X."
+    );
+  }
+
+  if (ctx.source === "fx_v1") {
+    const v1 = await fetchFxV1(id);
+    if (v1.notFound) {
+      throw new UpstreamError(404, POST_UNAVAILABLE);
+    }
+    if (v1.data) {
+      return v1.data;
+    }
+    const v2 = await fetchFxV2(id);
+    if (v2.notFound) {
+      throw new UpstreamError(404, POST_UNAVAILABLE);
+    }
+    if (v2.data) {
+      return v2.data;
+    }
+    const syndication = await fetchSyndicationRaw(id);
+    if (syndication.data) {
+      return syndication.data;
+    }
+    throw new UpstreamError(
+      502,
+      syndication.status ? `X returned ${syndication.status}.` : "Could not reach X."
+    );
+  }
+
+  const syndication = await fetchSyndicationRaw(id);
+  if (syndication.data) {
+    ctx.source = "syndication";
+    return syndication.data;
+  }
+  return fetchFxRaw(id, ctx, isMain, syndication.status);
 };
 
 // What a facet should cover in the text, to tell whether its positions count
@@ -489,13 +654,17 @@ const fetchFullText = async (post: RawPost): Promise<FullText | undefined> => {
       headers: JSON_HEADERS,
       signal: AbortSignal.timeout(FULL_TEXT_TIMEOUT_MS),
     });
-    const body = (await res.json()) as {
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const body = await readUpstreamJson<{
       tweet?: {
         raw_text?: { text?: unknown; display_text_range?: Indices; facets?: unknown };
       };
-    };
-    const raw = body.tweet?.raw_text;
-    if (!res.ok || typeof raw?.text !== "string" || !isLongerText(raw.text, post.text)) {
+    }>(res, { maxBytes: MAX_X_JSON_BYTES });
+    const raw = body?.tweet?.raw_text;
+    if (typeof raw?.text !== "string" || !isLongerText(raw.text, post.text)) {
       return undefined;
     }
     return {
@@ -526,10 +695,13 @@ const fetchNote = async (id: string): Promise<CommunityNote | undefined> => {
       signal: AbortSignal.timeout(NOTE_TIMEOUT_MS),
     });
     if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
       return undefined;
     }
-    const body = (await res.json()) as { status?: { community_note?: RawNote | null } };
-    return noteOf(body.status?.community_note);
+    const body = await readUpstreamJson<{ status?: { community_note?: RawNote | null } }>(res, {
+      maxBytes: MAX_X_JSON_BYTES,
+    });
+    return noteOf(body?.status?.community_note);
   } catch {
     return undefined;
   }
@@ -543,21 +715,23 @@ export const MAX_ANCESTORS = 3;
 // mark of a long post, so both are loaded on their own. If that fails, the
 // version X sent is still good enough to show.
 export const fetchXPost = async (id: string): Promise<XPost> => {
-  const data = await fetchRaw(id);
+  const ctx: FetchContext = { noteTriedForMain: false };
+  const data = await fetchRaw(id, ctx, true);
   const reload = (post?: RawPost) =>
-    post && fetchRaw(post.id_str).catch(() => post);
+    isValidRawPost(post) ? fetchRaw(post.id_str, ctx).catch(() => post) : undefined;
   // Each loaded parent arrives with its own parent, so the thread is walked
   // one post at a time. A parent that fails to load has no parent of its own,
   // which ends the walk there.
   const loadAncestors = async () => {
     let child: RawPost = data;
     for (let i = 0; i < MAX_ANCESTORS; i++) {
-      const sent = child.parent;
+      const sent = isValidRawPost(child.parent) ? child.parent : undefined;
       const parentId = sent?.id_str ?? child.parentId;
       if (!parentId) {
+        child.parent = undefined;
         return;
       }
-      const parent = await fetchRaw(parentId).catch(() => sent);
+      const parent = await fetchRaw(parentId, ctx).catch(() => sent);
       child.parent = parent;
       if (!parent) {
         return;
@@ -566,14 +740,14 @@ export const fetchXPost = async (id: string): Promise<XPost> => {
     }
     child.parent = undefined;
   };
+  // Full text only for the post being imaged — parent/quoted keep syndication's
+  // short form so one load does not fan out to three FxTwitter status calls.
   [, data.quoted_tweet, data.note] = await Promise.all([
     loadAncestors(),
     reload(data.quoted_tweet),
-    data.note ?? fetchNote(data.id_str),
+    ctx.noteTriedForMain ? data.note : (data.note ?? fetchNote(data.id_str)),
+    addFullText(data),
   ]);
-  // Full text only for the post being imaged — parent/quoted keep syndication's
-  // short form so one load does not fan out to three FxTwitter status calls.
-  await addFullText(data);
   return toPost(data);
 };
 
@@ -611,17 +785,39 @@ interface FxStatus {
 
 // A post from FxTwitter's /status route: its reply target is a screen name
 // and an id, and its card is only a type.
-type FxTweet = Omit<FxStatus, "replying_to" | "card"> & {
+type FxTweet = Omit<FxStatus, "replying_to" | "card" | "quote"> & {
   replying_to?: string | null;
   replying_to_status?: string;
+  quote?: FxTweet;
 };
 
 const statusOfFxTweet = (tweet: FxTweet | undefined): FxStatus | undefined =>
   tweet && {
     ...tweet,
     replying_to: tweet.replying_to ? { screen_name: tweet.replying_to, status: tweet.replying_to_status } : null,
+    quote: statusOfFxTweet(tweet.quote),
     card: null,
   };
+
+const normalizeFxPhotoUrl = (raw?: string): string | undefined => {
+  if (!httpsUrl(raw)) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(raw!);
+    const clean = new URL(parsed.origin + parsed.pathname);
+    const hasExt = /\.[a-z0-9]{2,5}$/i.test(parsed.pathname);
+    if (!hasExt) {
+      const format = parsed.searchParams.get("format");
+      if (format) {
+        clean.searchParams.set("format", format);
+      }
+    }
+    return clean.href;
+  } catch {
+    return undefined;
+  }
+};
 
 const REPLIES_URL = "https://api.fxtwitter.com/2/conversation/";
 // Cap conversation fan-out: enough for a thread image, not a scrape dump.
@@ -649,9 +845,13 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     return undefined;
   }
   const verifiedType = author.verification?.type;
+  const timestamp =
+    typeof status.created_timestamp === "number" && Number.isFinite(status.created_timestamp)
+      ? status.created_timestamp
+      : 0;
   return {
     id_str: status.id,
-    created_at: new Date((status.created_timestamp ?? 0) * 1000).toISOString(),
+    created_at: new Date(timestamp * 1000).toISOString(),
     text,
     display_text_range: status.raw_text?.display_text_range,
     entities: entitiesOf(text, Array.isArray(status.raw_text?.facets) ? status.raw_text.facets : []),
@@ -675,10 +875,19 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     note: noteOf(status.community_note),
     mediaDetails: (status.media?.all ?? []).flatMap((item): RawMedia[] => {
       const isPhoto = item.type === "photo";
-      const url = isPhoto ? item.url?.replace(/\?.*$/, "") : item.thumbnail_url;
-      if (!url?.startsWith("https://")) {
+      const url = isPhoto ? normalizeFxPhotoUrl(item.url) : httpsUrl(item.thumbnail_url);
+      if (!url) {
         return [];
       }
+      const formatVariants = (item.formats ?? []).flatMap((format) =>
+        format.url && format.container === "mp4"
+          ? [{ content_type: "video/mp4", url: format.url, bitrate: format.bitrate }]
+          : [],
+      );
+      const gifFallback =
+        item.type === "gif" && formatVariants.length === 0 && httpsUrl(item.url)
+          ? [{ content_type: "video/mp4", url: item.url! }]
+          : [];
       return [
         {
           type: isPhoto ? "photo" : item.type === "gif" ? "animated_gif" : "video",
@@ -689,11 +898,7 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
             ? undefined
             : {
                 duration_millis: item.duration ? Math.round(item.duration * 1000) : undefined,
-                variants: (item.formats ?? []).flatMap((format) =>
-                  format.url && format.container === "mp4"
-                    ? [{ content_type: "video/mp4", url: format.url, bitrate: format.bitrate }]
-                    : [],
-                ),
+                variants: formatVariants.length ? formatVariants : gifFallback,
               },
         },
       ];
@@ -709,10 +914,17 @@ export const fetchXReplies = async (id: string): Promise<XPost[]> => {
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (!res?.ok) {
+    await res?.body?.cancel().catch(() => {});
     throw new UpstreamError(502, "Could not load the replies.");
   }
-  const body = (await res.json().catch(() => null)) as { replies?: unknown } | null;
-  const replies = Array.isArray(body?.replies) ? (body.replies as FxStatus[]) : [];
+  const body = await readUpstreamJson<{ replies?: unknown }>(res, {
+    maxBytes: MAX_X_JSON_BYTES,
+    message: "Could not load the replies.",
+  });
+  if (!body || typeof body !== "object") {
+    throw new UpstreamError(502, "Could not load the replies.");
+  }
+  const replies = Array.isArray(body.replies) ? (body.replies as FxStatus[]) : [];
   return replies
     .map(rawOfFx)
     .filter((raw): raw is RawPost => raw !== undefined)
@@ -782,18 +994,23 @@ export const fetchXTranslation = async (
     signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
   }).catch(() => null);
   if (res?.status === 404) {
-    throw new UpstreamError(404, "X could not find that post.");
+    await res.body?.cancel().catch(() => {});
+    throw new UpstreamError(404, POST_NOT_FOUND);
   }
   if (!res?.ok) {
+    await res?.body?.cancel().catch(() => {});
     throw new UpstreamError(502, "Could not load the translation.");
   }
-  const body = (await res.json().catch(() => null)) as {
+  const body = await readUpstreamJson<{
     tweet?: {
       translation?: { text?: unknown; source_lang?: unknown };
       raw_text?: { facets?: unknown };
       card?: { url?: unknown };
     };
-  } | null;
+  }>(res, {
+    maxBytes: MAX_X_JSON_BYTES,
+    message: "Could not load the translation.",
+  });
   const translation = body?.tweet?.translation;
   if (typeof translation?.text !== "string" || !translation.text.trim()) {
     return null;

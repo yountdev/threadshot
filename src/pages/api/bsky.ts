@@ -1,12 +1,8 @@
-import { BSKY_ACTOR, BSKY_RKEY, fetchBskyThread } from "../../server/bsky";
+import { fetchBskyThread, parseBskyParams } from "../../server/bsky";
 import { NOT_FOUND_CACHE, sourceRoute, THREAD_CACHED } from "../../server/sourceRoute";
 
 export const GET = sourceRoute({
-  parse: (params) => {
-    const actor = params.get("actor") ?? "";
-    const rkey = params.get("rkey") ?? "";
-    return BSKY_ACTOR.test(actor) && BSKY_RKEY.test(rkey) ? { actor, rkey } : null;
-  },
+  parse: parseBskyParams,
   invalid: "Invalid post link",
   limit: "BSKY_API_LIMIT",
   load: ({ actor, rkey }) => fetchBskyThread(actor, rkey),
