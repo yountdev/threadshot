@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   determineSubmissionType,
+  redditImageUrl,
   parseComments,
   parseSubmission,
 } from "../src/lib/redditParse.ts";
@@ -274,4 +275,35 @@ test("parseComments handles nested replies, more stubs, empty replies, and missi
   assert.deepEqual((comments[0].replyTree[0] as { replyTree: unknown[] }).replyTree, []);
   assert.equal(comments[0].replyTree[1].id, "c3");
   assert.deepEqual((comments[0].replyTree[1] as { replyTree: unknown[] }).replyTree, []);
+});
+
+
+test("redditImageUrl falls back to Reddit-hosted preview for external image hosts", () => {
+  assert.equal(
+    redditImageUrl({ url: "https://i.redd.it/abc.jpg" }),
+    "https://i.redd.it/abc.jpg"
+  );
+  assert.equal(
+    redditImageUrl({ url: "/sample/photo.jpg" }),
+    "/sample/photo.jpg"
+  );
+  assert.equal(
+    redditImageUrl({
+      url: "https://i.imgur.com/abc.jpg",
+      preview: {
+        images: [{ source: { url: "https://external-preview.redd.it/xyz.jpg", width: 800, height: 600 } }],
+      },
+    }),
+    "https://external-preview.redd.it/xyz.jpg"
+  );
+  assert.equal(
+    redditImageUrl({
+      url: "https://i.imgur.com/abc.jpg",
+      preview: {
+        images: [{ source: { url: "https://i.imgur.com/preview.jpg", width: 800, height: 600 } }],
+      },
+    }),
+    undefined
+  );
+  assert.equal(redditImageUrl({ url: "https://i.imgur.com/abc.jpg" }), undefined);
 });

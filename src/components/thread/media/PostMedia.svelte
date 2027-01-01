@@ -7,6 +7,7 @@
   import { editor } from "../../../lib/editor.svelte";
   import { trackPendingImage } from "../../../lib/imagesLoaded";
   import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
+  import { redditImageUrl } from "../../../lib/redditParse";
   import type { RedditSubmission } from "../../../types/reddit";
   import CroppedImage from "./CroppedImage.svelte";
   import MediaTag from "./MediaTag.svelte";
@@ -32,21 +33,22 @@
         })
       : sanitizeHtml("");
   });
+  const imageUrl = $derived(redditImageUrl(submission));
   // A lone picture takes the shape it was cropped to.
   const imageCrop = $derived(
-    submission.url ? editor.mediaCrops[submission.url] : undefined
+    imageUrl ? editor.mediaCrops[imageUrl] : undefined
   );
 
   // A GIF posted as a picture plays in an animated export from its MP4 copy.
   const imageVideo = $derived(gifVideo(submission));
   const imageFrame = $derived(
-    submission.url ? editor.mediaFrames[submission.url]?.src : undefined
+    imageUrl ? editor.mediaFrames[imageUrl]?.src : undefined
   );
 
   const openImageCrop = () => {
-    const src = submission.url && proxiedImageSrc(submission.url);
-    if (submission.url && src) {
-      editor.openCrop(submission.url, src, imageVideo);
+    const src = imageUrl && proxiedImageSrc(imageUrl);
+    if (imageUrl && src) {
+      editor.openCrop(imageUrl, src, imageVideo);
     }
   };
 
@@ -135,8 +137,8 @@
   />
 {/snippet}
 
-{#if submission.linkType === "image" && submission.url}
-  {@const image = proxiedImageSrc(submission.url)}
+{#if submission.linkType === "image" && imageUrl}
+  {@const image = proxiedImageSrc(imageUrl)}
   {#if image}
     <div class="relative overflow-hidden rounded-[10px]" data-split-first>
       {#if imageCrop}
@@ -144,7 +146,7 @@
           <CroppedImage
             class="size-full bg-ap-line"
             alt="Post image"
-            mediaKey={submission.url}
+            mediaKey={imageUrl}
             src={image}
             video={imageVideo}
           />
@@ -173,7 +175,7 @@
               src={imageFrame ?? image}
             />
           {:else}
-            {@render picture(submission.url, "")}
+            {@render picture(imageUrl, "")}
           {/if}
         </div>
       {/if}

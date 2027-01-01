@@ -53,6 +53,7 @@ declare namespace Cloudflare {
     SHARE_REPORT_KEY?: string;
     PHOTO_UPLOAD_URL?: string;
     PHOTO_UPLOAD_KEY?: string;
+    MEDIA_SIGNING_KEY?: string;
   }
 }
 

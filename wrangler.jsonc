@@ -17,6 +17,7 @@
   // without it, that's the ADMIN_USER_IDS accounts.
   // PHOTO_UPLOAD_URL and PHOTO_UPLOAD_KEY are Worker secrets: the default for
   // "Upload to photo service" for admins. Other accounts set their own in settings.
+  // MEDIA_SIGNING_KEY is a Worker secret used to HMAC-sign Mastodon media proxy URLs.
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGafLgQTKbCWBH30",
     "ANALYTICS": "on",

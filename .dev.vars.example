@@ -7,3 +7,6 @@ DEV_LOGIN_TOKEN=
 # Default endpoint and key for photo-service uploads by admins.
 PHOTO_UPLOAD_URL=
 PHOTO_UPLOAD_KEY=
+
+# HMAC key for signing Mastodon media proxy URLs (/api/img).
+MEDIA_SIGNING_KEY=

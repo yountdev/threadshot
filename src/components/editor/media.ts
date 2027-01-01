@@ -1,3 +1,4 @@
+import { redditImageUrl } from "../../lib/redditParse";
 import type { RedditSubmission } from "../../types/reddit";
 import type { XPost } from "../../types/x";
 import { albumItems, gifVideo } from "../thread/media/album";
@@ -39,14 +40,15 @@ export const xMedia = (post: XPost, withQuoted = true): EditorMedia[] => {
 };
 
 export const redditMedia = (submission: RedditSubmission | undefined): EditorMedia[] => {
-  if (submission?.linkType === "image" && submission.url) {
-    const src = proxiedImageSrc(submission.url);
-    if (!src) {
+  if (submission?.linkType === "image") {
+    const imageUrl = redditImageUrl(submission);
+    const src = proxiedImageSrc(imageUrl);
+    if (!imageUrl || !src) {
       return [];
     }
     const video = gifVideo(submission);
     return [
-      video ? { key: submission.url, src, isVideo: true, isGif: true, video } : { key: submission.url, src },
+      video ? { key: imageUrl, src, isVideo: true, isGif: true, video } : { key: imageUrl, src },
     ];
   }
   const videoUrl = submission?.media?.reddit_video?.fallback_url;

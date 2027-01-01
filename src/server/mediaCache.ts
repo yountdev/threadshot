@@ -21,32 +21,52 @@ interface ResolvedRange {
 }
 
 // One `bytes=` range. Anything else (several ranges, other units, a
-// malformed value) is ignored, which HTTP allows: the whole file is sent.
+// malformed value, or an unsafe integer) is ignored, which HTTP allows: the
+// whole file is sent.
 export const parseRange = (header: string | null): ByteRange | null => {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? "");
   if (!match) {
     return null;
   }
   const [, start = "", end = ""] = match;
   if (!start) {
+    if (!end) {
+      return null;
+    }
     const suffix = Number(end);
-    return end && suffix > 0 ? { suffix } : null;
+    return Number.isSafeInteger(suffix) && suffix > 0 ? { suffix } : null;
   }
   const offset = Number(start);
+  if (!Number.isSafeInteger(offset)) {
+    return null;
+  }
   if (!end) {
     return { offset };
   }
   const last = Number(end);
-  return last >= offset ? { offset, length: last - offset + 1 } : null;
+  if (!Number.isSafeInteger(last) || last < offset) {
+    return null;
+  }
+  const length = last - offset + 1;
+  return Number.isSafeInteger(length) ? { offset, length } : null;
 };
 
 // A range clamped to the file, or "unsatisfiable" when it starts past the end.
 export const resolveRange = (range: ByteRange, size: number): ResolvedRange | "unsatisfiable" => {
+  if (!Number.isSafeInteger(size) || size <= 0) {
+    return "unsatisfiable";
+  }
   if ("suffix" in range) {
+    if (!Number.isSafeInteger(range.suffix) || range.suffix <= 0) {
+      return "unsatisfiable";
+    }
     const length = Math.min(range.suffix, size);
     return length > 0 ? { offset: size - length, length } : "unsatisfiable";
   }
-  if (range.offset >= size) {
+  if (!Number.isSafeInteger(range.offset) || range.offset < 0 || range.offset >= size) {
+    return "unsatisfiable";
+  }
+  if (range.length !== undefined && (!Number.isSafeInteger(range.length) || range.length <= 0)) {
     return "unsatisfiable";
   }
   const rest = size - range.offset;
@@ -81,7 +101,7 @@ export const objectResponse = (object: R2ObjectBody, range: ByteRange | null, st
   }
   const resolved = range ? resolveRange(range, size) : null;
   if (resolved === "unsatisfiable") {
-    object.body.cancel().catch(() => undefined);
+    object.body?.cancel().catch(() => undefined);
     return unsatisfiableResponse(size);
   }
   if (resolved && (resolved.offset > 0 || resolved.length < size)) {
@@ -108,8 +128,12 @@ export const declaredLength = (headers: Headers) => {
   if (isEncoded(headers)) {
     return null;
   }
-  const declared = Number(headers.get("content-length") ?? NaN);
-  return Number.isFinite(declared) && declared >= 0 ? declared : null;
+  const raw = headers.get("content-length")?.trim() ?? "";
+  if (!/^\d+$/.test(raw)) {
+    return null;
+  }
+  const declared = Number(raw);
+  return Number.isSafeInteger(declared) && declared >= 0 ? declared : null;
 };
 
 // Stores an upstream body without holding it in memory when its length is
@@ -138,11 +162,11 @@ export const storeUpstream = async (
     return put !== null;
   }
   const bytes = await fallback();
-  if (!bytes || bytes.byteLength === 0) {
+  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
     return false;
   }
-  await store.put(key, bytes, { httpMetadata });
-  return true;
+  const put = await store.put(key, bytes, { httpMetadata });
+  return put !== null;
 };
 
 // Passes a body through, failing it once more than `maxBytes` have gone by.

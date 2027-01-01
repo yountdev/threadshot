@@ -1,9 +1,9 @@
-import { proxiedImageSrc } from "./proxy.ts";
+import { isSignedProxyUrl, proxiedImageSrc } from "./proxy.ts";
 
 // Reddit's thumbnail is a video's first frame, so a video that opens on black
 // gets a black thumbnail. The browser can take a better frame from the video
-// itself, or let a frame be picked by hand. X's videos and Reddit's GIF MP4s
-// load through the same-origin media proxy, which keeps a copy
+// itself, or let a frame be picked by hand. X's videos, Reddit's GIF MP4s, and
+// Mastodon's videos load through the same-origin media proxy, which keeps a copy
 // (src/server/mediaCache.ts). v.redd.it allows cross-origin reads, so it
 // loads directly.
 
@@ -12,13 +12,14 @@ const BLACK_LUMA = 12;
 const TIMEOUT_MS = 10000;
 
 // Thread data can come from a crafted link, so only Reddit's and X's video
-// hosts load.
+// hosts, plus HMAC-signed Mastodon video proxy URLs, load.
 const VIDEO_URL = /^https:\/\/(v\.redd\.it|video\.twimg\.com)\//;
 // The MP4 copies of Reddit GIFs sit on its image hosts.
 const PROXIED_VIDEO_URL = /^https:\/\/(i|preview|external-preview)\.redd\.it\//;
 
 export const isVideoUrl = (url: string | undefined): url is string =>
-  url !== undefined && (VIDEO_URL.test(url) || PROXIED_VIDEO_URL.test(url));
+  url !== undefined &&
+  (VIDEO_URL.test(url) || PROXIED_VIDEO_URL.test(url) || isSignedProxyUrl(url, "video"));
 
 export const videoFetchUrl = (url: string) =>
   (!url.startsWith("https://v.redd.it/") && proxiedImageSrc(url)) || url;
@@ -28,7 +29,7 @@ let lastVideo: { url: string; blob: Promise<Blob> } | undefined;
 
 export const fetchVideo = async (url: string) => {
   if (!isVideoUrl(url)) {
-    throw new Error("That video is not from Reddit or X.");
+    throw new Error("That video is not from Reddit, X, or Mastodon.");
   }
   if (lastVideo?.url !== url) {
     const blob = fetch(videoFetchUrl(url)).then((res) => {

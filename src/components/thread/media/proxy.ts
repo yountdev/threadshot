@@ -10,8 +10,33 @@ const isLocalAsset = (src: string) =>
 // videoFrame.capture writes these. SVG and HTML data URLs are not frames.
 const isCapturedFrame = (src: string) => src.startsWith("data:image/jpeg;base64,");
 
+// Signed /api/img URLs produced by /api/mastodon for Mastodon media.
+export const isSignedProxyUrl = (src: string, expectedKind?: "image" | "video"): boolean => {
+  if (!src.startsWith("/api/img?")) {
+    return false;
+  }
+  try {
+    const params = new URL(src, "https://threadshot.invalid").searchParams;
+    const targetUrl = params.get("u");
+    const kind = params.get("k");
+    const exp = params.get("exp");
+    const sig = params.get("sig");
+    const kindOk = expectedKind ? kind === expectedKind : kind === "image" || kind === "video";
+    return Boolean(
+      targetUrl?.startsWith("https://") &&
+        kindOk &&
+        exp &&
+        /^\d+$/.test(exp) &&
+        sig &&
+        /^[0-9a-f]{64}$/.test(sig)
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const proxiedImageSrc = (src: string | undefined): string | undefined => {
-  if (!src || isLocalAsset(src) || isCapturedFrame(src)) {
+  if (!src || isLocalAsset(src) || isCapturedFrame(src) || isSignedProxyUrl(src)) {
     return src || undefined;
   }
   if (src.startsWith("https://")) {

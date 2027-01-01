@@ -6,8 +6,15 @@ import {
 } from "../lib/mastodon.ts";
 import type { MastodonThread } from "../types/mastodon";
 import type { XLinkCard, XMedia, XPost } from "../types/x";
-import { sha256Hex } from "./authCore.ts";
-import { ALLOWED_IMAGE_HOST, httpsTarget, readLimitedBody } from "./img.ts";
+import {
+  ALLOWED_IMAGE_HOST,
+  ALLOWED_VIDEO_HOST,
+  httpsTarget,
+  type MediaKind,
+  readLimitedBody,
+  REDDIT_VIDEO_PROXY_HOST,
+  signMediaUrl,
+} from "./img.ts";
 import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
 
 // Posts are read from the server's public API: the post, then its context
@@ -27,7 +34,7 @@ export const MAX_MEDIA_URLS = (2 + MAX_ANCESTORS + MAX_REPLIES) * (1 + MAX_MEDIA
 
 const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
-const MEDIA_URL_SECONDS = 1200;
+const UNREACHABLE_SECONDS = 600;
 
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
 const NOT_FOUND = "That post doesn't exist, was deleted or isn't public.";
@@ -89,24 +96,22 @@ const ownHostOf = (origin: string) => {
   }
 };
 
-const verdictKey = async (origin: string, kind: "server" | "media-url", value: string) => {
-  const key = kind === "media-url" ? await sha256Hex(value) : encodeURIComponent(value);
-  return new Request(`${origin}/__mastodon/${kind}/${key}`);
-};
+const verdictKey = (origin: string, kind: "server", value: string) =>
+  new Request(`${origin}/__mastodon/${kind}/${encodeURIComponent(value)}`);
 
-const readVerdict = async (verdicts: Verdicts, kind: "server" | "media-url", value: string) => {
+const readVerdict = async (verdicts: Verdicts, kind: "server", value: string) => {
   if (!verdicts.cache) {
     return null;
   }
   const hit = await verdicts.cache
-    .match(await verdictKey(verdicts.origin, kind, value))
+    .match(verdictKey(verdicts.origin, kind, value))
     .catch(() => undefined);
   return hit ? (await hit.text()) === "1" : null;
 };
 
 const writeVerdict = async (
   verdicts: Verdicts,
-  kind: "server" | "media-url",
+  kind: "server",
   value: string,
   allowed: boolean,
   seconds: number
@@ -116,7 +121,7 @@ const writeVerdict = async (
   }
   await verdicts.cache
     .put(
-      await verdictKey(verdicts.origin, kind, value),
+      verdictKey(verdicts.origin, kind, value),
       new Response(allowed ? "1" : "0", {
         headers: { "Cache-Control": `public, max-age=${seconds}` },
       })
@@ -193,16 +198,6 @@ export const isMastodonServer = async (host: string, verdicts: Verdicts): Promis
   await writeVerdict(verdicts, "server", host, false, NOT_SERVER_SECONDS);
   return false;
 };
-
-// The image proxy loads exact image URLs seen in a loaded Mastodon thread,
-// never arbitrary paths on that host.
-export const isMastodonMediaUrl = async (target: URL, verdicts: Verdicts) =>
-  target.protocol === "https:" &&
-  !target.port &&
-  !target.username &&
-  !target.password &&
-  isPublicHost(target.hostname, ownHostOf(verdicts.origin)) &&
-  (await readVerdict(verdicts, "media-url", target.href)) === true;
 
 interface RawAccount {
   id?: string;
@@ -488,23 +483,46 @@ const parentChain = (status: RawStatus, ancestors: RawStatus[], host: string) =>
   return parent;
 };
 
-// Exact picture URLs the card uses that the proxy doesn't already allow.
+const signableMediaTarget = (
+  raw: string | undefined,
+  kind: MediaKind,
+  ownHost?: string
+): URL | null => {
+  if (!raw) {
+    return null;
+  }
+  const target = httpsTarget(raw);
+  if (!target || !isPublicHost(target.hostname, ownHost)) {
+    return null;
+  }
+  if (kind === "video") {
+    if (ALLOWED_VIDEO_HOST.test(target.hostname) || REDDIT_VIDEO_PROXY_HOST.test(target.hostname)) {
+      return null;
+    }
+    return target;
+  }
+  return ALLOWED_IMAGE_HOST.test(target.hostname) ? null : target;
+};
+
+// Exact media URLs (avatars, cards, images, and videos) the card uses that the
+// proxy's static CDN allowlist doesn't already permit.
 export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] => {
   const urls = new Set<string>();
+  const add = (raw: string | undefined, kind: MediaKind) => {
+    const target = signableMediaTarget(raw, kind, ownHost);
+    if (target) {
+      urls.add(target.href);
+    }
+  };
   const visit = (post: XPost | undefined) => {
     if (!post) {
       return;
     }
-    const candidates = [
-      post.author.avatar,
-      post.card?.image,
-      ...post.media.map((item) => (item.url !== item.video ? item.url : undefined)),
-    ];
-    for (const raw of candidates) {
-      const target = raw ? httpsTarget(raw) : null;
-      if (target && !ALLOWED_IMAGE_HOST.test(target.hostname) && isPublicHost(target.hostname, ownHost)) {
-        urls.add(target.href);
-      }
+    add(post.author.avatar, "image");
+    add(post.card?.image, "image");
+    for (const item of post.media) {
+      if (item.url !== item.video) add(item.url, "image");
+      add(item.video, "video");
     }
     visit(post.parent);
     visit(post.quoted);
@@ -514,12 +532,65 @@ export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] 
   return [...urls].slice(0, MAX_MEDIA_URLS);
 };
 
-export const rememberMediaUrls = (thread: MastodonThread, verdicts: Verdicts) =>
-  Promise.all(
-    mediaUrlsOf(thread, ownHostOf(verdicts.origin)).map((url) =>
-      writeVerdict(verdicts, "media-url", url, true, MEDIA_URL_SECONDS)
-    )
-  );
+// Rewrites approved Mastodon media URLs on a thread to stateless HMAC-signed
+// /api/img proxy URLs before /api/mastodon responds.
+export const signMastodonMedia = async (
+  thread: MastodonThread,
+  {
+    key,
+    ownHost,
+    nowSeconds = Math.floor(Date.now() / 1000),
+    ttlSeconds,
+  }: { key?: string | null; ownHost?: string; nowSeconds?: number; ttlSeconds?: number }
+): Promise<MastodonThread> => {
+  if (!key) {
+    return thread;
+  }
+  const signed = new Map<string, string>();
+  const sign = async (raw: string | undefined, kind: MediaKind): Promise<string | undefined> => {
+    const target = signableMediaTarget(raw, kind, ownHost);
+    if (!target) {
+      return raw;
+    }
+    const cacheKey = `${kind}\n${target.href}`;
+    const existing = signed.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+    if (signed.size >= MAX_MEDIA_URLS) {
+      return raw;
+    }
+    const proxied = await signMediaUrl(target, kind, key, { nowSeconds, ttlSeconds });
+    signed.set(cacheKey, proxied);
+    return proxied;
+  };
+
+  const signPost = async (post: XPost): Promise<XPost> => {
+    const avatar = await sign(post.author.avatar, "image");
+    const cardImage = post.card?.image ? await sign(post.card.image, "image") : undefined;
+    const media = await Promise.all(
+      post.media.map(async (item) => ({
+        ...item,
+        url: (await sign(item.url, "image")) ?? item.url,
+        ...(item.video ? { video: await sign(item.video, "video") } : {}),
+      }))
+    );
+    const parent = post.parent ? await signPost(post.parent) : undefined;
+    const quoted = post.quoted ? await signPost(post.quoted) : undefined;
+    return {
+      ...post,
+      author: { ...post.author, avatar },
+      card: post.card ? { ...post.card, image: cardImage } : undefined,
+      media,
+      parent,
+      quoted,
+    };
+  };
+
+  const post = await signPost(thread.post);
+  const replies = await Promise.all(thread.replies.map(signPost));
+  return { ...thread, post, replies };
+};
 
 const validSourceUrl = (
   raw: string | null | undefined,
