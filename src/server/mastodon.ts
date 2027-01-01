@@ -28,9 +28,10 @@ const MAX_CONTEXT_BYTES = 4 * 1024 * 1024;
 const MAX_ANCESTORS = 3;
 export const MAX_REPLIES = 40;
 const MAX_MEDIA_PER_POST = 4;
-// Exact media URLs the image proxy may load, per thread: main post, quote,
-// ancestors, and replies, each with an avatar plus up to MAX_MEDIA_PER_POST media/card images.
-export const MAX_MEDIA_URLS = (2 + MAX_ANCESTORS + MAX_REPLIES) * (1 + MAX_MEDIA_PER_POST);
+// Exact media URLs the image proxy may load, per thread. Kept at 40 (matching
+// MAX_FIREBASE_ITEMS) so cache writes stay within Workers Free's 50-subrequest
+// budget, leaving room for instance probes, upstream fetches, and edge caching.
+export const MAX_MEDIA_URLS = 40;
 
 const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
@@ -511,11 +512,11 @@ export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] 
   const add = (raw: string | undefined, kind: MediaKind) => {
     const target = signableMediaTarget(raw, kind, ownHost);
     if (target) {
-      urls.add(target.href);
+      if (urls.size < MAX_MEDIA_URLS) urls.add(target.href);
     }
   };
-  const visit = (post: XPost | undefined) => {
-    if (!post) {
+  const collect = (post: XPost | undefined) => {
+    if (!post || urls.size >= MAX_MEDIA_URLS) {
       return;
     }
     add(post.author.avatar, "image");
@@ -524,12 +525,21 @@ export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] 
       if (item.url !== item.video) add(item.url, "image");
       add(item.video, "video");
     }
-    visit(post.parent);
-    visit(post.quoted);
   };
-  visit(thread.post);
-  thread.replies.forEach(visit);
-  return [...urls].slice(0, MAX_MEDIA_URLS);
+  collect(thread.post);
+  collect(thread.post.quoted);
+  for (let ancestor = thread.post.parent; ancestor && urls.size < MAX_MEDIA_URLS; ancestor = ancestor.parent) {
+    collect(ancestor);
+    collect(ancestor.quoted);
+  }
+  for (const reply of thread.replies) {
+    if (urls.size >= MAX_MEDIA_URLS) {
+      break;
+    }
+    collect(reply);
+    collect(reply.quoted);
+  }
+  return [...urls];
 };
 
 // Rewrites approved Mastodon media URLs on a thread to stateless HMAC-signed
