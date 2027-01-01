@@ -100,6 +100,7 @@ const createBucket = (initial: Record<string, StoredObject> = {}) => {
           },
         }),
         httpMetadata: { contentType: item.contentType },
+        checksums: item.md5 ? { md5: item.md5.buffer as ArrayBuffer } : undefined,
       };
     },
     async put(key, value, options) {
@@ -338,10 +339,17 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
   const sqlite = createSqlite();
   const { bucket, objects } = createBucket({
     "shares/cs000001": { bytes: new Uint8Array([10, 20]), contentType: "image/jpeg" },
-    "shares/cs000001/2": { bytes: new Uint8Array([30, 40]), contentType: "image/png" },
+    "shares/cs000001/2": {
+      bytes: new Uint8Array([30, 40]),
+      contentType: "image/png",
+      md5: new Uint8Array([0xaa, 0xbb]),
+    },
     "shares/u1other1": { bytes: new Uint8Array([50]), contentType: "image/png" },
   });
 
+  bucket.head = async () => {
+    throw new Error("Preservation should reuse the checksums from get or put");
+  };
   insertShare(sqlite, { id: "cs000001", userId: "u1", status: "held", md5: "deadbeef", reports: 1, parts: 2 });
   insertReport(sqlite, "r1", "cs000001", "child-safety");
   insertShare(sqlite, { id: "u1other1", userId: "u1", status: "live", md5: "cafebabe" });
@@ -394,6 +402,7 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
   assert.deepEqual(
     blocks.map((row) => ({ ...row })),
     [
+      { kind: "md5", value: "aabb" },
       { kind: "md5", value: "deadbeef" },
       { kind: "user", value: "u1" },
     ]
