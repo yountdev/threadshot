@@ -2,6 +2,7 @@
 // so tests can run it directly against SQLite and an in-memory bucket.
 
 import { toHex } from "./authCore.ts";
+import { readLimitedBody } from "./img.ts";
 import { fail, json } from "./http.ts";
 import {
   type ImageInfo,
@@ -240,10 +241,11 @@ export const handleShareImageUpload = async (
   if (length > SHARE_MAX_BYTES) {
     return fail(413, "That image is too large to share. Try a shorter thread.");
   }
-  const bytes = await request
-    .arrayBuffer()
-    .then((buffer) => new Uint8Array(buffer))
-    .catch(() => new Uint8Array());
+  const buffer = await readLimitedBody(request, SHARE_MAX_BYTES).catch(() => undefined);
+  if (buffer === null) {
+    return fail(413, "That image is too large to share. Try a shorter thread.");
+  }
+  const bytes = new Uint8Array(buffer ?? new ArrayBuffer(0));
   const info = imageInfo(bytes);
   if (!info) {
     return fail(400, "That image can't be shared.");

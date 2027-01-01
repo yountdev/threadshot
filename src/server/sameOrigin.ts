@@ -30,4 +30,8 @@ export const isSameOriginGet = (request: Request, url: URL): boolean => {
 // Authenticated routes only accept same-origin requests, never sibling subdomains.
 // State-changing requests always require a matching Origin header.
 export const isSameOriginRequest = (request: Request, url: URL): boolean =>
-  request.method === "GET" ? isSameOriginGet(request, url) : isSameOrigin(request, url);
+  request.method === "GET"
+    ? isSameOriginGet(request, url)
+    : request.headers.get("sec-fetch-site") !== "same-site" &&
+      request.headers.get("sec-fetch-site") !== "cross-site" &&
+      isSameOrigin(request, url);

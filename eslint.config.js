@@ -63,25 +63,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["extension/**/*.{js,mjs}"],
-    languageOptions: {
-      globals: {
-        addEventListener: "readonly",
-        alert: "readonly",
-        browser: "readonly",
-        chrome: "readonly",
-        clearInterval: "readonly",
-        clearTimeout: "readonly",
-        console: "readonly",
-        fetch: "readonly",
-        location: "readonly",
-        setInterval: "readonly",
-        setTimeout: "readonly",
-        window: "readonly",
-      },
-    },
-  },
-  {
     rules: {
       eqeqeq: ["error", "always", { null: "ignore" }],
       "id-length": [

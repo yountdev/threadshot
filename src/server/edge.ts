@@ -47,8 +47,12 @@ export const limitVisitor = async (name: LimitName, context: APIContext, key?: s
   if (!limiter) {
     return 0;
   }
-  const { success } = await limiter.limit({ key: key ?? visitorOf(context) });
-  return success ? 0 : LIMIT_PERIOD_SECONDS;
+  try {
+    const { success } = await limiter.limit({ key: key ?? visitorOf(context) });
+    return success ? 0 : LIMIT_PERIOD_SECONDS;
+  } catch {
+    return 0;
+  }
 };
 
 export { edgeCached, isEdgeCacheable } from "./edgeCache.ts";

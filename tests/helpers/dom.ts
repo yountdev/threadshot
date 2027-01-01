@@ -26,10 +26,10 @@ export const installDom = () => {
 
 export type DomEnvironment = ReturnType<typeof installDom>;
 
-export const withDom = async (callback: (window: DomEnvironment["window"]) => void | Promise<void>) => {
+export const withDom = async <T>(callback: (window: DomEnvironment["window"]) => T | Promise<T>): Promise<T> => {
   const dom = installDom();
   try {
-    await callback(dom.window);
+    return await callback(dom.window);
   } finally {
     dom.cleanup();
   }

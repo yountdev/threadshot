@@ -12,7 +12,7 @@ before(async () => {
 });
 
 after(async () => {
-  await dom.cleanup();
+  dom.cleanup();
   assert.equal(typeof document, "undefined");
 });
 

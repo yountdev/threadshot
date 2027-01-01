@@ -28,7 +28,7 @@ import {
   sha256Hex,
 } from "./authCore.ts";
 import { fail, json, readJson } from "./http.ts";
-import { isSameOrigin } from "./sameOrigin.ts";
+import { isSameOrigin, isSameOriginRequest } from "./sameOrigin.ts";
 
 export interface AuthCookies {
   get(name: string): { value: string } | undefined;
@@ -61,7 +61,7 @@ const unavailable = () => fail(503, "Accounts are unavailable right now. Try aga
 
 const isAllowed = (context: AuthContext): boolean => {
   if (context.request.method !== "GET") {
-    return isSameOrigin(context.request, context.url);
+    return isSameOriginRequest(context.request, context.url);
   }
   const site = context.request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") {
