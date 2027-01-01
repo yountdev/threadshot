@@ -27,7 +27,6 @@ import {
   GIF_FRAME_MS,
   maskBounds,
   placeVideo,
-  rebaseTimestamp,
   VIDEO_GIF_MAX_SECONDS,
   videoGifFrameMs,
   videoGifMaxWidth,
@@ -41,6 +40,7 @@ import {
   type CaptureSession,
 } from "./capture";
 import type { MediaCrop } from "./editor.svelte";
+import { muxAudioSamples, probeVideo } from "./videoTracks.ts";
 import { fetchRedditAudio } from "./redditAudio";
 
 // The one video or GIF that plays in the export carries its source URL, how it
@@ -76,19 +76,11 @@ export const openVideo = async (url: string, options: OpenVideoOptions = {}) => 
     source: new BlobSource(await fetchVideo(url)),
     formats: ALL_FORMATS,
   });
-  const track = await input.getPrimaryVideoTrack();
-  if (!track || !(await track.canDecode())) {
-    input.dispose();
-    throw new Error("This browser can't read this video.");
-  }
-
+  const { track, audio: embedded } = await probeVideo(input, options.withAudio !== false);
   let audioInput: Input | null = null;
-  let audio: InputAudioTrack | null = null;
-  if (options.withAudio !== false) {
-    const embedded = await input.getPrimaryAudioTrack();
-    if (embedded && (await embedded.canDecode())) {
-      audio = embedded;
-    } else {
+  let audio: InputAudioTrack | null = embedded;
+  if (options.withAudio !== false && !embedded) {
+    try {
       const audioBlob = await fetchRedditAudio(url, {
         dashUrl: options.dashUrl,
         hasAudio: options.hasAudio,
@@ -112,6 +104,9 @@ export const openVideo = async (url: string, options: OpenVideoOptions = {}) => 
           separate.dispose();
         }
       }
+    } catch (error) {
+      input.dispose();
+      throw error;
     }
   }
   return { input, audioInput, track, audio };
@@ -466,21 +461,11 @@ const encodeMp4 = async (
       addAudio = async () => {
         const first = await track.getFirstTimestamp();
         const start = Number.isFinite(first) ? first : 0;
-        for await (const sample of new AudioSampleSink(track).samples(
+        await muxAudioSamples(
+          new AudioSampleSink(track).samples(start, start + duration),
           start,
-          start + duration
-        )) {
-          try {
-            const timestamp = rebaseTimestamp(sample.timestamp, start);
-            if (timestamp === null) {
-              continue;
-            }
-            sample.setTimestamp(timestamp);
-            await audio.add(sample);
-          } finally {
-            sample.close();
-          }
-        }
+          (sample) => audio.add(sample)
+        );
       };
     }
   }
