@@ -16,6 +16,7 @@ export type LimitName =
   | "MASTODON_LOOKUP_LIMIT"
   | "STATS_LIMIT"
   | "SHARE_LIMIT"
+  | "SHARE_PART_LIMIT"
   | "REPORT_LIMIT"
   | "X_TRANSLATE_LIMIT"
   | "PHOTO_UPLOAD_LIMIT"
@@ -27,14 +28,17 @@ export type LimitName =
 // Cloudflare's rate limits only count in whole periods, set in wrangler.jsonc.
 const LIMIT_PERIOD_SECONDS = 60;
 
-// Astro throws if it can't tell the address at all.
-export const visitorOf = (context: APIContext) => {
+// The client's IP address, or null when Astro can't tell it at all.
+export const clientIpOf = (context: APIContext): string | null => {
   try {
-    return context.clientAddress;
+    return context.clientAddress || null;
   } catch {
-    return "unknown";
+    return null;
   }
 };
+
+// Astro throws if it can't tell the address at all.
+export const visitorOf = (context: APIContext) => clientIpOf(context) ?? "unknown";
 
 // Seconds until the visitor may try again, or 0 when this request is allowed.
 // A Worker version without the binding (an older preview) lets the request

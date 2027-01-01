@@ -3,8 +3,8 @@ import { env } from "cloudflare:workers";
 
 import { HOUR_MS } from "../../lib/time";
 import { database, nowMs } from "../../server/accounts";
-import { limitVisitor, visitorOf } from "../../server/edge";
-import { checkQuota, EXPRESS_QUOTA, type QuotaStore } from "../../server/exportQuota";
+import { clientIpOf, limitVisitor } from "../../server/edge";
+import { checkQuota, EXPRESS_QUOTA, type QuotaDb } from "../../server/exportQuota";
 import { bearerKey, expressStyle, expressTarget, renderUrl } from "../../server/expressCore";
 import { renderImage, RenderError } from "../../server/expressRender";
 import { recordExport, saveThumbnail } from "../../server/history";
@@ -66,13 +66,13 @@ export const POST: APIRoute = async (context) => {
   if (!key) {
     return say(401, NO_KEY);
   }
-  const visitor = visitorOf(context);
+  const clientIp = clientIpOf(context);
+  const visitor = clientIp ?? "unknown";
   if ((await limitVisitor("AUTH_LIMIT", context, `express:${visitor}`)) > 0) {
     return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
   }
   const db = database();
-  const store = env.LIMITS as QuotaStore | undefined;
-  if (!db || !store || !env.BROWSER) {
+  if (!db || !env.BROWSER) {
     return say(503, "Express Mode is unavailable right now. Turn it off in the shortcut to use the editor.");
   }
   let keyOwner: { user_id: string; last_used_at: number | null } | null;
@@ -85,7 +85,10 @@ export const POST: APIRoute = async (context) => {
     return say(401, "That shortcut key doesn't work any more. Make a new one in Settings on threadshot.app.");
   }
   const userId = keyOwner.user_id;
-  if ((await limitVisitor("EXPRESS_LIMIT", context, userId)) > 0) {
+  if (
+    (await limitVisitor("EXPRESS_LIMIT", context, userId)) > 0 ||
+    (clientIp !== null && (await limitVisitor("EXPRESS_LIMIT", context, clientIp)) > 0)
+  ) {
     return say(429, "That's a lot of images at once. Wait a minute and try again.", { "Retry-After": "60" });
   }
 
@@ -103,7 +106,11 @@ export const POST: APIRoute = async (context) => {
   }
 
   try {
-    const quota = await checkQuota(store, userId, { spend: true, visitor, limits: EXPRESS_QUOTA });
+    const quota = await checkQuota(db as unknown as QuotaDb, userId, {
+      spend: true,
+      visitor: clientIp,
+      limits: EXPRESS_QUOTA,
+    });
     if (!quota.available) {
       return say(
         429,

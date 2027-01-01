@@ -15,6 +15,7 @@ import { limitVisitor } from "../../../server/edge";
 import { fail, json, readJson } from "../../../server/http";
 import { deleteAllThumbnails, thumbnailStore } from "../../../server/thumbnails";
 import { deleteShareImages, deleteSharesSql, ERASE_SHARES_SQL, type ShareImages } from "../../../server/shares";
+import { releaseShareBytesSql } from "../../../server/sharesCore";
 
 interface PasskeyRow {
   id: string;
@@ -161,7 +162,8 @@ export const DELETE: APIRoute = async (context) => {
   try {
     // Links have no foreign key (removal records outlive the account), so
     // they're erased here. Reported ones are taken down but kept for review.
-    const [erased, closed] = await auth.db.batch([
+    const [, erased, closed] = await auth.db.batch([
+      auth.db.prepare(releaseShareBytesSql("user_id = ?")).bind(auth.userId),
       auth.db.prepare(ERASE_SHARES_SQL).bind(auth.userId),
       auth.db.prepare(deleteSharesSql("user_id = ?")).bind(auth.userId),
       auth.db.prepare("DELETE FROM users WHERE id = ?").bind(auth.userId),
