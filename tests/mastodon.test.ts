@@ -125,7 +125,11 @@ test("pasting a link no site claims offers to try it as Mastodon", () => {
     kind: "try-mastodon",
     target: { platform: "mastodon", path: "/generate?mastodon=social.example.org%2F123" },
   });
-  assert.equal(pasteActionFor("https://mastodon.social/@me/123", home)?.kind, "open");
+  assert.deepEqual(pasteActionFor("https://mastodon.social/@me/123", home), {
+    kind: "confirm",
+    target: { platform: "mastodon", path: "/generate?mastodon=mastodon.social%2F123" },
+    isReplacing: false,
+  });
   assert.deepEqual(
     pasteActionFor("https://mastodon.social/@me/123", { ...home, pathname: "/generate", search: "?mastodon=mastodon.social%2F123" }),
     { kind: "same" }
