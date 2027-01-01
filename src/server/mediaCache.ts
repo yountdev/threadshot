@@ -4,6 +4,7 @@
 // node tests can import them.
 
 import { sha256Hex } from "./authCore.ts";
+import { readLimitedBody } from "./img.ts";
 
 export const CACHE_HEADER = "X-Threadshot-Cache";
 export type CacheState = "edge" | "r2" | "miss";
@@ -34,7 +35,7 @@ export const parseRange = (header: string | null): ByteRange | null => {
       return null;
     }
     const suffix = Number(end);
-    return Number.isSafeInteger(suffix) && suffix > 0 ? { suffix } : null;
+    return end && Number.isSafeInteger(suffix) && suffix > 0 ? { suffix } : null;
   }
   const offset = Number(start);
   if (!Number.isSafeInteger(offset)) {
@@ -104,7 +105,7 @@ export const objectResponse = (object: R2ObjectBody, range: ByteRange | null, st
     object.body?.cancel().catch(() => undefined);
     return unsatisfiableResponse(size);
   }
-  if (resolved && (resolved.offset > 0 || resolved.length < size)) {
+  if (resolved) {
     headers.set("Content-Range", contentRange(resolved, size));
     headers.set("Content-Length", String(resolved.length));
     return new Response(object.body, { status: 206, headers });
@@ -136,6 +137,10 @@ export const declaredLength = (headers: Headers) => {
   return Number.isSafeInteger(declared) && declared >= 0 ? declared : null;
 };
 
+export type FixedLengthStreamFactory = (length: number) => TransformStream<Uint8Array, Uint8Array>;
+
+const defaultFixedLengthStream: FixedLengthStreamFactory = (length) => new FixedLengthStream(length);
+
 // Stores an upstream body without holding it in memory when its length is
 // known; otherwise `fallback` reads it (capped) first. Empty bodies are
 // never stored, since a bad reply would then stick for 30 days.
@@ -145,7 +150,8 @@ export const storeUpstream = async (
   upstream: Response,
   type: string,
   maxBytes: number,
-  fallback: () => Promise<ArrayBuffer | null>
+  fallback: () => Promise<ArrayBuffer | null>,
+  createFixedLengthStream: FixedLengthStreamFactory = defaultFixedLengthStream
 ) => {
   const declared = declaredLength(upstream.headers);
   const httpMetadata = { contentType: type };
@@ -154,7 +160,7 @@ export const storeUpstream = async (
       await upstream.body.cancel();
       return false;
     }
-    const fixed = new FixedLengthStream(declared);
+    const fixed = createFixedLengthStream(declared);
     const [put] = await Promise.all([
       store.put(key, fixed.readable, { httpMetadata }),
       upstream.body.pipeTo(fixed.writable),
@@ -167,6 +173,37 @@ export const storeUpstream = async (
   }
   const put = await store.put(key, bytes, { httpMetadata });
   return put !== null;
+};
+
+export interface StoreVideoDeps {
+  fetchUpstream: (target: URL) => Promise<Response | null>;
+  typeOf: (upstream: Response, target: URL) => string | null;
+  readBody?: (upstream: Response, maxBytes: number) => Promise<ArrayBuffer | null>;
+  createFixedLengthStream?: FixedLengthStreamFactory;
+}
+
+export const storeVideo = async (
+  store: R2Bucket,
+  key: string,
+  target: URL,
+  maxBytes: number,
+  { fetchUpstream, typeOf, readBody = readLimitedBody, createFixedLengthStream }: StoreVideoDeps
+) => {
+  const upstream = await fetchUpstream(target);
+  const type = upstream ? typeOf(upstream, target) : null;
+  if (!upstream?.ok || upstream.status !== 200 || !type) {
+    await upstream?.body?.cancel().catch(() => undefined);
+    return false;
+  }
+  return storeUpstream(
+    store,
+    key,
+    upstream,
+    type,
+    maxBytes,
+    () => readBody(upstream, maxBytes),
+    createFixedLengthStream
+  ).catch(() => false);
 };
 
 // Passes a body through, failing it once more than `maxBytes` have gone by.
