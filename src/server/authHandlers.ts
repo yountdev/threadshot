@@ -231,6 +231,9 @@ export const handleRegisterOptions = async (
   const now = (deps.nowMs ?? Date.now)();
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const signedIn = await currentUserId(db, context.cookies, now);
     if (body.mode === "register" && signedIn) {
       return fail(409, "You're already signed in. Reload the page to see your account.");
@@ -298,6 +301,9 @@ export const handleRegisterVerify = async (
   const verify = deps.verifyRegistration ?? verifyRegistrationResponse;
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const challenge = await takeChallenge(db, body.challengeId, now);
     if (!challenge || !challenge.user_id || challenge.kind === "login") {
       return fail(400, "That took too long. Please try again.");
@@ -415,6 +421,9 @@ export const handleLoginVerify = async (
   const verify = deps.verifyAuthentication ?? verifyAuthenticationResponse;
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const challenge = await takeChallenge(db, body.challengeId, now);
     if (!challenge || challenge.kind !== "login") {
       return fail(400, "That took too long. Please try again.");
@@ -515,6 +524,9 @@ export const handleRecover = async (
   const usedAt = (deps.nowMs ?? Date.now)();
   try {
     const body = await readJson(context.request);
+    if (body instanceof Response) {
+      return body;
+    }
     const code = typeof body.code === "string" ? normalizeRecoveryCode(body.code) : null;
     if (!code) {
       return fail(400, "That isn't a recovery code. They look like ABCDE-23456.");
@@ -597,7 +609,11 @@ export const handleRenamePasskey = async (
   if (await deps.limitAccount(context, `passkey:${auth.userId}`)) {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
-  const name = cleanPasskeyName((await readJson(context.request)).name);
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const name = cleanPasskeyName(body.name);
   if (!name) {
     return fail(400, "Give the passkey a name.");
   }
