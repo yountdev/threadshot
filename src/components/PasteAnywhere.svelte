@@ -2,6 +2,7 @@
   import LinkSimple from "./icons/LinkSimple.svelte";
   import { onMount, tick } from "svelte";
 
+  import { modalDialog } from "../lib/focus";
   import type { LinkTarget } from "../lib/links";
   import { carriesText, pasteActionFor, platformName, textOfDrop } from "../lib/pasteAnywhere";
   import Spinner from "./ui/Spinner.svelte";
@@ -18,12 +19,12 @@
   let isMastodonTry = $state(false);
   let isReplacing = $state(false);
   let openButton = $state<HTMLButtonElement>();
+  let confirmDialog = $state<HTMLDialogElement>();
 
   let isInternalDrag = false;
   let wasPasteSeen = true;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let dragTimer: ReturnType<typeof setTimeout> | undefined;
-  let focusBefore: HTMLElement | null = null;
 
   const isTextEntry = (node: EventTarget | null) => {
     if (node instanceof HTMLTextAreaElement) {
@@ -47,6 +48,9 @@
   };
 
   const open = (target: LinkTarget) => {
+    if (confirmDialog?.open) {
+      confirmDialog.close();
+    }
     pending = null;
     say(`Opening the ${platformName(target)}…`, true);
     location.href = target.path;
@@ -60,9 +64,6 @@
     if (action.kind === "confirm" || action.kind === "try-mastodon") {
       clearTimeout(noticeTimer);
       notice = null;
-      if (!pending) {
-        focusBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      }
       pending = action.target;
       isMastodonTry = action.kind === "try-mastodon";
       isReplacing = action.kind === "confirm" && action.isReplacing;
@@ -76,11 +77,17 @@
   };
 
   const cancel = () => {
+    if (confirmDialog?.open) {
+      confirmDialog.close();
+    } else {
+      pending = null;
+    }
+  };
+
+  const onDialogClose = () => {
     pending = null;
     isMastodonTry = false;
     isReplacing = false;
-    focusBefore?.focus();
-    focusBefore = null;
   };
 
   const onPaste = (event: ClipboardEvent) => {
@@ -160,10 +167,6 @@
   };
 
   const onKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && pending && !event.defaultPrevented && !isModalOpen()) {
-      cancel();
-      return;
-    }
     const isPasteKey =
       event.key.toLowerCase() === "v" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     if (isPasteKey && !event.defaultPrevented && !isTextEntry(event.target) && !isModalOpen()) {
@@ -213,25 +216,27 @@
   </div>
 {/if}
 
-<div class="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center">
-  {#if pending}
-    <div
-      class="panel pointer-events-auto flex w-full max-w-md flex-col gap-3 p-4 sm:p-5"
-      aria-describedby="paste-confirm-detail"
-      aria-labelledby="paste-confirm-title"
-      role="dialog"
-    >
+{#if pending}
+  <dialog
+    bind:this={confirmDialog}
+    {@attach modalDialog({ initialFocus: () => openButton })}
+    class="panel m-auto w-[min(100%-2rem,28rem)] max-w-none overscroll-contain p-4 backdrop:bg-black/60 sm:p-5"
+    aria-describedby="paste-confirm-detail"
+    aria-labelledby="paste-confirm-title"
+    onclose={onDialogClose}
+  >
+    <div class="flex flex-col gap-3">
       {#if isMastodonTry}
-        <p id="paste-confirm-title" class="heading text-xl">Try it as a Mastodon post?</p>
+        <h2 id="paste-confirm-title" class="heading text-xl">Try it as a Mastodon post?</h2>
         <p id="paste-confirm-detail" class="text-sm text-ink-2">
           Threadshot doesn't know that site. Many Mastodon servers have their own
           domain, so it can ask that server for the post.
         </p>
       {:else if isReplacing}
-        <p id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)} instead?</p>
+        <h2 id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)} instead?</h2>
         <p id="paste-confirm-detail" class="text-sm text-ink-2">It replaces the post you're editing now.</p>
       {:else}
-        <p id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)}?</p>
+        <h2 id="paste-confirm-title" class="heading text-xl">Open this {platformName(pending)}?</h2>
         <p id="paste-confirm-detail" class="text-sm text-ink-2">Leave this page to open the post in the editor.</p>
       {/if}
       <div class="flex flex-wrap gap-3">
@@ -243,7 +248,10 @@
         </button>
       </div>
     </div>
-  {/if}
+  </dialog>
+{/if}
+
+<div class="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center">
   <div class={["w-full max-w-md", pending && "hidden"]} role="status">
     {#if notice}
       <p class="panel flex items-center gap-3 p-4 font-semibold">

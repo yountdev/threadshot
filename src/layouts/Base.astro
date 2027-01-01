@@ -118,7 +118,7 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
         <SiteNav client:load />
       </div>
     </header>
-    <main id="main" class="flex-1">
+    <main id="main" tabindex="-1" class="flex-1 focus:outline-none">
       <slot />
     </main>
     <footer class="border-t border-line text-sm text-ink-2">

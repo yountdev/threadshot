@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { checkCredentials } from "../lib/credentialRules";
+  import { validateCredentials, type CredentialError } from "../lib/credentialRules";
   import { credentials } from "../lib/credentials.svelte";
+  import FormField from "./ui/FormField.svelte";
 
   // Show the form even when a key is saved, e.g. after Reddit rejected it.
   // On the home page it sits in a panel that already says what it is for.
@@ -9,11 +10,9 @@
     isEmbedded = false,
   }: { editing?: boolean; isEmbedded?: boolean } = $props();
 
-  const uid = $props.id();
-
   let clientId = $state("");
   let clientSecret = $state("");
-  let error = $state("");
+  let error = $state<CredentialError | null>(null);
   let isChanging = $state(false);
 
   const isConnected = $derived(
@@ -27,7 +26,7 @@
     event.preventDefault();
     const id = clientId.trim();
     const secret = clientSecret.trim();
-    const problem = checkCredentials(id, secret || undefined);
+    const problem = validateCredentials(id, secret || undefined);
     if (problem) {
       error = problem;
       return;
@@ -35,7 +34,7 @@
     credentials.save({ clientId: id, clientSecret: secret || undefined });
     clientId = "";
     clientSecret = "";
-    error = "";
+    error = null;
     isChanging = false;
   };
 </script>
@@ -84,52 +83,54 @@
       </p>
     {/if}
 
-    <div class="flex flex-col gap-1">
-      <label class="text-sm font-semibold" for="{uid}-client-id">
-        Client ID
-      </label>
-      <div class="flex flex-col gap-2 sm:flex-row">
+    <FormField
+      label="Client ID"
+      error={error?.field === "clientId" ? error.message : undefined}
+    >
+      {#snippet children({ id, describedBy, invalid })}
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input
+            {id}
+            class="field sm:flex-1"
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            autocapitalize="off"
+            autocomplete="off"
+            bind:value={clientId}
+            spellcheck="false"
+            type="text"
+          />
+          <a
+            class="btn btn-secondary sm:shrink-0"
+            href="/docs/get-a-key"
+            rel="noopener"
+            target="_blank"
+          >
+            How to get a key<span class="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
+      {/snippet}
+    </FormField>
+
+    <FormField
+      label="Client secret"
+      hint="Only for script or web apps, leave empty otherwise."
+      error={error?.field === "clientSecret" ? error.message : undefined}
+    >
+      {#snippet children({ id, describedBy, invalid })}
         <input
-          id="{uid}-client-id"
-          class="field sm:flex-1"
-          aria-describedby={error ? `${uid}-error` : undefined}
-          aria-invalid={error ? true : undefined}
+          {id}
+          class="field"
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
           autocapitalize="off"
           autocomplete="off"
-          bind:value={clientId}
+          bind:value={clientSecret}
           spellcheck="false"
-          type="text"
+          type="password"
         />
-        <a
-          class="btn btn-secondary sm:shrink-0"
-          href="/docs/get-a-key"
-          rel="noopener"
-          target="_blank"
-        >
-          How to get a key<span class="sr-only"> (opens in a new tab)</span>
-        </a>
-      </div>
-    </div>
-    <label class="flex flex-col gap-1">
-      <span class="text-sm font-semibold">
-        Client secret
-        <span class="font-normal text-ink-2">
-          (only for script or web apps, leave empty otherwise)
-        </span>
-      </span>
-      <input
-        class="field"
-        autocapitalize="off"
-        autocomplete="off"
-        bind:value={clientSecret}
-        spellcheck="false"
-        type="password"
-      />
-    </label>
-
-    {#if error}
-      <p id="{uid}-error" class="text-sm font-medium text-accent" role="alert">{error}</p>
-    {/if}
+      {/snippet}
+    </FormField>
 
     <div class="mt-1 flex flex-wrap items-center gap-3">
       <button class="btn btn-primary" type="submit">Save and continue</button>

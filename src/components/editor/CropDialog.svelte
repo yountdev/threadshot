@@ -13,6 +13,8 @@
   } from "../../lib/cropKeys";
   import { editor, type CropTarget } from "../../lib/editor.svelte";
   import NumberField from "../ui/NumberField.svelte";
+
+  import { modalDialog } from "../../lib/focus";
   import {
     capture,
     isVideoUrl,
@@ -223,8 +225,18 @@
     { edges: ["right"], class: "top-1/2 left-full", cursor: "ew-resize" },
   ];
 
+  let dialogEl = $state<HTMLDialogElement>();
+
   const close = () => {
     editor.cropping = null;
+  };
+
+  const requestClose = () => {
+    if (dialogEl?.open) {
+      dialogEl.close();
+    } else {
+      close();
+    }
   };
 
   const pickFrame = async () => {
@@ -253,12 +265,13 @@
       ...$state.snapshot(rect),
       aspect: pixels.height ? pixels.width / pixels.height : 1,
     });
-    close();
+    requestClose();
   };
 </script>
 
 <dialog
-  {@attach (dialog) => dialog.showModal()}
+  bind:this={dialogEl}
+  {@attach modalDialog()}
   class="panel m-auto w-[min(100%-2rem,560px)] max-w-none overscroll-contain p-4 backdrop:bg-black/60"
   aria-labelledby={titleId}
   onclose={close}
@@ -471,7 +484,7 @@
       >
         Reset
       </button>
-      <button class="btn btn-secondary px-2" onclick={close} type="button">
+      <button class="btn btn-secondary px-2" onclick={requestClose} type="button">
         Cancel
       </button>
       <button class="btn btn-primary px-2" onclick={done} type="button">

@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { tick } from "svelte";
-
   import { account, errorMessage } from "../../lib/account.svelte";
   import { defaultStyleSummary } from "../../lib/defaultStyle";
+  import { focusOnMount, restoreFocus } from "../../lib/focus";
   import { DEFAULTS_KEY } from "../../lib/savedOptions";
   import { savedStylePreset } from "../../lib/stylePresets";
 
@@ -13,6 +12,8 @@
   let isEditing = $state(false);
   let resetButton = $state<HTMLButtonElement>();
   let editButton = $state<HTMLButtonElement>();
+  let defaultStyleHeading = $state<HTMLSpanElement>();
+  let savedStylesHeading = $state<HTMLSpanElement>();
 
   $effect(() => {
     if (account.isSignedIn) {
@@ -27,10 +28,6 @@
       styles.map((style) => savedStylePreset(style.id, style.name, style.settings))
     )
   );
-
-  const focusOnMount = (node: HTMLElement) => {
-    node.focus();
-  };
 
   const run = async (task: () => Promise<unknown>) => {
     isBusy = true;
@@ -54,22 +51,30 @@
         // Storage blocked: nothing was kept here.
       }
       isConfirmingReset = false;
+      void restoreFocus([() => editButton, () => defaultStyleHeading]);
     });
 
-  const cancelReset = async () => {
+  const cancelReset = () => {
     isConfirmingReset = false;
-    await tick();
-    resetButton?.focus();
+    void restoreFocus([() => resetButton, () => defaultStyleHeading]);
   };
 
   const remove = (id: string) =>
     run(async () => {
+      const index = styles.findIndex((style) => style.id === id);
+      const neighborId = (styles[index + 1] ?? styles[index - 1])?.id ?? null;
       await account.deleteStyle(id);
       if (!account.styles?.length) {
         isEditing = false;
-        await tick();
-        editButton?.focus();
       }
+      void restoreFocus([
+        () =>
+          neighborId
+            ? document.querySelector<HTMLElement>(`[data-style-delete="${CSS.escape(neighborId)}"]`)
+            : null,
+        () => editButton,
+        () => savedStylesHeading,
+      ]);
     });
 </script>
 
@@ -81,7 +86,9 @@
         New posts start with Classic again, on every device.
       </span>
     {:else}
-      <span class="font-semibold">Default style: {summary.name}</span>
+      <span bind:this={defaultStyleHeading} tabindex="-1" class="font-semibold focus:outline-none">
+        Default style: {summary.name}
+      </span>
       <span class="text-sm text-ink-2">
         {summary.isCustom
           ? "New posts start with it on every device. Change it with Save as default in the editor."
@@ -125,7 +132,7 @@
 
 <div class="setting-row flex-wrap items-center">
   <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-    <span class="font-semibold">Saved styles</span>
+    <span bind:this={savedStylesHeading} tabindex="-1" class="font-semibold focus:outline-none">Saved styles</span>
     <span class="text-sm text-ink-2">
       {#if account.styles === null}
         Loading…
@@ -157,6 +164,7 @@
       <button
         class="btn btn-secondary btn-sm"
         aria-label="Delete {style.name}"
+        data-style-delete={style.id}
         disabled={isBusy}
         onclick={() => remove(style.id)}
         type="button"

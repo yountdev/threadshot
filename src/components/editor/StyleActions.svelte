@@ -5,6 +5,7 @@
 
   import { account, errorMessage } from "../../lib/account.svelte";
   import { editor } from "../../lib/editor.svelte";
+  import { restoreFocus } from "../../lib/focus";
   import { stylePath } from "../../lib/styleCode";
   import { pickStyleSettings } from "../../lib/stylePresets";
 
@@ -16,6 +17,10 @@
   let undo = $state<{ name: string; settings: Record<string, unknown> } | null>(null);
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let nameInput = $state<HTMLInputElement>();
+  let saveButton = $state<HTMLButtonElement>();
+  let copyLinkButton = $state<HTMLButtonElement>();
+  let editButton = $state<HTMLButtonElement>();
+  let undoButton = $state<HTMLButtonElement>();
 
   $effect(() => {
     if (account.isSignedIn) {
@@ -37,6 +42,11 @@
     queueMicrotask(() => nameInput?.focus());
   };
 
+  const cancelNaming = () => {
+    isNaming = false;
+    void restoreFocus([() => saveButton, () => copyLinkButton]);
+  };
+
   // A saved style holds what a built-in one does, so picking it never touches
   // comment counts or redaction.
   const save = async (event: SubmitEvent) => {
@@ -49,6 +59,7 @@
     try {
       await account.saveStyle(name, editor.styleSettings);
       isNaming = false;
+      void restoreFocus([() => saveButton, () => editButton, () => copyLinkButton]);
     } catch (problem) {
       error = errorMessage(problem);
     } finally {
@@ -57,7 +68,9 @@
   };
 
   const remove = async (id: string) => {
-    const style = styles.find((item) => item.id === id);
+    const index = styles.findIndex((item) => item.id === id);
+    const style = index >= 0 ? styles[index] : undefined;
+    const neighborId = (styles[index + 1] ?? styles[index - 1])?.id ?? null;
     error = null;
     try {
       await account.deleteStyle(id);
@@ -73,6 +86,16 @@
     if (!account.styles?.length) {
       isEditing = false;
     }
+    void restoreFocus([
+      () =>
+        neighborId
+          ? document.querySelector<HTMLElement>(`[data-style-chip="${CSS.escape(neighborId)}"]`)
+          : null,
+      () => undoButton,
+      () => editButton,
+      () => saveButton,
+      () => copyLinkButton,
+    ]);
   };
 
   const restore = async () => {
@@ -86,6 +109,7 @@
     } catch (problem) {
       error = errorMessage(problem);
     }
+    void restoreFocus([() => editButton, () => saveButton, () => copyLinkButton]);
   };
 
   // The link carries the settings in its path, so nothing is stored.
@@ -109,9 +133,10 @@
     {#if account.isSignedIn}
       {#if !isFull}
         <button
+          bind:this={saveButton}
           class="btn btn-secondary btn-sm gap-1.5 px-2"
           aria-expanded={isNaming}
-          onclick={() => (isNaming ? (isNaming = false) : startNaming())}
+          onclick={() => (isNaming ? cancelNaming() : startNaming())}
           type="button"
         >
           <Plus size={14} aria-hidden="true" />
@@ -128,7 +153,7 @@
         Save this style
       </button>
     {/if}
-    <button class="btn btn-secondary btn-sm gap-1.5 px-2" onclick={copyStyleLink} type="button">
+    <button bind:this={copyLinkButton} class="btn btn-secondary btn-sm gap-1.5 px-2" onclick={copyStyleLink} type="button">
       <LinkSimple size={14} aria-hidden="true" />
       <span aria-live="polite">
         {#if copyResult === "copied"}
@@ -142,6 +167,7 @@
     </button>
     {#if account.isSignedIn && styles.length}
       <button
+        bind:this={editButton}
         class="btn-text col-span-2 min-h-9 justify-self-end pointer-coarse:min-h-11"
         aria-pressed={isEditing}
         onclick={() => {
@@ -166,12 +192,12 @@
         maxlength={40}
         placeholder="Name, like Dark story"
         bind:value={name}
-        onkeydown={(event) => event.key === "Escape" && (isNaming = false)}
+        onkeydown={(event) => event.key === "Escape" && cancelNaming()}
       />
       <button class="btn btn-primary btn-sm" disabled={!name.trim() || isBusy} type="submit">
         {taken ? "Replace" : "Save"}
       </button>
-      <button class="btn btn-secondary btn-sm" onclick={() => (isNaming = false)} type="button">
+      <button class="btn btn-secondary btn-sm" onclick={cancelNaming} type="button">
         Cancel
       </button>
     </form>
@@ -184,6 +210,7 @@
           <button
             class="style-chip gap-1.5 pr-2"
             aria-label={`Delete ${style.name}`}
+            data-style-chip={style.id}
             onclick={() => remove(style.id)}
             type="button"
           >
@@ -200,7 +227,7 @@
       <span class="font-semibold text-accent">{error}</span>
     {:else if undo}
       Deleted {undo.name}.
-      <button class="btn-text min-h-0" onclick={restore} type="button">Undo</button>
+      <button bind:this={undoButton} class="btn-text min-h-0" onclick={restore} type="button">Undo</button>
     {:else if isFull && account.isSignedIn && !isEditing}
       You have {account.stylesMax} styles. Delete one to save another.
     {/if}

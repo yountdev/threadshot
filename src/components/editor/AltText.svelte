@@ -2,7 +2,12 @@
   import Check from "../icons/Check.svelte";
   import Copy from "../icons/Copy.svelte";
 
+  import { createAnnouncer } from "../../lib/announcer.svelte";
+  import LiveRegion from "../ui/LiveRegion.svelte";
+
   let { text, class: className = "" }: { text: string; class?: string } = $props();
+
+  const announcer = createAnnouncer();
 
   let copyState = $state<"idle" | "copied" | "failed">("idle");
   let isOpen = $state(false);
@@ -13,10 +18,12 @@
     try {
       await navigator.clipboard.writeText(text);
       copyState = "copied";
+      announcer.announce("Copied");
     } catch {
       // The text is shown in full so it can be selected by hand.
       copyState = "failed";
       isOpen = true;
+      announcer.announce("Couldn't copy. Select the text instead.");
     }
     timer = setTimeout(() => (copyState = "idle"), 2500);
   };
@@ -42,8 +49,9 @@
     <button class="btn-text" aria-expanded={isOpen} onclick={() => (isOpen = !isOpen)} type="button">
       {isOpen ? "Show less" : "Show all"}
     </button>
-    <span class="text-sm text-ink-2" role="status">
+    <span class="text-sm text-ink-2">
       {copyState === "failed" ? "Couldn't copy. Select the text instead." : ""}
     </span>
   </div>
+  <LiveRegion message={announcer.message} />
 </div>

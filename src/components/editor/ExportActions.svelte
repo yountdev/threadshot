@@ -10,11 +10,13 @@
 
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif, type AnimatedKind, type ExportKind } from "../../lib/animated";
+  import { createAnnouncer } from "../../lib/announcer.svelte";
   import { editor, PREVIEW_CONTAINER_ID, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
   import { hasRelevantSplitMutation, planSplit, showPart } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
+  import LiveRegion from "../ui/LiveRegion.svelte";
   import Segmented from "../ui/Segmented.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import AltText from "./AltText.svelte";
@@ -229,6 +231,8 @@
   );
 
   // One live region for all export buttons, stepped so screen readers aren't flooded.
+  const announcer = createAnnouncer();
+
   const renderStatus = $derived(
     !editor.isDownloading
       ? ""
@@ -236,10 +240,51 @@
         ? "Rendering…"
         : `Rendering ${Math.floor(editor.animatedProgress * 4) * 25}%…`
   );
+
+  $effect(() => {
+    if (renderStatus) {
+      announcer.announce(renderStatus);
+    }
+  });
+
+  $effect(() => {
+    if (editor.isSharing) {
+      announcer.announce("Making link…");
+    }
+  });
+
+  $effect(() => {
+    if (editor.isUploading) {
+      announcer.announce("Uploading…");
+    }
+  });
+
+  $effect(() => {
+    if (isAnimated && editor.animatedStatus === "unavailable") {
+      announcer.announce(`${format.toUpperCase()} export isn't available right now. Try again later.`);
+    }
+  });
+
+  $effect(() => {
+    if (editor.photoCopied) {
+      announcer.announce("Copied");
+    }
+  });
+
+  const copyPhoto = async () => {
+    const wasCopied = editor.photoCopied;
+    const copied = await editor.copyPhotoLink();
+    editor.photoCopied = copied;
+    if (!copied) {
+      announcer.announce("Couldn't copy");
+    } else if (wasCopied) {
+      announcer.announce("Copied");
+    }
+  };
 </script>
 
 <!-- On small screens this sits between the preview and the options. -->
-<span class="sr-only" role="status">{renderStatus}</span>
+<LiveRegion message={announcer.message} />
 {#if formatOptions.length > 1}
   <Segmented
     class="mb-2"
@@ -383,7 +428,7 @@
       />
       <button
         class="btn btn-secondary shrink-0"
-        onclick={async () => (editor.photoCopied = await editor.copyPhotoLink())}
+        onclick={copyPhoto}
         type="button"
       >
         {#if editor.photoCopied}

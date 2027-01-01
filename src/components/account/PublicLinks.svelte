@@ -1,8 +1,9 @@
 <script lang="ts">
   import { expiresIn } from "../../lib/expiry";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
 
   import { account, errorMessage, type PublicLink } from "../../lib/account.svelte";
+  import { focusOnMount, restoreFocus } from "../../lib/focus";
   import Spinner from "../ui/Spinner.svelte";
 
   let links = $state<PublicLink[]>([]);
@@ -12,10 +13,7 @@
   let isConfirmingAll = $state(false);
   let error = $state("");
   let deleteAllButton = $state<HTMLButtonElement>();
-
-  const focusOnMount = (node: HTMLElement) => {
-    node.focus();
-  };
+  let heading = $state<HTMLHeadingElement>();
 
   const live = $derived(links.filter((link) => link.expiresAt > Date.now()));
 
@@ -45,8 +43,18 @@
 
   const remove = (id: string) =>
     run(async () => {
+      const index = live.findIndex((link) => link.id === id);
+      const neighborId = (live[index + 1] ?? live[index - 1])?.id ?? null;
       await account.deleteShare(id);
       links = links.filter((link) => link.id !== id);
+      void restoreFocus([
+        () =>
+          neighborId
+            ? document.querySelector<HTMLElement>(`[data-link-delete="${CSS.escape(neighborId)}"]`)
+            : null,
+        () => deleteAllButton,
+        () => heading,
+      ]);
     });
 
   const removeAll = () =>
@@ -54,17 +62,17 @@
       await account.deleteAllShares();
       links = [];
       isConfirmingAll = false;
+      void restoreFocus([() => heading]);
     });
 
-  const cancelAll = async () => {
+  const cancelAll = () => {
     isConfirmingAll = false;
-    await tick();
-    deleteAllButton?.focus();
+    void restoreFocus([() => deleteAllButton]);
   };
 </script>
 
 <section class="flex scroll-mt-16 flex-col gap-3 lg:scroll-mt-8" id="links">
-  <h2 class="heading text-2xl">Public links</h2>
+  <h2 bind:this={heading} tabindex="-1" class="heading text-2xl focus:outline-none">Public links</h2>
   <p class="text-ink-2">Anyone with a link can see its image. Links stop working after 30 days.</p>
   {#if isLoading}
     <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading…</p>
@@ -84,6 +92,7 @@
           <button
             class="btn btn-secondary btn-sm"
             aria-label="Delete link for {link.title}"
+            data-link-delete={link.id}
             disabled={isBusy}
             onclick={() => remove(link.id)}
             type="button"

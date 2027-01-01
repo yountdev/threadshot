@@ -42,7 +42,13 @@
 
 @layer base {
   html {
-    scroll-padding-top: 1rem;
+    scroll-padding-top: 3.5rem;
+  }
+
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-top: 1rem;
+    }
   }
 
   body {
