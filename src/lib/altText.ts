@@ -420,9 +420,9 @@ export const redditAltText = (
   return { text: fit(sentences), slug: slugify(slugText) };
 };
 
-const hnText = (html: string, options: AltOptions) =>
+const hnText = (text: string, options: AltOptions, plain = false) =>
   htmlToText(
-    applyCensoring(sanitizeHtml(html), {
+    applyCensoring(plain ? escapeHtml(text) : sanitizeHtml(text), {
       usernames: options.isCensorUsernames,
       subreddits: false,
       handles: options.isCensorUsernames,
@@ -456,7 +456,7 @@ export const hnAltText = (
       : story.type === "poll"
         ? `${capitalize(who)} posted a poll on Hacker News`
         : `${capitalize(who)} posted ${site ? `a link to ${site} ` : ""}on Hacker News`;
-  const title = hnText(escapeHtml(story.title), options);
+  const title = hnText(story.title, options, true);
   sentences.push(withWords(lead, title, SIDE_TEXT_MAX));
 
   const bodyHtml =
