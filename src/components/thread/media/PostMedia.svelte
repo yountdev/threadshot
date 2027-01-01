@@ -118,10 +118,10 @@
   {/if}
 {/snippet}
 
-{#snippet thumbnail(src: string)}
+{#snippet thumbnail(src: string, alt = "Video thumbnail")}
   <img
     class="max-h-[520px] w-full bg-ap-line object-contain"
-    alt="Video thumbnail"
+    {alt}
     data-video={videoKey}
     data-video-fit="contain"
     onload={(event) => {
@@ -151,6 +151,7 @@
       {:else}
         <div
           class="cursor-pointer"
+          aria-label={imageVideo ? "Crop or pick a frame: Post GIF" : "Crop this picture: Post image"}
           onclick={openImageCrop}
           onkeydown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
@@ -165,13 +166,13 @@
           {#if imageVideo}
             <img
               class="max-h-[520px] w-full bg-ap-line object-contain"
-              alt="Post GIF"
+              alt=""
               data-video={imageVideo}
               data-video-fit="contain"
               src={imageFrame ?? image}
             />
           {:else}
-            {@render picture(submission.url, "Post image")}
+            {@render picture(submission.url, "")}
           {/if}
         </div>
       {/if}
@@ -226,6 +227,7 @@
     {:else if videoKey}
       <div
         class="cursor-pointer"
+        aria-label="Crop or pick a frame: Video thumbnail"
         onclick={openVideoCrop}
         onkeydown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -237,7 +239,7 @@
         tabindex="0"
         title="Crop or pick a frame"
       >
-        {@render thumbnail(pickedFrame ?? videoSrc)}
+        {@render thumbnail(pickedFrame ?? videoSrc, "")}
       </div>
     {:else}
       {@render thumbnail(videoSrc)}
@@ -250,7 +252,7 @@
           class="flex size-14 items-center justify-center rounded-full bg-black/60 text-white"
           data-keep-size
         >
-          <Play size={26} weight="fill" />
+          <Play size={26} weight="fill" aria-hidden="true" />
         </span>
       </span>
     {/if}
@@ -267,7 +269,7 @@
       class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-black/60 px-3 py-1.5 text-xs font-semibold text-white"
     >
       {host}
-      <ArrowSquareOut size={14} weight="bold" />
+      <ArrowSquareOut size={14} weight="bold" aria-hidden="true" />
     </span>
   </div>
 {:else if isLinkCard && host}

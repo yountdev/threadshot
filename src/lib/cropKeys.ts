@@ -1,4 +1,5 @@
 export type CropRect = { x: number; y: number; width: number; height: number };
+export type CropAxis = keyof CropRect;
 
 // Fractions of the picture: one press moves 1%, with Alt 10%.
 const CROP_STEP = 0.01;
@@ -16,6 +17,40 @@ const clamp = (value: number, min: number, max: number) =>
 
 // Snaps away float drift so repeated presses land on clean values.
 const tidy = (value: number) => Math.round(value * 10000) / 10000;
+
+export const cropPercent = (fraction: number) => Math.round(fraction * 100);
+
+export function cropPercentBounds(rect: CropRect, minSize: number) {
+  const minPercent = Math.ceil(minSize * 100);
+  return {
+    minSize: minPercent,
+    maxX: Math.max(0, 100 - cropPercent(rect.width)),
+    maxY: Math.max(0, 100 - cropPercent(rect.height)),
+    maxWidth: Math.max(minPercent, 100 - cropPercent(rect.x)),
+    maxHeight: Math.max(minPercent, 100 - cropPercent(rect.y)),
+  };
+}
+
+// Updates one crop axis from an integer percentage while keeping the box
+// inside the picture and at least minSize on both axes.
+export function setCropPercent(
+  rect: CropRect,
+  axis: CropAxis,
+  percent: number,
+  minSize: number
+): CropRect {
+  const fraction = percent / 100;
+  if (axis === "x") {
+    return { ...rect, x: tidy(clamp(fraction, 0, Math.max(0, 1 - rect.width))) };
+  }
+  if (axis === "y") {
+    return { ...rect, y: tidy(clamp(fraction, 0, Math.max(0, 1 - rect.height))) };
+  }
+  if (axis === "width") {
+    return { ...rect, width: tidy(clamp(fraction, minSize, Math.max(minSize, 1 - rect.x))) };
+  }
+  return { ...rect, height: tidy(clamp(fraction, minSize, Math.max(minSize, 1 - rect.y))) };
+}
 
 // Arrows move the crop; Shift+arrows move its right or bottom edge.
 export function cropKeyRect(
