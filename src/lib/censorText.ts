@@ -152,19 +152,98 @@ const censorDom = (html: string, patterns: RegExp[], style: RedactStyle) => {
   return template.innerHTML;
 };
 
-// Tags are left untouched so attributes cannot be broken out of.
-const censor = (html: string, mention: RegExp, style: RedactStyle) =>
-  html
+const PROTECTED_TAGS = new Set(["style", "script", "svg"]);
+const VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+const OPEN_TAG = /^<([a-zA-Z][\w:-]*)([\s\S]*?)\/?>$/;
+const CLOSE_TAG = /^<\/([a-zA-Z][\w:-]*)\s*>$/;
+const ATTR = /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+const hasRedactedClass = (attrs: string) => {
+  for (const match of attrs.matchAll(ATTR)) {
+    if (match[1]?.toLowerCase() === "class") {
+      const value = match[2] ?? match[3] ?? match[4] ?? "";
+      if (value.split(/\s+/).includes("redacted")) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+// Tags are left untouched so attributes cannot be broken out of, and text
+// inside protected elements (style, script, svg, .redacted) is skipped to match
+// the DOM walker.
+const censor = (html: string, mention: RegExp, style: RedactStyle) => {
+  const stack: Array<{ tag: string; isProtected: boolean }> = [];
+  let protectedDepth = 0;
+
+  return html
     .split(TAG)
     .map((part, index) => {
       if (index % 2) {
+        const closeMatch = CLOSE_TAG.exec(part);
+        if (closeMatch) {
+          if (protectedDepth > 0) {
+            const closingTag = closeMatch[1].toLowerCase();
+            for (let idx = stack.length - 1; idx >= 0; idx -= 1) {
+              if (stack[idx].tag === closingTag) {
+                for (let pop = stack.length - 1; pop >= idx; pop -= 1) {
+                  if (stack[pop].isProtected) {
+                    protectedDepth -= 1;
+                  }
+                }
+                stack.length = idx;
+                break;
+              }
+            }
+          }
+          return part;
+        }
+
+        const openMatch = OPEN_TAG.exec(part);
+        if (openMatch) {
+          const tag = openMatch[1].toLowerCase();
+          const attrs = openMatch[2] ?? "";
+          const selfClosing = /\/\s*>$/.test(part) || VOID_TAGS.has(tag);
+          if (!selfClosing) {
+            const isProtected =
+              PROTECTED_TAGS.has(tag) || hasRedactedClass(attrs);
+            if (isProtected || protectedDepth > 0) {
+              stack.push({ tag, isProtected });
+              if (isProtected) {
+                protectedDepth += 1;
+              }
+            }
+          }
+        }
         return part;
       }
+
+      if (protectedDepth > 0) {
+        return part;
+      }
+
       return part.replace(mention, (_, prefix: string, name: string) =>
         style === "hide" ? "" : prefix + redactedHtml(name, style)
       );
     })
     .join("");
+};
 
 export const applyCensoring = (
   html: string,
