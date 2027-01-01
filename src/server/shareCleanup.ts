@@ -11,8 +11,8 @@ import {
   heldIdFromKey,
   heldKey,
   LIVE_STATUSES,
+  parsePreservedKey,
   partCount,
-  preservedIdFromKey,
   preservedKey,
   RECONCILE_SITE_STATS_SQL,
   REMOVED_KEEP_MS,
@@ -31,13 +31,16 @@ export const BATCH = 1000;
 export const ROW_BATCH = Math.floor(BATCH / SHARE_MAX_PARTS);
 export const SWEEP_PAGES = 2;
 // Caps nightly held/ backfill so the three orphan sweeps always retain budget
-// without altering the caller's SubrequestBudget reservation.
-export const BACKFILL_SUBREQUEST_LIMIT = 12;
+// without altering the caller's SubrequestBudget reservation. Multi-part shares
+// (> 2 parts) check existing held/ objects with a single list() call so shares
+// up to SHARE_MAX_PARTS = 20 chunk cleanly across runs without deadlocking.
+export const BACKFILL_SUBREQUEST_LIMIT = 16;
 // Leaves keys alone while an upload may still be in flight.
 export const SWEEP_GRACE_MS = HOUR_MS;
 export const SWEEP_CURSOR_KEY = "share-cleanup:after";
 export const PRESERVED_SWEEP_CURSOR_KEY = "preserved-cleanup:after";
 export const HELD_SWEEP_CURSOR_KEY = "held-cleanup:after";
+export const BACKFILL_CURSOR_KEY = "held-backfill:after";
 
 export interface ShareCleanupObjectBody {
   body: ReadableStream | ArrayBuffer | Uint8Array<ArrayBuffer>;
@@ -64,6 +67,7 @@ export interface ShareCleanupResult {
 interface Row {
   id: string;
   parts?: number;
+  preserved_prefix?: string | null;
 }
 
 const ids = (rows: Row[]) => rows.map((row) => row.id);
@@ -82,6 +86,7 @@ const deleteKeys = async (bucket: CleanupBucket, keys: string[], budget?: Subreq
 const backfillHeld = async (
   bucket: ShareCleanupBucket,
   db: CleanupDb,
+  cursor: CleanupCursor | null,
   budget?: SubrequestBudget
 ): Promise<number> => {
   if (!bucket.head || !bucket.get || !bucket.put) {
@@ -100,147 +105,138 @@ const backfillHeld = async (
     localUsed += count;
     return true;
   };
+  const endReserve = cursor ? 2 : 1;
+  let afterId: string | null = null;
+  let hadCursor = false;
+  if (cursor) {
+    if (!canSpend(1 + endReserve) || !trySpend(1)) {
+      return 0;
+    }
+    const stored = await cursor.get(BACKFILL_CURSOR_KEY);
+    if (stored !== null) {
+      afterId = stored;
+      hadCursor = true;
+    }
+  }
   if (!trySpend(1)) {
     return 0;
   }
-  const rows = (
+  let rows = (
     await db
       .prepare(
         `SELECT id, parts FROM shares
          WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL} AND quarantined = 0
+           AND (? IS NULL OR id > ?)
          ORDER BY id
          LIMIT ?`
       )
-      .bind(ROW_BATCH)
+      .bind(afterId, afterId, ROW_BATCH)
       .all<Row>()
   ).results;
+  if (rows.length === 0 && afterId !== null) {
+    // Reached the end of unquarantined shares on the prior run; wrap around.
+    if (canSpend(1 + endReserve) && trySpend(1)) {
+      rows = (
+        await db
+          .prepare(
+            `SELECT id, parts FROM shares
+             WHERE status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL} AND quarantined = 0
+             ORDER BY id
+             LIMIT ?`
+          )
+          .bind(ROW_BATCH)
+          .all<Row>()
+      ).results;
+    }
+  }
   let copied = 0;
   const quarantinedIds: string[] = [];
-  const missingSourceIds: string[] = [];
   let exhausted = false;
-
+  let lastAttemptedId: string | null = null;
   for (const row of rows) {
     const parts = partCount(row.parts);
     let allHeld = true;
-    let missingSource = false;
-
+    let existingHeld: Set<string> | null = null;
+    let attemptedRow = false;
     if (parts > 2) {
-      // List existing held/ parts in 1 subrequest so multi-part shares (up to
-      // SHARE_MAX_PARTS = 20) can skip already-copied parts and chunk across runs.
-      // Reserve 1 subrequest for the final D1 status update.
-      if (!canSpend(2) || !trySpend(1)) {
-        allHeld = false;
+      // One prefix list checks all existing held/ parts for a multi-part share
+      // in a single subrequest so shares up to SHARE_MAX_PARTS never deadlock.
+      if (!canSpend(1 + endReserve) || !trySpend(1)) {
         exhausted = true;
-      } else {
-        const heldListing = await bucket.list({ prefix: heldKey(row.id, 1), limit: BATCH });
-        const existingHeld = new Set(heldListing.objects.map((object) => object.key));
-        const missingParts: number[] = [];
-        for (let part = 1; part <= parts; part++) {
-          if (!existingHeld.has(heldKey(row.id, part))) {
-            missingParts.push(part);
-          }
-        }
-        let existingSources: Set<string> | null = null;
-        if (missingParts.length > 2) {
-          if (!canSpend(2) || !trySpend(1)) {
-            allHeld = false;
-            exhausted = true;
-          } else {
-            const sourceListing = await bucket.list({ prefix: shareKey(row.id, 1), limit: BATCH });
-            existingSources = new Set(sourceListing.objects.map((object) => object.key));
-          }
-        }
-        if (!exhausted) {
-          for (const part of missingParts) {
-            if (existingSources && !existingSources.has(shareKey(row.id, part))) {
-              allHeld = false;
-              missingSource = true;
-              continue;
-            }
-            // Need get + put + 1 reserved for the final D1 status update.
-            if (!canSpend(3) || !trySpend(1)) {
-              allHeld = false;
-              exhausted = true;
-              break;
-            }
-            const source = await bucket.get(shareKey(row.id, part));
-            if (!source) {
-              allHeld = false;
-              missingSource = true;
-              continue;
-            }
-            if (!trySpend(1)) {
-              allHeld = false;
-              exhausted = true;
-              break;
-            }
-            const bytes = await new Response(source.body).arrayBuffer();
-            await bucket.put(heldKey(row.id, part), bytes, {
-              httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
-            });
-            copied++;
-          }
-        }
+        break;
       }
-    } else {
-      for (let part = 1; part <= parts; part++) {
-        // Keep 1 subrequest reserved for the final D1 status update.
-        if (!canSpend(2) || !trySpend(1)) {
+      attemptedRow = true;
+      const listing = await bucket.list({ prefix: heldKey(row.id, 1), limit: BATCH });
+      if (!listing.truncated) {
+        existingHeld = new Set(listing.objects.map((object) => object.key));
+      }
+    }
+    for (let part = 1; part <= parts; part++) {
+      const targetKey = heldKey(row.id, part);
+      if (existingHeld !== null) {
+        if (existingHeld.has(targetKey)) {
+          continue;
+        }
+      } else {
+        // Keep subrequests reserved for the final D1 update and optional cursor write.
+        if (!canSpend(1 + endReserve) || !trySpend(1)) {
           allHeld = false;
           exhausted = true;
           break;
         }
-        const existing = await bucket.head(heldKey(row.id, part));
+        attemptedRow = true;
+        const existing = await bucket.head(targetKey);
         if (existing) {
           continue;
         }
-        if (!canSpend(3) || !trySpend(1)) {
-          allHeld = false;
-          exhausted = true;
-          break;
-        }
-        const source = await bucket.get(shareKey(row.id, part));
-        if (!source) {
-          allHeld = false;
-          missingSource = true;
-          continue;
-        }
-        if (!trySpend(1)) {
-          allHeld = false;
-          exhausted = true;
-          break;
-        }
-        const bytes = await new Response(source.body).arrayBuffer();
-        await bucket.put(heldKey(row.id, part), bytes, {
-          httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
-        });
-        copied++;
       }
+      if (!canSpend(2 + endReserve) || !trySpend(1)) {
+        allHeld = false;
+        exhausted = true;
+        break;
+      }
+      attemptedRow = true;
+      const source = await bucket.get(shareKey(row.id, part));
+      if (!source) {
+        allHeld = false;
+        continue;
+      }
+      if (!trySpend(1)) {
+        allHeld = false;
+        exhausted = true;
+        break;
+      }
+      const bytes = await new Response(source.body).arrayBuffer();
+      await bucket.put(targetKey, bytes, {
+        httpMetadata: { contentType: source.httpMetadata?.contentType ?? "image/png" },
+      });
+      copied++;
     }
-
-    if (!exhausted) {
-      if (allHeld) {
-        quarantinedIds.push(row.id);
-      } else if (missingSource) {
-        missingSourceIds.push(row.id);
-      }
+    if (attemptedRow) {
+      lastAttemptedId = row.id;
+    }
+    if (allHeld) {
+      quarantinedIds.push(row.id);
     }
     if (exhausted) {
       break;
     }
   }
-
-  const completedIds = [...quarantinedIds, ...missingSourceIds];
-  if (completedIds.length > 0 && trySpend(1)) {
+  if (quarantinedIds.length > 0 && trySpend(1)) {
     await db
-      .prepare(
-        `UPDATE shares
-         SET quarantined = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN 1 ELSE 2 END
-         WHERE id IN (SELECT value FROM json_each(?))
-         RETURNING id`
-      )
-      .bind(JSON.stringify(quarantinedIds), JSON.stringify(completedIds))
+      .prepare("UPDATE shares SET quarantined = 1 WHERE id IN (SELECT value FROM json_each(?)) RETURNING id")
+      .bind(JSON.stringify(quarantinedIds))
       .all<{ id: string }>();
+  }
+  if (cursor) {
+    const reachedEnd = !exhausted && rows.length < ROW_BATCH;
+    if (reachedEnd) {
+      if (hadCursor && trySpend(1)) {
+        await cursor.delete(BACKFILL_CURSOR_KEY);
+      }
+    } else if (lastAttemptedId !== null && trySpend(1)) {
+      await cursor.put(BACKFILL_CURSOR_KEY, lastAttemptedId);
+    }
   }
   return copied;
 };
@@ -248,9 +244,10 @@ const backfillHeld = async (
 interface SweepConfig {
   prefix: string;
   cursorKey: string;
-  idFromKey: (key: string) => string | null;
+  parseKey: (key: string) => { id: string; prefix?: string | null } | null;
   keptSql: string;
   keptArgs: (candidates: string[]) => unknown[];
+  matchPrefix?: boolean;
 }
 
 const sweepPrefix = async (
@@ -295,8 +292,8 @@ const sweepPrefix = async (
     const keys = listing.objects
       .filter((object) => now - object.uploaded.getTime() >= SWEEP_GRACE_MS)
       .flatMap((object) => {
-        const id = config.idFromKey(object.key);
-        return id ? [{ id, key: object.key }] : [];
+        const parsed = config.parseKey(object.key);
+        return parsed ? [{ id: parsed.id, prefix: parsed.prefix ?? null, key: object.key }] : [];
       });
     const candidates = [...new Set(keys.map((entry) => entry.id))];
     if (candidates.length > 0) {
@@ -306,9 +303,17 @@ const sweepPrefix = async (
       const { results } = await db
         .prepare(config.keptSql)
         .bind(...config.keptArgs(candidates))
-        .all<{ id: string }>();
-      const kept = new Set(ids(results));
-      const stale = keys.filter((entry) => !kept.has(entry.id)).map((entry) => entry.key);
+        .all<{ id: string; preserved_prefix?: string | null }>();
+      let stale: string[];
+      if (config.matchPrefix) {
+        const kept = new Map(results.map((row) => [row.id, row.preserved_prefix ?? null]));
+        stale = keys
+          .filter((entry) => !kept.has(entry.id) || kept.get(entry.id) !== entry.prefix)
+          .map((entry) => entry.key);
+      } else {
+        const kept = new Set(ids(results));
+        stale = keys.filter((entry) => !kept.has(entry.id)).map((entry) => entry.key);
+      }
       if (stale.length > 0) {
         if (budget && !budget.trySpend(1)) {
           break;
@@ -394,14 +399,18 @@ export const cleanupShares = async (
     if (!budget || budget.trySpend(1)) {
       const preservedRows = (
         await db
-          .prepare("SELECT id, parts FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?")
+          .prepare(
+            "SELECT id, parts, preserved_prefix FROM shares WHERE status = 'removed' AND preserved = 1 AND removed_at <= ? LIMIT ?"
+          )
           .bind(now - REMOVED_KEEP_MS, ROW_BATCH)
           .all<Row>()
       ).results;
       if (preservedRows.length > 0) {
         const deleted = await deleteKeys(
           bucket,
-          preservedRows.flatMap((row) => shareKeys(row.id, row.parts, preservedKey)),
+          preservedRows.flatMap((row) =>
+            shareKeys(row.id, row.parts, (shareId, part) => preservedKey(shareId, part, row.preserved_prefix))
+          ),
           budget
         );
         if (deleted && (!budget || budget.trySpend(1))) {
@@ -439,7 +448,7 @@ export const cleanupShares = async (
   }
 
   // Ensure open child-safety shares have a copy under held/ before day 32.
-  await backfillHeld(bucket, db, budget);
+  await backfillHeld(bucket, db, cursor, budget);
 
   // Images with no live row, e.g. when a delete in the background failed.
   let orphans = 0;
@@ -451,7 +460,10 @@ export const cleanupShares = async (
     {
       prefix: "shares/",
       cursorKey: SWEEP_CURSOR_KEY,
-      idFromKey: shareIdFromKey,
+      parseKey: (key) => {
+        const id = shareIdFromKey(key);
+        return id ? { id } : null;
+      },
       keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
         AND status IN ${UP_STATUSES} AND (expires_at > ? OR status = 'held' OR ${UNDER_CHILD_SAFETY_SQL})`,
       keptArgs: (candidates) => [JSON.stringify(candidates), now],
@@ -459,7 +471,8 @@ export const cleanupShares = async (
     budget
   );
 
-  // Unreferenced preserved/ objects older than SWEEP_GRACE_MS.
+  // Unreferenced preserved/ objects older than SWEEP_GRACE_MS (including
+  // abandoned attempt prefixes that do not match shares.preserved_prefix).
   orphans += await sweepPrefix(
     bucket,
     db,
@@ -468,10 +481,11 @@ export const cleanupShares = async (
     {
       prefix: "preserved/",
       cursorKey: PRESERVED_SWEEP_CURSOR_KEY,
-      idFromKey: preservedIdFromKey,
-      keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
-        AND status = 'removed' AND preserved = 1`,
+      parseKey: parsePreservedKey,
+      keptSql: `SELECT id, preserved_prefix FROM shares WHERE id IN (SELECT value FROM json_each(?))
+        AND ((status = 'removed' AND preserved = 1) OR (status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}))`,
       keptArgs: (candidates) => [JSON.stringify(candidates)],
+      matchPrefix: true,
     },
     budget
   );
@@ -485,7 +499,10 @@ export const cleanupShares = async (
     {
       prefix: "held/",
       cursorKey: HELD_SWEEP_CURSOR_KEY,
-      idFromKey: heldIdFromKey,
+      parseKey: (key) => {
+        const id = heldIdFromKey(key);
+        return id ? { id } : null;
+      },
       keptSql: `SELECT id FROM shares WHERE id IN (SELECT value FROM json_each(?))
         AND status IN ${UP_STATUSES} AND ${UNDER_CHILD_SAFETY_SQL}`,
       keptArgs: (candidates) => [JSON.stringify(candidates)],
