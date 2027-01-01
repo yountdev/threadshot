@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
+  import LinkSimple from "./icons/LinkSimple.svelte";
   import { onMount, tick } from "svelte";
 
   import type { LinkTarget } from "../lib/links";
@@ -204,7 +204,7 @@
   >
     <div class="pointer-events-none absolute inset-3 rounded-ui border-2 border-dashed border-white"></div>
     <div class="panel pointer-events-none flex max-w-sm flex-col items-center gap-2 p-6 text-center">
-      <LinkSimple size={32} weight="bold" aria-hidden="true" />
+      <LinkSimple size={32} aria-hidden="true" />
       <p class="heading text-2xl">Drop to open the post</p>
       <p class="text-sm text-ink-2">Any link to a post on X, Reddit, Hacker News, Bluesky or Mastodon.</p>
     </div>

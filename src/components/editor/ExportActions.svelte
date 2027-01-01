@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
-  import CloudArrowUp from "phosphor-svelte/lib/CloudArrowUp";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
-  import Export from "phosphor-svelte/lib/Export";
-  import FilmStrip from "phosphor-svelte/lib/FilmStrip";
-  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
+  import Check from "../icons/Check.svelte";
+  import CloudArrowUp from "../icons/CloudArrowUp.svelte";
+  import Copy from "../icons/Copy.svelte";
+  import DownloadSimple from "../icons/DownloadSimple.svelte";
+  import Export from "../icons/Export.svelte";
+  import FilmStrip from "../icons/FilmStrip.svelte";
+  import LinkSimple from "../icons/LinkSimple.svelte";
   import { untrack } from "svelte";
 
   import { account } from "../../lib/account.svelte";
@@ -283,7 +283,7 @@
       <Spinner />
       {progressText}
     {:else}
-      <FormatIcon class="shrink-0" size={20} weight="bold" aria-hidden="true" />
+      <FormatIcon class="shrink-0" size={20} aria-hidden="true" />
       <span class="truncate">{primaryLabel}</span>
     {/if}
   </button>
@@ -296,7 +296,7 @@
       title={shareLabel}
       type="button"
     >
-      <Export size={20} weight="bold" aria-hidden="true" />
+      <Export size={20} aria-hidden="true" />
     </button>
   {/if}
 </div>
@@ -346,7 +346,7 @@
           <Spinner />
           Making link…
         {:else}
-          <LinkSimple size={18} weight="bold" aria-hidden="true" />
+          <LinkSimple size={18} aria-hidden="true" />
           {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
         {/if}
       </button>
@@ -362,7 +362,7 @@
           <Spinner />
           Uploading…
         {:else}
-          <CloudArrowUp size={18} weight="bold" aria-hidden="true" />
+          <CloudArrowUp size={18} aria-hidden="true" />
           <span><span class="sr-only">Upload to </span>Photo service</span>
         {/if}
       </button>
@@ -387,10 +387,10 @@
         type="button"
       >
         {#if editor.photoCopied}
-          <Check size={20} weight="bold" aria-hidden="true" />
+          <Check size={20} aria-hidden="true" />
           Copied
         {:else}
-          <Copy size={20} weight="bold" aria-hidden="true" />
+          <Copy size={20} aria-hidden="true" />
           Copy
         {/if}
       </button>

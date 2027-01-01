@@ -1,6 +1,6 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
-  import Copy from "phosphor-svelte/lib/Copy";
+  import Check from "../icons/Check.svelte";
+  import Copy from "../icons/Copy.svelte";
 
   let { text, class: className = "" }: { text: string; class?: string } = $props();
 
@@ -29,10 +29,10 @@
     <h2 class="text-sm font-semibold">Alt text</h2>
     <button class="btn btn-secondary btn-sm" onclick={copy} type="button">
       {#if copyState === "copied"}
-        <Check size={16} weight="bold" aria-hidden="true" />
+        <Check size={16} aria-hidden="true" />
         Copied
       {:else}
-        <Copy size={16} weight="bold" aria-hidden="true" />
+        <Copy size={16} aria-hidden="true" />
         Copy alt text
       {/if}
     </button>

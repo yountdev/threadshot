@@ -1,12 +1,14 @@
 <script lang="ts">
   import { expiresIn } from "../../lib/expiry";
-  import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOut";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
-  import PushPin from "phosphor-svelte/lib/PushPin";
-  import Tag from "phosphor-svelte/lib/Tag";
-  import Trash from "phosphor-svelte/lib/Trash";
-  import Close from "phosphor-svelte/lib/X";
+  import ArrowSquareOut from "../icons/ArrowSquareOutRegular.svelte";
+  import Copy from "../icons/CopyRegular.svelte";
+  import LinkSimple from "../icons/LinkSimple.svelte";
+  import PushPinFill from "../icons/PushPinFill.svelte";
+  import PushPinRegular from "../icons/PushPinRegular.svelte";
+  import Tag from "../icons/Tag.svelte";
+  import TagFill from "../icons/TagFill.svelte";
+  import Trash from "../icons/Trash.svelte";
+  import Close from "../icons/Close.svelte";
   import { tick } from "svelte";
 
   import { account, errorMessage, type HistoryEntry } from "../../lib/account.svelte";
@@ -261,7 +263,7 @@
               title="Public link"
               type="button"
             >
-              <LinkSimple class="shrink-0" size={16} weight="bold" aria-hidden="true" />
+              <LinkSimple class="shrink-0" size={16} aria-hidden="true" />
               <span class="truncate">{expiry}</span>
             </button>
             {#if isShareMenuOpen}
@@ -364,7 +366,11 @@
       title={entry.pinnedAt === null ? "Pin to the top" : "Unpin"}
       type="button"
     >
-      <PushPin size={20} weight={entry.pinnedAt === null ? "regular" : "fill"} aria-hidden="true" />
+      {#if entry.pinnedAt === null}
+        <PushPinRegular size={20} aria-hidden="true" />
+      {:else}
+        <PushPinFill size={20} aria-hidden="true" />
+      {/if}
     </button>
     <button
       bind:this={tagButton}
@@ -375,7 +381,11 @@
       title="Tags"
       type="button"
     >
-      <Tag size={20} weight={entry.tags.length > 0 ? "fill" : "regular"} aria-hidden="true" />
+      {#if entry.tags.length > 0}
+        <TagFill size={20} aria-hidden="true" />
+      {:else}
+        <Tag size={20} aria-hidden="true" />
+      {/if}
     </button>
     <button
       class="btn-icon"

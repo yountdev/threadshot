@@ -38,7 +38,7 @@
 </script>
 
 <script lang="ts">
-  import Close from "phosphor-svelte/lib/X";
+  import Close from "../icons/Close.svelte";
 
   import { account, errorMessage } from "../../lib/account.svelte";
   import { readStoredDefaults } from "../../lib/savedOptions";

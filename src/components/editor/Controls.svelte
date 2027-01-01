@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
+  import Check from "../icons/Check.svelte";
 
   import { account } from "../../lib/account.svelte";
   import { snippetFromSelection } from "../../lib/bodySnippet";
@@ -339,7 +339,7 @@
                   <span
                     class="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-accent text-white"
                   >
-                    <Check size={12} weight="bold" aria-hidden="true" />
+                    <Check size={12} aria-hidden="true" />
                   </span>
                 {/if}
               </button>

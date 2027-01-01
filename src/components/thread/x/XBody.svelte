@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { applyCensoring } from "../../../lib/censorText";
+  import { censorSafeHtml } from "../../../lib/censorText";
   import { editor } from "../../../lib/editor.svelte";
+  import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
   import { xPostHtml } from "../../../lib/xTranslate";
   import type { XPost } from "../../../types/x";
   import Username from "../Username.svelte";
@@ -27,8 +28,8 @@
     }
     return xPostHtml(post, editor);
   });
-  const body = $derived(
-    applyCensoring(html, {
+  const body: SanitizedHtml = $derived(
+    censorSafeHtml(sanitizeHtml(html), {
       usernames: false,
       subreddits: false,
       handles: editor.isCensorUsernames,
@@ -52,7 +53,7 @@
     ]}
     data-post-body={isLarge ? "" : undefined}
   >
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchXPost -->
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
     {@html body}
   </div>
   <XTranslatedNote {post} {isLarge} />

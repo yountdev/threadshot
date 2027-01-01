@@ -1,6 +1,6 @@
 <script lang="ts">
-  import Minus from "phosphor-svelte/lib/Minus";
-  import Plus from "phosphor-svelte/lib/Plus";
+  import Minus from "../icons/Minus.svelte";
+  import Plus from "../icons/Plus.svelte";
 
   interface Props {
     value: number;
@@ -34,7 +34,7 @@
     onclick={() => set(value + amount)}
     type="button"
   >
-    <Icon size={14} weight="bold" aria-hidden="true" />
+    <Icon size={14} aria-hidden="true" />
   </button>
 {/snippet}
 
