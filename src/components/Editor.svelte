@@ -29,10 +29,10 @@
     fetchRedditData,
     fetchUserIcons,
     isRawThread,
-    isUserIcons,
     parseRawThread,
     RedditRequestError,
     sortComments,
+    sanitizeUserIcons,
     type RawThread,
     type RedditData,
     type UserIcons,
@@ -209,7 +209,7 @@
       }
       window.clearTimeout(timeout);
       // Older bookmarks send no pictures, which is fine.
-      receivedIcons = isUserIcons(event.data.users) ? event.data.users : {};
+      receivedIcons = sanitizeUserIcons(event.data.users);
       received = event.data.data;
       event.source?.postMessage(
         { type: BOOKMARK_ACK, nonce: bookmarkNonce },

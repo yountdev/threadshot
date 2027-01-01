@@ -137,7 +137,9 @@ export const bookmarkSource = (appOrigin: string, control = "this bookmark"): st
         const users = {};
         parts.forEach((part) => Object.entries(part || {}).forEach(([id, user]) => {
           const picture = user && (user.profile_img || user.icon_img);
-          if (typeof picture === "string") users[id] = picture.replaceAll("&amp;", "&");
+          if (typeof picture === "string" && picture.startsWith("https://")) {
+            users[id] = picture.replaceAll("&amp;", "&");
+          }
         }));
         return { data, users };
       });

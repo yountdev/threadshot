@@ -74,6 +74,15 @@ export const isUserIcons = (value: unknown): value is UserIcons =>
   !Array.isArray(value) &&
   Object.values(value).every(isImageUrl);
 
+export const sanitizeUserIcons = (value: unknown): UserIcons => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([, url]) => isImageUrl(url))
+  ) as UserIcons;
+};
+
 const MAX_ICON_USERS = 500;
 const ACCOUNT_ID = /^t2_[a-z0-9]+$/i;
 
@@ -302,5 +311,5 @@ export const fetchUserIcons = async (
     credentials,
     signal
   );
-  return isUserIcons(icons) ? icons : {};
+  return sanitizeUserIcons(icons);
 };
