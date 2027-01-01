@@ -992,3 +992,103 @@ test("3-ancestor chain with quote under simulated latency completes in ~5 hops i
   // 5 hops * 25ms = 125ms; sequential baseline (12 hops) would be >= 300ms.
   assert.ok(elapsedMs < hopMs * 10, `expected < ${hopMs * 10}ms, got ${elapsedMs.toFixed(1)}ms`);
 });
+
+test("fast FxTwitter v1 response unblocks and aborts a stalled v2 request without retrying /2/status", async () => {
+  let v2Aborted = false;
+  let v2Calls = 0;
+
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname.startsWith("/2/status/")) {
+      v2Calls += 1;
+      return new Promise<Response>((_, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          v2Aborted = true;
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        signal?.addEventListener("abort", () => {
+          v2Aborted = true;
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    }
+    if (url.pathname === "/status/960") {
+      return Response.json({
+        tweet: {
+          id: "960",
+          created_timestamp: 1700000000,
+          raw_text: { text: "Fast v1 winner", facets: [] },
+          author: { name: "Ines", screen_name: "ines" },
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  const post = await fetchXPost("960");
+  assert.equal(post.id, "960");
+  assert.equal(post.html, "<p>Fast v1 winner</p>");
+  assert.equal(v2Aborted, true);
+  assert.equal(v2Calls, 1);
+});
+
+test("fast FxTwitter v1 404 aborts stalled v2, and fast v1 503 still waits for v2", async () => {
+  let v2AbortedOn404 = false;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname.startsWith("/2/status/")) {
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          v2AbortedOn404 = true;
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  await assert.rejects(
+    fetchXPost("961"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 404,
+  );
+  assert.equal(v2AbortedOn404, true);
+
+  let v2AbortedOn503 = false;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname === "/status/962") {
+      return new Response("unavailable", { status: 503 });
+    }
+    if (url.pathname === "/2/status/962") {
+      init?.signal?.addEventListener("abort", () => {
+        v2AbortedOn503 = true;
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 15));
+      return Response.json({
+        status: {
+          id: "962",
+          created_timestamp: 1700000000,
+          raw_text: { text: "Recovered via v2", facets: [] },
+          author: { name: "Ines", screen_name: "ines" },
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  const post = await fetchXPost("962");
+  assert.equal(post.id, "962");
+  assert.equal(post.html, "<p>Recovered via v2</p>");
+  assert.equal(v2AbortedOn503, false);
+});

@@ -164,7 +164,7 @@ export const bskyHtml = (
         paragraphs.push(current);
         current = "";
       }
-      const escaped = escapeHtml(parts[index]).replace(/\n/g, "<br>");
+      const escaped = escapeHtml(parts[index]);
       if (escaped) {
         current += isLink ? `<a>${escaped}</a>` : escaped;
       }
@@ -189,7 +189,7 @@ export const bskyHtml = (
   }
   nonEmpty[0] = nonEmpty[0].trimStart();
   nonEmpty[nonEmpty.length - 1] = nonEmpty[nonEmpty.length - 1].trimEnd();
-  return nonEmpty.map((paragraph) => `<p>${paragraph}</p>`).join("");
+  return nonEmpty.map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`).join("");
 };
 
 const httpsUrl = (url: string | undefined) => (url?.startsWith("https://") ? url : undefined);
