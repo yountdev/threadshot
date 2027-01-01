@@ -181,11 +181,14 @@ test("runAdminAction returns 404 when the share does not exist", async () => {
 
 test("restore puts a held or live link back up and closes its open reports", async () => {
   const sqlite = createSqlite();
+  const { bucket } = createBucket({
+    "shares/held0001": { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" },
+  });
   insertShare(sqlite, { id: "held0001", status: "held", reports: 3 });
   insertReport(sqlite, "r1", "held0001", "child-safety");
   insertReport(sqlite, "r2", "held0001", "spam");
 
-  const res = await runAdminAction(createD1(sqlite), "held0001", "restore", NOW);
+  const res = await runAdminAction(createD1(sqlite), "held0001", "restore", NOW, bucket);
   assert.deepEqual(res, { ok: true, message: "Link restored and its reports closed." });
 
   const share = sqlite.prepare("SELECT status, reports, restored_at FROM shares WHERE id = 'held0001'").get() as {
@@ -196,9 +199,33 @@ test("restore puts a held or live link back up and closes its open reports", asy
   assert.deepEqual({ ...share }, { status: "live", reports: 0, restored_at: NOW });
 
   const open = sqlite
-    .prepare("SELECT COUNT(*) AS n FROM share_reports WHERE share_id = 'held0001' AND resolved_at IS NULL")
-    .get() as { n: number };
-  assert.equal(open.n, 0);
+    .prepare("SELECT COUNT(*) AS count FROM share_reports WHERE share_id = 'held0001' AND resolved_at IS NULL")
+    .get() as { count: number };
+  assert.equal(open.count, 0);
+});
+
+test("restore returns a recoverable error and keeps hold and reports intact when storage is unavailable", async () => {
+  const sqlite = createSqlite();
+  insertShare(sqlite, { id: "held0002", status: "held", reports: 2 });
+  insertReport(sqlite, "r1", "held0002", "child-safety");
+  insertReport(sqlite, "r2", "held0002", "spam");
+
+  const res = await runAdminAction(createD1(sqlite), "held0002", "restore", NOW, null);
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.status, 503);
+    assert.match(res.error, /storage is unavailable/i);
+  }
+
+  const share = sqlite
+    .prepare(`SELECT status, reports, restored_at, (${UNDER_CHILD_SAFETY_SQL}) AS cs_hold FROM shares WHERE id = 'held0002'`)
+    .get() as { status: string; reports: number; restored_at: number | null; cs_hold: number };
+  assert.deepEqual({ ...share }, { status: "held", reports: 2, restored_at: null, cs_hold: 1 });
+
+  const open = sqlite
+    .prepare("SELECT COUNT(*) AS count FROM share_reports WHERE share_id = 'held0002' AND resolved_at IS NULL")
+    .get() as { count: number };
+  assert.equal(open.count, 2);
 });
 
 test("failed restore does NOT close open reports or clear child-safety holds", async () => {
@@ -321,8 +348,10 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
 
   // First test DB batch failure rolls back preserved R2 copies
   await assert.rejects(() => runAdminAction(createD1(sqlite, { failBatch: true }), "cs000001", "remove-csam", NOW, bucket));
-  assert.equal(objects.has("preserved/cs000001"), false);
-  assert.equal(objects.has("preserved/cs000001/2"), false);
+  assert.deepEqual(
+    [...objects.keys()].filter((key) => key.startsWith("preserved/")),
+    []
+  );
 
   // Now succeed
   const res = await runAdminAction(createD1(sqlite), "cs000001", "remove-csam", NOW, bucket);
@@ -331,12 +360,19 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
     message: "Removed, image preserved, account blocked. Now file a CyberTipline report.",
   });
 
-  const main = sqlite.prepare("SELECT status, removed_reason, preserved FROM shares WHERE id = 'cs000001'").get() as {
+  const main = sqlite
+    .prepare("SELECT status, removed_reason, preserved, preserved_prefix FROM shares WHERE id = 'cs000001'")
+    .get() as {
     status: string;
     removed_reason: string;
     preserved: number;
+    preserved_prefix: string | null;
   };
-  assert.deepEqual({ ...main }, { status: "removed", removed_reason: "child-safety", preserved: 1 });
+  assert.ok(main.preserved_prefix, "expected committed preserved_prefix");
+  assert.deepEqual(
+    { status: main.status, removed_reason: main.removed_reason, preserved: main.preserved },
+    { status: "removed", removed_reason: "child-safety", preserved: 1 }
+  );
 
   const other = sqlite.prepare("SELECT status, removed_reason FROM shares WHERE id = 'u1other1'").get() as {
     status: string;
@@ -344,9 +380,11 @@ test("remove-csam preserves all parts, blocks user & MD5s, removes other user sh
   };
   assert.deepEqual({ ...other }, { status: "removed", removed_reason: "account blocked" });
 
-  // Preserved copies exist; public shares are deleted
-  assert.deepEqual([...objects.keys()].sort(), ["preserved/cs000001", "preserved/cs000001/2"]);
-  assert.equal(objects.get("preserved/cs000001")?.contentType, "image/jpeg");
+  // Preserved copies exist under the committed prefix; public shares are deleted
+  const part1Key = `preserved/cs000001/${main.preserved_prefix}/1`;
+  const part2Key = `preserved/cs000001/${main.preserved_prefix}/2`;
+  assert.deepEqual([...objects.keys()].sort(), [part1Key, part2Key]);
+  assert.equal(objects.get(part1Key)?.contentType, "image/jpeg");
 
   // User and MD5 are blocked
   const blocks = sqlite.prepare("SELECT kind, value FROM share_blocks ORDER BY kind, value").all() as {
