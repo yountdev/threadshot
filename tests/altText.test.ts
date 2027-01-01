@@ -310,13 +310,98 @@ test("a hidden quoted post is left out", () => {
   const { text } = xAltText(
     xPost({
       html: "<p>Look at this</p>",
-      quoted: xPost({ id: "q", html: "<p>Quoted words</p>" }),
+      quoted: xPost({
+        id: "q",
+        html: "<p>Quoted words</p>",
+        card: { title: "Hidden Preview", domain: "example.com" },
+      }),
     }),
     [],
     { ...options, showQuotedPost: false },
   );
   assert.ok(!text.includes("quotes"));
   assert.ok(!text.includes("Quoted words"));
+  assert.ok(!text.includes("example.com"));
+  assert.ok(!text.includes("Hidden Preview"));
+});
+
+test("a quoted post with a link card mentions its domain and preview title", () => {
+  const { text } = xAltText(
+    xPost({
+      html: "<p>Worth a read</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "<p>Mission update</p>",
+        card: { title: "Artemis II Crew Announcement", domain: "nasa.gov" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    text,
+    "Elon Musk (@elonmusk) posted on X: “Worth a read.” It quotes NASA (@nasa), who posted a link to nasa.gov: “Mission update.” The link preview reads “Artemis II Crew Announcement.”",
+  );
+});
+
+test("a quoted link card without a domain falls back to a link and omits empty titles", () => {
+  const withTitle = xAltText(
+    xPost({
+      html: "<p>Check this out</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "",
+        card: { title: "Launch Schedule", domain: "" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    withTitle.text,
+    "Elon Musk (@elonmusk) posted on X: “Check this out.” It quotes NASA (@nasa), who posted a link. The link preview reads “Launch Schedule.”",
+  );
+
+  const withoutTitle = xAltText(
+    xPost({
+      html: "<p>Check this out</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "",
+        card: { title: "   ", domain: "" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    withoutTitle.text,
+    "Elon Musk (@elonmusk) posted on X: “Check this out.” It quotes NASA (@nasa), who posted a link.",
+  );
+});
+
+test("a quoted post with both media and a link card prefers media", () => {
+  const { text } = xAltText(
+    xPost({
+      html: "<p>Look</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "<p>Lift off</p>",
+        media: [{ type: "photo", url: "p", width: 1, height: 1 }],
+        card: { title: "Ignored Preview", domain: "nasa.gov" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    text,
+    "Elon Musk (@elonmusk) posted on X: “Look.” It quotes NASA (@nasa), who posted a photo: “Lift off.”",
+  );
 });
 
 test("replies, parents, notes and the author's own picture descriptions", () => {
