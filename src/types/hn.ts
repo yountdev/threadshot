@@ -1,3 +1,5 @@
+import type { Poll } from "./poll";
+
 // A Hacker News story and its comments, as /api/hn sends them. Text is HTML
 // from Hacker News, cleaned again in the browser before it is shown.
 
@@ -20,6 +22,7 @@ export interface HnStory {
   comments: number;
   url?: string;
   html?: string;
+  poll?: Poll;
 }
 
 export interface HnThread {

@@ -1,5 +1,6 @@
 import type { XPost } from "../types/x";
 import { fetchChecked } from "./apiFetch.ts";
+import { isPoll } from "./pollData.ts";
 
 const isHttpsUrl = (value: unknown) =>
   value === undefined || (typeof value === "string" && value.startsWith("https://"));
@@ -30,6 +31,7 @@ const isXPost = (value: unknown, depth = 0): value is XPost => {
         (item.alt === undefined || typeof item.alt === "string")
     ) &&
     isHttpsUrl(post.card?.image) &&
+    (post.poll === undefined || isPoll(post.poll)) &&
     // The main post, up to three posts above it and a quote of the top one.
     depth < 5 &&
     (post.quoted === undefined || isXPost(post.quoted, depth + 1)) &&

@@ -1,3 +1,5 @@
+import type { Poll } from "./poll";
+
 export type XVerified = "blue" | "business" | "government" | null;
 
 export interface XAuthor {
@@ -41,6 +43,7 @@ export interface XPost {
   reposts?: number;
   media: XMedia[];
   card?: XLinkCard;
+  poll?: Poll;
   quoted?: XPost;
   // The post this one answers, when X includes it.
   parent?: XPost;

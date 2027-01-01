@@ -1,3 +1,4 @@
+import type { Poll, PollChoice } from "../types/poll";
 import type { XAuthor, XLinkCard, XMedia, XPost, XVerified } from "../types/x";
 import { MAX_VIDEO_BYTES } from "./img.ts";
 import { JSON_HEADERS, readUpstreamJson, UpstreamError } from "./upstream.ts";
@@ -49,10 +50,11 @@ interface RawMedia {
 }
 
 interface RawCard {
+  name?: string;
   url?: string;
   binding_values?: Record<
     string,
-    { string_value?: string; image_value?: { url: string } }
+    { string_value?: string; boolean_value?: boolean; image_value?: { url: string } }
   >;
 }
 
@@ -76,6 +78,7 @@ interface RawPost {
   retweet_count?: number;
   mediaDetails?: RawMedia[];
   card?: RawCard;
+  poll?: Poll;
   quoted_tweet?: RawPost;
   parent?: RawPost;
   // Set on a long post, whose text X cuts short.
@@ -378,12 +381,82 @@ const cardOf = (card?: RawCard): XLinkCard | undefined => {
   };
 };
 
+const parseCount = (value: unknown): number | undefined => {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return undefined;
+};
+
+const pollStatusFromEnd = (endUtc: string | undefined, now = Date.now()): string | undefined => {
+  if (!endUtc) {
+    return undefined;
+  }
+  const endMs = Date.parse(endUtc);
+  if (!Number.isFinite(endMs)) {
+    return undefined;
+  }
+  const diffMs = endMs - now;
+  if (diffMs <= 0) {
+    return "Final results";
+  }
+  const minutes = Math.ceil(diffMs / 60_000);
+  if (minutes < 60) {
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} left`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"} left`;
+  }
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} left`;
+};
+
+const pollOf = (card?: RawCard): Poll | undefined => {
+  const values = card?.binding_values;
+  if (!values) {
+    return undefined;
+  }
+  const choices: PollChoice[] = [];
+  for (let i = 1; i <= 4; i += 1) {
+    const label = values[`choice${i}_label`]?.string_value?.trim();
+    if (!label) {
+      continue;
+    }
+    const votes = parseCount(values[`choice${i}_count`]?.string_value);
+    choices.push(votes !== undefined ? { label, votes } : { label });
+  }
+  if (!choices.length) {
+    return undefined;
+  }
+  const hasCounts = choices.some((choice) => choice.votes !== undefined);
+  const hasAllCounts = choices.every((choice) => choice.votes !== undefined);
+  const isPartial = hasCounts && !hasAllCounts;
+  const totalVotes =
+    !isPartial && hasCounts
+      ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+      : undefined;
+  const status = values.counts_are_final?.boolean_value
+    ? "Final results"
+    : pollStatusFromEnd(values.end_datetime_utc?.string_value);
+  return {
+    choices,
+    ...(totalVotes !== undefined ? { totalVotes } : {}),
+    ...(status ? { status } : {}),
+    ...(isPartial ? { isPartial: true } : {}),
+  };
+};
+
 // A quote shows no quote of its own, and no parent: only the main post and the
 // posts above it in the thread carry one.
 type Level = "main" | "parent" | "quote";
 
 const toPost = (raw: RawPost, level: Level = "main"): XPost => {
-  const card = cardOf(raw.card);
+  const poll = raw.poll ?? pollOf(raw.card);
+  const card = poll ? undefined : cardOf(raw.card);
   const note = raw.note ?? noteOf(raw.birdwatch_pivot?.subtitle);
   const parsedTime = Date.parse(raw.created_at);
   return {
@@ -397,6 +470,7 @@ const toPost = (raw: RawPost, level: Level = "main"): XPost => {
     reposts: raw.retweet_count,
     media: mediaOf(raw.mediaDetails),
     card,
+    poll,
     replyingTo: raw.in_reply_to_screen_name,
     lang: typeof raw.lang === "string" ? raw.lang : undefined,
     communityNote: note && level === "main" ? noteHtml(note) : undefined,
@@ -761,6 +835,13 @@ interface FxMedia {
   formats?: { url?: string; bitrate?: number; container?: string }[];
 }
 
+interface FxPoll {
+  choices?: { label?: unknown; count?: unknown }[];
+  total_votes?: unknown;
+  ends_at?: unknown;
+  time_left_en?: unknown;
+}
+
 interface FxStatus {
   id?: string;
   created_timestamp?: number;
@@ -779,6 +860,7 @@ interface FxStatus {
   replying_to?: { screen_name?: string; status?: string } | null;
   quote?: FxStatus;
   card?: { url?: string; title?: string; domain?: string; image?: { url?: string } } | null;
+  poll?: FxPoll | null;
   community_note?: RawNote | null;
 }
 
@@ -834,6 +916,42 @@ const cardOfFx = (card: FxStatus["card"]): RawCard | undefined =>
       }
     : undefined;
 
+const pollOfFx = (poll: FxStatus["poll"]): Poll | undefined => {
+  if (!poll || !Array.isArray(poll.choices)) {
+    return undefined;
+  }
+  const choices: PollChoice[] = [];
+  for (const choice of poll.choices) {
+    const label = typeof choice?.label === "string" ? choice.label.trim() : "";
+    if (!label) {
+      continue;
+    }
+    const votes = parseCount(choice.count);
+    choices.push(votes !== undefined ? { label, votes } : { label });
+  }
+  if (!choices.length) {
+    return undefined;
+  }
+  const parsedTotal = parseCount(poll.total_votes);
+  const hasCounts = choices.some((choice) => choice.votes !== undefined);
+  const hasAllCounts = choices.every((choice) => choice.votes !== undefined);
+  const isPartial = parsedTotal === undefined && hasCounts && !hasAllCounts;
+  const totalVotes =
+    parsedTotal ??
+    (!isPartial && hasCounts
+      ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+      : undefined);
+  const status =
+    (typeof poll.time_left_en === "string" && poll.time_left_en.trim()) ||
+    (typeof poll.ends_at === "string" ? pollStatusFromEnd(poll.ends_at) : undefined);
+  return {
+    choices,
+    ...(totalVotes !== undefined ? { totalVotes } : {}),
+    ...(status ? { status } : {}),
+    ...(isPartial ? { isPartial: true } : {}),
+  };
+};
+
 // A post from FxTwitter, in the shape X's own posts arrive in, so it is
 // turned into HTML the same way. Its leading @mentions fall outside the
 // displayed range, as on X.
@@ -870,6 +988,7 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     in_reply_to_screen_name: status.replying_to?.screen_name,
     parentId: status.replying_to?.status,
     card: cardOfFx(status.card),
+    poll: pollOfFx(status.poll),
     quoted_tweet: status.quote ? rawOfFx(status.quote) : undefined,
     note: noteOf(status.community_note),
     mediaDetails: (status.media?.all ?? []).flatMap((item): RawMedia[] => {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { xAltText, type AltOptions } from "../src/lib/altText.ts";
+import { isPoll } from "../src/lib/pollData.ts";
 import { UpstreamError } from "../src/server/upstream.ts";
 import {
   fetchXPost,
@@ -1285,4 +1287,185 @@ test("falls back from fx_v1 to fx_v2 once for a parent available only on v2", as
     "https://api.fxtwitter.com/2/status/404",
     "https://api.fxtwitter.com/status/404",
   ]);
+});
+
+
+test("parses X syndication poll cards including 4-choice and image poll variants", async () => {
+  respondWith({
+    __typename: "Tweet",
+    id_str: "70",
+    created_at: "2024-01-01T00:00:00.000Z",
+    text: "Pick a language",
+    user,
+    card: {
+      name: "poll4choice_text_only",
+      url: "card://70",
+      binding_values: {
+        choice1_label: { string_value: "TypeScript" },
+        choice1_count: { string_value: "42" },
+        choice2_label: { string_value: "Rust" },
+        choice2_count: { string_value: "35" },
+        choice3_label: { string_value: "Go" },
+        choice3_count: { string_value: "18" },
+        choice4_label: { string_value: "Zig" },
+        choice4_count: { string_value: "5" },
+        counts_are_final: { boolean_value: true },
+      },
+    },
+  });
+  const fourChoice = await fetchXPost("70");
+  assert.equal(fourChoice.card, undefined);
+  assert.deepEqual(fourChoice.poll, {
+    choices: [
+      { label: "TypeScript", votes: 42 },
+      { label: "Rust", votes: 35 },
+      { label: "Go", votes: 18 },
+      { label: "Zig", votes: 5 },
+    ],
+    totalVotes: 100,
+    status: "Final results",
+  });
+  assert.equal(isPoll(fourChoice.poll), true);
+
+  respondWith({
+    __typename: "Tweet",
+    id_str: "71",
+    created_at: "2024-01-01T00:00:00.000Z",
+    text: "Which photo?",
+    user,
+    mediaDetails: [
+      {
+        type: "photo",
+        media_url_https: "https://pbs.twimg.com/media/poll.jpg",
+        original_info: { width: 800, height: 600 },
+      },
+    ],
+    card: {
+      name: "poll2choice_image",
+      url: "card://71",
+      binding_values: {
+        choice1_label: { string_value: "Left" },
+        choice1_count: { string_value: "0" },
+        choice2_label: { string_value: "Right" },
+        choice2_count: { string_value: "0" },
+        end_datetime_utc: { string_value: "2024-01-02T00:00:00Z" },
+      },
+    },
+  });
+  const imagePoll = await fetchXPost("71");
+  assert.equal(imagePoll.media.length, 1);
+  assert.deepEqual(imagePoll.poll, {
+    choices: [
+      { label: "Left", votes: 0 },
+      { label: "Right", votes: 0 },
+    ],
+    totalVotes: 0,
+    status: "Final results",
+  });
+});
+
+test("parses FxTwitter status.poll on main and quoted posts across v2 and status routes", async () => {
+  const fxAuthor = {
+    name: "Ines",
+    screen_name: "ines",
+    avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+    verification: { verified: true, type: "individual" },
+  };
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({ error: "Forbidden." }, { status: 403 });
+    }
+    if (url.pathname === "/2/status/80") {
+      return Response.json({
+        status: {
+          id: "80",
+          created_timestamp: 1700000000,
+          raw_text: { text: "Vote now", facets: [] },
+          author: fxAuthor,
+          poll: {
+            choices: [
+              { label: "Tabs", count: 60 },
+              { label: "Spaces", count: 40 },
+            ],
+            total_votes: 100,
+            time_left_en: "Final results",
+          },
+          quote: {
+            id: "81",
+            created_timestamp: 1699990000,
+            raw_text: { text: "Earlier poll", facets: [] },
+            author: fxAuthor,
+            poll: {
+              choices: [
+                { label: "Coffee", count: 12 },
+                { label: "Tea", count: 8 },
+              ],
+              total_votes: 20,
+            },
+          },
+        },
+      });
+    }
+    if (url.pathname === "/2/status/81") {
+      return Response.json({
+        status: {
+          id: "81",
+          created_timestamp: 1699990000,
+          raw_text: { text: "Earlier poll", facets: [] },
+          author: fxAuthor,
+          poll: {
+            choices: [
+              { label: "Coffee", count: 12 },
+              { label: "Tea", count: 8 },
+            ],
+            total_votes: 20,
+          },
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  const fetched = await fetchXPost("80");
+  assert.deepEqual(fetched.poll, {
+    choices: [
+      { label: "Tabs", votes: 60 },
+      { label: "Spaces", votes: 40 },
+    ],
+    totalVotes: 100,
+    status: "Final results",
+  });
+  assert.deepEqual(fetched.quoted?.poll, {
+    choices: [
+      { label: "Coffee", votes: 12 },
+      { label: "Tea", votes: 8 },
+    ],
+    totalVotes: 20,
+  });
+
+  const altOptions: AltOptions = {
+    isCensorUsernames: false,
+    isCensorSubreddits: false,
+    postBody: "full",
+    bodySnippet: null,
+    showFullText: true,
+    showParentPost: true,
+    showCommunityNote: true,
+    showQuotedPost: true,
+    hiddenMedia: [],
+  };
+  const { text } = xAltText(fetched, [], altOptions);
+  assert.ok(text.includes("Poll: Tabs (60 votes), Spaces (40 votes); 100 votes total, Final results."));
+  assert.ok(text.includes("Quoted poll: Coffee (12 votes), Tea (8 votes); 20 votes total."));
+});
+
+test("isPoll validates structured poll shapes and rejects invalid payloads", () => {
+  assert.equal(isPoll({ choices: [{ label: "Yes", votes: 1 }, { label: "No" }] }), true);
+  assert.equal(isPoll({ choices: [{ label: "Yes", votes: 1 }], isPartial: true }), true);
+  assert.equal(isPoll({ choices: [{ label: "Yes" }], isPartial: "yes" as unknown as boolean }), false);
+  assert.equal(isPoll({ choices: [] }), false);
+  assert.equal(isPoll({ choices: [{ label: "Yes", votes: -1 }] }), false);
+  assert.equal(isPoll({ choices: [{ label: "Yes" }], totalVotes: -5 }), false);
+  assert.equal(isPoll(null), false);
 });
