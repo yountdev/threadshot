@@ -178,36 +178,13 @@ const releasedAt = __BUILD_TIME__.slice(0, 16)
       </div>
     </footer>
     <PasteAnywhere client:only="svelte" />
-    <script is:inline>
-      (() => {
-        const trigger = document.querySelector("[data-release-tooltip]");
-        if (!trigger) {
-          return;
-        }
-        let hovered = false;
-        trigger.addEventListener("pointerenter", () => {
-          hovered = true;
-        });
-        trigger.addEventListener("pointerleave", () => {
-          hovered = false;
-          if (document.activeElement !== trigger) {
-            delete trigger.dataset.dismissed;
-          }
-        });
-        trigger.addEventListener("blur", () => {
-          if (!hovered) {
-            delete trigger.dataset.dismissed;
-          }
-        });
-        document.addEventListener("keydown", (event) => {
-          if (event.key !== "Escape") {
-            return;
-          }
-          if (hovered || trigger.matches(":hover") || document.activeElement === trigger) {
-            trigger.dataset.dismissed = "";
-          }
-        });
-      })();
+    <script>
+      import { bindReleaseTooltip } from "../lib/releaseTooltip";
+
+      const trigger = document.querySelector<HTMLElement>("[data-release-tooltip]");
+      if (trigger) {
+        bindReleaseTooltip(trigger);
+      }
     </script>
   </body>
 </html>
