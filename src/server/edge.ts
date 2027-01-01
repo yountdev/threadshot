@@ -1,8 +1,6 @@
 import type { APIContext } from "astro";
 import { env } from "cloudflare:workers";
 
-import { withEdgeCache } from "./edgeCore";
-
 export type LimitName =
   | "X_POST_LIMIT"
   | "X_REPLIES_LIMIT"
@@ -52,17 +50,4 @@ export const limitVisitor = async (name: LimitName, context: APIContext, key?: s
   return success ? 0 : LIMIT_PERIOD_SECONDS;
 };
 
-// Keeps a response with an s-maxage at this Cloudflare data center for that
-// long, so repeat requests never reach X or Reddit. The Cache API does nothing
-// on *.workers.dev, only on a custom domain.
-export const edgeCached = async (
-  context: APIContext,
-  load: () => Promise<Response>,
-  cacheUrl = context.url.toString()
-) =>
-  withEdgeCache(
-    caches.default,
-    (promise) => context.locals.cfContext.waitUntil(promise),
-    load,
-    cacheUrl
-  );
+export { edgeCached, isEdgeCacheable } from "./edgeCache";

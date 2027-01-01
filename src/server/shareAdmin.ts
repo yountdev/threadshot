@@ -1,15 +1,21 @@
 // What the owner can do from /admin/shares: review reports and take links
 // down. Every action takes rows first and images second, like the deletes.
 
-import { shareStore } from "./shares";
-import { type AdminAction, isAdminAction, runAdminActionCore } from "./shareAdminCore";
+import {
+  type AdminAction,
+  type AdminDb,
+  isAdminAction,
+  runAdminActionCore,
+  type ShareStore,
+} from "./shareAdminCore.ts";
 
-export { type AdminAction, isAdminAction };
+export { type AdminAction, isAdminAction, type ShareStore as ShareAdminBucket };
 
 export const runAdminAction = (
   db: D1Database,
   id: string,
   action: AdminAction,
-  now: number
+  now: number,
+  store: ShareStore | null = null
 ): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> =>
-  runAdminActionCore(db, shareStore(), id, action, now);
+  runAdminActionCore(db as unknown as AdminDb, store, id, action, now);

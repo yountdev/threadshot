@@ -19,16 +19,26 @@ import {
 } from "../src/server/shareCleanup.ts";
 import {
   DELETED_KEEP_MS,
+  READ_SITE_STATS_SQL,
   REMOVED_KEEP_MS,
+  SHARE_MAX_BYTES,
   SHARE_MAX_PARTS,
   SHARE_TTL_MS,
   SHARE_UPLOAD_WINDOW_MS,
+  type SiteStatsRow,
 } from "../src/server/sharesCore.ts";
 import { CURSOR_KEY as THUMBNAIL_CURSOR_KEY, PAGE_SIZE as THUMBNAIL_PAGE_SIZE } from "../src/server/thumbnailCleanup.ts";
+import { startOfUtcDay } from "../src/lib/time.ts";
 
 const NOW = Date.UTC(2026, 11, 1, 4, 17);
 const OLD = new Date(NOW - 2 * SWEEP_GRACE_MS);
-const MIGRATION = ["0007_share_pages.sql", "0012_share_parts.sql"]
+const MIGRATION = [
+  "0001_accounts.sql",
+  "0007_share_pages.sql",
+  "0012_share_parts.sql",
+  "0013_query_indexes.sql",
+  "0014_share_site_stats.sql",
+]
   .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
 
@@ -40,14 +50,15 @@ interface Seed {
   removed_at?: number | null;
   preserved?: number;
   parts?: number;
+  bytes?: number | null;
 }
 
 const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(MIGRATION);
   const insert = sqlite.prepare(
-    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved, parts)
-     VALUES (?, 'u1', ?, ?, ?, 'x', 'https://x.com/a/status/1', 't', 'alt', ?, ?, ?)`
+    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved, parts, bytes)
+     VALUES (?, 'u1', ?, ?, ?, 'x', 'https://x.com/a/status/1', 't', 'alt', ?, ?, ?, ?)`
   );
   for (const seed of seeds) {
     insert.run(
@@ -57,7 +68,8 @@ const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
       seed.status ?? "live",
       seed.removed_at ?? null,
       seed.preserved ?? 0,
-      seed.parts ?? 1
+      seed.parts ?? 1,
+      seed.bytes ?? null
     );
   }
   const db = {
@@ -96,7 +108,8 @@ const setup = (seeds: Seed[], keys: Record<string, Date | undefined> = {}) => {
   const status = (id: string) =>
     (sqlite.prepare("SELECT status FROM shares WHERE id = ?").get(id) as { status: string } | undefined)?.status;
   const ids = () => (sqlite.prepare("SELECT id FROM shares ORDER BY id").all() as { id: string }[]).map((r) => r.id);
-  return { db, bucket, cursor, objects, kv, status, ids };
+  const siteStats = () => sqlite.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  return { db, sqlite, bucket, cursor, objects, kv, status, ids, siteStats };
 };
 
 const A = "aaaaaaaa";
@@ -371,18 +384,16 @@ test("mid-sweep budget exhaustion persists share-cleanup:after and preserved-cle
   for (const id of preservedIds) keys[`preserved/${id}`] = OLD;
   const t = setup([], keys);
 
-  // Give enough budget for the 4 D1 phases (4) + 1 page of shares/ (5) + 1 page of preserved/ (5) = 14.
-  // Because shares/ sweep wants 4 more for page 2, we cap at 12 first to exhaust mid-shares sweep,
-  // then run again with tight budget to exhaust mid-preserved sweep.
-  const firstBudget = new SubrequestBudget(9);
+  // Give enough budget for the 5 D1 phases (5, including RECONCILE_SITE_STATS_SQL) + 1 page of shares/ (5) = 10.
+  const firstBudget = new SubrequestBudget(10);
   const first = await cleanupShares(t.bucket, t.db, t.cursor, NOW, firstBudget);
   assert.equal(first.orphans, BATCH);
   assert.equal(t.kv.get(SWEEP_CURSOR_KEY), `shares/${[...shareIds].sort()[BATCH - 1]}`);
   assert.equal(t.kv.has(PRESERVED_SWEEP_CURSOR_KEY), false);
 
-  // Second run finishes remaining 5 shares/ orphans (4 subrequests: get, list, d1, delete, delete cursor = 5)
-  // and scans 1 page of preserved/ (5 subrequests) then stops and saves preserved-cleanup:after.
-  const secondBudget = new SubrequestBudget(14);
+  // Second run finishes remaining 5 shares/ orphans (5 subrequests: get, list, d1, delete, delete cursor)
+  // and scans 1 page of preserved/ (5 subrequests) after the 5 D1 phases (5) = 15.
+  const secondBudget = new SubrequestBudget(15);
   const second = await cleanupShares(t.bucket, t.db, t.cursor, NOW, secondBudget);
   assert.equal(second.orphans, 5 + BATCH);
   assert.equal(t.kv.has(SWEEP_CURSOR_KEY), false);
@@ -417,7 +428,7 @@ test("worst-case nightly cron stays at or below 45 subrequests and guarantees th
   }
 
   const t = setup(seeds);
-  // Add exports table for thumbnail cleanup queries.
+  // Add exports, share_site_stats, and daily_quotas tables for full nightly cleanup.
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(
     [
@@ -427,10 +438,15 @@ test("worst-case nightly cron stays at or below 45 subrequests and guarantees th
       "0007_share_pages.sql",
       "0012_share_parts.sql",
       "0013_query_indexes.sql",
+      "0014_share_site_stats.sql",
+      "0015_daily_quotas.sql",
     ]
       .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
       .join("\n")
   );
+  sqlite
+    .prepare("INSERT INTO daily_quotas (prefix, day, bucket_type, bucket_id, count) VALUES ('exp', '2026-11-01', 'site', '', 5)")
+    .run();
   const insert = sqlite.prepare(
     `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, removed_at, preserved, parts)
      VALUES (?, 'u1', ?, ?, ?, 'x', 'https://x.com/a/status/1', 't', 'alt', ?, ?, ?)`
@@ -517,19 +533,48 @@ test("worst-case nightly cron stays at or below 45 subrequests and guarantees th
     }
   );
 
-  // Confirm bounded batches (ROW_BATCH = 50), subrequest ceiling <= 45, and thumbnail sweep ran at least 1 page.
+  // Confirm bounded batches (ROW_BATCH = 50), subrequest ceiling <= 45, thumbnail sweep ran, and daily quotas pruned.
   assert.equal(outcome.shares?.expired, ROW_BATCH);
   assert.equal(outcome.shares?.abandoned, ROW_BATCH);
   assert.equal(outcome.shares?.purged, ROW_BATCH);
   assert.ok(outcome.thumbnails && outcome.thumbnails.scanned >= THUMBNAIL_PAGE_SIZE);
   assert.ok(outcome.thumbnails.deleted >= THUMBNAIL_PAGE_SIZE);
+  assert.equal(outcome.dailyQuotas?.pruned, 1);
   assert.ok(kv.has(THUMBNAIL_CURSOR_KEY));
   assert.ok(totalSubrequests <= CRON_SUBREQUEST_LIMIT, `Expected <= ${CRON_SUBREQUEST_LIMIT}, got ${totalSubrequests}`);
   assert.equal(outcome.subrequests, totalSubrequests);
   assert.equal(outcome.remaining, CRON_SUBREQUEST_LIMIT - totalSubrequests);
-  assert.equal(logs.length, 2);
+  assert.equal(logs.length, 3);
   assert.match(logs[0], /"subrequests":\d+,"remaining":\d+/);
   assert.match(logs[1], /"subrequests":\d+,"remaining":\d+/);
+  assert.match(logs[2], /"subrequests":\d+,"remaining":\d+/);
   // Keep unused harness reference clean.
   assert.ok(t.objects.size === 0);
+});
+
+test("cleanupShares reconciles share_site_stats after expiring, abandoning, and purging rows", async () => {
+  const cutoff = NOW - SHARE_UPLOAD_WINDOW_MS - SWEEP_GRACE_MS;
+  const t = setup([
+    // Expires this run: should not be counted after cleanup.
+    { id: A, status: "live", expires_at: NOW - 1, bytes: 300_000 },
+    // Abandoned this run: should not be counted after cleanup.
+    { id: B, status: "pending", created_at: cutoff - 1000, parts: 4 },
+    // Still live: 120 KB counted.
+    { id: C, status: "live", created_at: NOW - 1000, bytes: 120_000 },
+    // Still pending (fresh): 2 * 5 MiB reserved.
+    { id: D, status: "pending", created_at: NOW - 500, parts: 2 },
+    // Preserved removed share kept within window: 450 KB stays counted.
+    { id: "eeeeeeee", status: "removed", created_at: NOW - 5000, removed_at: NOW - REMOVED_KEEP_MS + 1000, preserved: 1, bytes: 450_000 },
+    // Preserved removed share past window: purged, no longer counted.
+    { id: "ffffffff", status: "removed", created_at: NOW - 999_999_999, removed_at: NOW - REMOVED_KEEP_MS - 1000, preserved: 1, bytes: 999_000 },
+  ]);
+  // Introduce artificial drift in share_site_stats.
+  t.sqlite.prepare("UPDATE share_site_stats SET day_start = 0, site_today = 999, stored_bytes = 123456789 WHERE id = 1").run();
+
+  await cleanupShares(t.bucket, t.db, t.cursor, NOW);
+  const stats = t.siteStats();
+  assert.equal(stats.day_start, startOfUtcDay(NOW));
+  assert.equal(stats.stored_bytes, 120_000 + SHARE_MAX_BYTES * 2 + 450_000);
+  // Rows created on NOW's UTC day: A, B (03:07 UTC), C, D, eeeeeeee (ffffffff was created earlier).
+  assert.equal(stats.site_today, 5);
 });

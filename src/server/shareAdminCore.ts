@@ -8,6 +8,8 @@ import {
   LIVE_STATUSES,
   partCount,
   preservedKey,
+  releaseShareBytesSql,
+  SHARE_MAX_BYTES,
   shareKey,
   shareKeys,
   UNDER_CHILD_SAFETY_SQL,
@@ -39,10 +41,10 @@ export interface ShareStore {
   get(key: string): Promise<ShareStoreObjectBody | null>;
   put(
     key: string,
-    value: ArrayBuffer | Uint8Array,
+    value: ArrayBuffer,
     options?: { httpMetadata?: { contentType?: string } }
   ): Promise<unknown>;
-  delete(keys: string | string[]): Promise<unknown>;
+  delete(keys: string[]): Promise<unknown>;
 }
 
 export interface AdminPreparedStatement {
@@ -68,30 +70,41 @@ const deleteBatchedKeys = async (store: ShareStore | null, keys: string[]) => {
   }
 };
 
+export const shouldQuarantineReport = (
+  reason: string,
+  insertedChanges: number | undefined,
+  quarantined: number | undefined
+): boolean => reason === "child-safety" && (insertedChanges ?? 0) > 0 && quarantined !== 1;
+
 // Copies all parts of a share from shares/ to held/ so the 32-day R2 lifecycle
 // rule on shares/ cannot destroy reported child-safety evidence before review.
+// Returns true only when every part is confirmed to exist under held/.
 export const quarantineShareImages = async (
   store: ShareStore | null,
   id: string,
   parts: unknown
-): Promise<number> => {
+): Promise<boolean> => {
   if (!store) {
-    return 0;
+    return false;
   }
   const count = partCount(parts);
-  let copied = 0;
+  let allHeld = true;
   for (let part = 1; part <= count; part++) {
+    const existing = await store.head(heldKey(id, part));
+    if (existing) {
+      continue;
+    }
     const object = await store.get(shareKey(id, part));
     if (!object) {
+      allHeld = false;
       continue;
     }
     const bytes = await new Response(object.body).arrayBuffer();
     await store.put(heldKey(id, part), bytes, {
       httpMetadata: { contentType: object.httpMetadata?.contentType ?? "image/png" },
     });
-    copied++;
   }
-  return copied;
+  return allHeld;
 };
 
 const deleteHeldImages = (store: ShareStore | null, shares: ShareImageRef[]) =>
@@ -145,15 +158,27 @@ export const runAdminActionCore = async (
 
   if (action === "restore") {
     if (share.status !== "live" && share.status !== "held") {
-      await resolveReports(db, id, now).run();
-      await deleteHeldImages(store, [{ id, parts }]);
+      // Do not close open reports or clear held/ copies when a restore is
+      // rejected, so active child-safety holds remain intact.
       return { ok: false, status: 409, error: "Only a live or held link can be restored." };
     }
     if (share.expires_at <= now) {
       await db.batch([
         resolveReports(db, id, now),
         db
-          .prepare(`UPDATE shares SET status = 'expired', reports = 0 WHERE id = ? AND status IN ${LIVE_STATUSES}`)
+          .prepare(
+            `UPDATE share_site_stats
+             SET stored_bytes = MAX(0, stored_bytes - (
+               SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0)
+               FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES} AND preserved = 0
+             ))
+             WHERE id = 1`
+          )
+          .bind(id),
+        db
+          .prepare(
+            `UPDATE shares SET status = 'expired', reports = 0, quarantined = 0 WHERE id = ? AND status IN ${LIVE_STATUSES}`
+          )
           .bind(id),
       ]);
       await deleteShareAndHeldImages(store, [{ id, parts }]);
@@ -174,23 +199,35 @@ export const runAdminActionCore = async (
         }
       }
     }
+    // Only close open reports when the share is actually restorable, so a
+    // failed restore never clears open reports or child-safety holds.
     const [, restored] = await db.batch([
-      resolveReports(db, id, now),
       db
         .prepare(
-          `UPDATE shares SET status = 'live', reports = 0, restored_at = ?
+          `UPDATE share_reports SET resolved_at = ?
+           WHERE share_id = ? AND resolved_at IS NULL
+             AND EXISTS (SELECT 1 FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?)`
+        )
+        .bind(now, id, id, now),
+      db
+        .prepare(
+          `UPDATE shares SET status = 'live', reports = 0, restored_at = ?, quarantined = 0
            WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ? RETURNING id`
         )
         .bind(now, id, now),
     ]);
-    await deleteHeldImages(store, [{ id, parts }]);
-    return restored.results.length > 0
-      ? { ok: true, message: "Link restored and its reports closed." }
-      : { ok: false, status: 409, error: "Only a live or held link can be restored." };
+    if (restored.results.length > 0) {
+      await deleteHeldImages(store, [{ id, parts }]);
+      return { ok: true, message: "Link restored and its reports closed." };
+    }
+    return { ok: false, status: 409, error: "Only a live or held link can be restored." };
   }
 
   if (action === "dismiss") {
-    await db.batch([resolveReports(db, id, now), db.prepare("UPDATE shares SET reports = 0 WHERE id = ?").bind(id)]);
+    await db.batch([
+      resolveReports(db, id, now),
+      db.prepare("UPDATE shares SET reports = 0, quarantined = 0 WHERE id = ?").bind(id),
+    ]);
     await deleteHeldImages(store, [{ id, parts }]);
     return { ok: true, message: "Reports closed." };
   }
@@ -227,15 +264,31 @@ export const runAdminActionCore = async (
       }
     }
     const reason = csam ? "child-safety" : "rules";
-    const statements = [
-      resolveReports(db, id, now),
+    const statements: AdminBoundStatement[] = [resolveReports(db, id, now)];
+    if (!preserved) {
+      // Non-preserved removals free their tracked bytes immediately; preserved
+      // child-safety images stay counted until cleanupShares purges them.
+      statements.push(
+        db
+          .prepare(
+            `UPDATE share_site_stats
+             SET stored_bytes = MAX(0, stored_bytes - (
+               SELECT COALESCE(SUM(COALESCE(bytes, ${SHARE_MAX_BYTES} * parts)), 0)
+               FROM shares WHERE id = ? AND status IN ${UP_STATUSES} AND preserved = 0
+             ))
+             WHERE id = 1`
+          )
+          .bind(id)
+      );
+    }
+    statements.push(
       db
         .prepare(
           `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = ?,
              preserved = MAX(preserved, ?) WHERE id = ?`
         )
-        .bind(now, reason, preserved ? 1 : 0, id),
-    ];
+        .bind(now, reason, preserved ? 1 : 0, id)
+    );
     for (const md5 of md5s) {
       if (md5 !== share.md5) {
         statements.push(blockStatement(db, "md5", md5, reason, now));
@@ -245,6 +298,7 @@ export const runAdminActionCore = async (
       statements.push(blockStatement(db, "md5", share.md5, reason, now));
       // Other links to the very same image go too, unless they need individual child-safety preservation.
       statements.push(
+        db.prepare(releaseShareBytesSql("md5 = ? AND id <> ?")).bind(share.md5, id),
         db
           .prepare(
             `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'same image'
@@ -256,6 +310,7 @@ export const runAdminActionCore = async (
     if (csam) {
       statements.push(blockStatement(db, "user", share.user_id, reason, now));
       statements.push(
+        db.prepare(releaseShareBytesSql("user_id = ? AND id <> ?")).bind(share.user_id, id),
         db
           .prepare(
             `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'
@@ -274,7 +329,6 @@ export const runAdminActionCore = async (
       throw error;
     }
     const others = results
-      .slice(2)
       .flatMap((result) => result.results as Partial<ShareImageRef>[])
       .flatMap((row) => (typeof row.id === "string" ? [{ id: row.id, parts: row.parts }] : []));
     await resolveManyReports(
@@ -295,8 +349,9 @@ export const runAdminActionCore = async (
   }
 
   if (action === "block-user") {
-    const [, removed] = await db.batch([
+    const [, , removed] = await db.batch([
       blockStatement(db, "user", share.user_id, "rules", now),
+      db.prepare(releaseShareBytesSql("user_id = ?")).bind(share.user_id),
       db
         .prepare(
           `UPDATE shares SET status = 'removed', reports = 0, removed_at = ?, removed_reason = 'account blocked'

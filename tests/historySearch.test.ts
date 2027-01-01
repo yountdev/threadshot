@@ -199,20 +199,20 @@ test("history search indexes Bluesky handles/DIDs and Mastodon hosts/handles on 
   assert.deepEqual(search(db, "u2", "hachyderm"), []);
 });
 
-test("migration 0013 backfills existing Bluesky and Mastodon rows without duplicating index entries", () => {
+test("migration 0016 backfills existing Bluesky and Mastodon rows without duplicating index entries", () => {
   const db = database((beforeDb) => {
     addUser(beforeDb, "u1");
     addExport(beforeDb, "u1", "x1", "https://x.com/jack/status/20", "First tweet");
     addExport(beforeDb, "u1", "b1", "https://bsky.app/profile/alice.bsky.social/post/3xyz", "Hello sky");
     addExport(beforeDb, "u1", "m1", "https://hachyderm.io/@kris/999", "Hello fediverse");
 
-    // Before migration 0013 runs, 0006 only indexed the bare platform name.
+    // Before migration 0016 runs, 0006 only indexed the bare platform name.
     assert.deepEqual(search(beforeDb, "u1", "alice.bsky.social"), []);
     assert.deepEqual(search(beforeDb, "u1", "hachyderm.io"), []);
     assert.deepEqual(search(beforeDb, "u1", "@kris"), []);
-  }, "0013");
+  }, "0016");
 
-  // After migration 0013 runs, pre-existing Bluesky and Mastodon rows are searchable by handle/host.
+  // After migration 0016 runs, pre-existing Bluesky and Mastodon rows are searchable by handle/host.
   assert.deepEqual(search(db, "u1", "@alice.bsky.social"), ["b1"]);
   assert.deepEqual(search(db, "u1", "bluesky"), ["b1"]);
   assert.deepEqual(search(db, "u1", "hachyderm.io"), ["m1"]);
