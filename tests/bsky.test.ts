@@ -158,6 +158,199 @@ test("threadOf turns a link embed into a card and a video into its thumbnail", (
   assert.equal(thread.replies[0].media[0].width, 16);
 });
 
+test("threadOf maps Starter Pack, Custom Feed, List, and Labeler embeds to text link cards", () => {
+  const thread = threadOf({
+    thread: node(
+      view("3pack", "alice.bsky.social", "Join this pack", {
+        embed: {
+          $type: "app.bsky.embed.record#view",
+          record: {
+            $type: "app.bsky.graph.defs#starterPackViewBasic",
+            uri: "at://did:plc:alice/app.bsky.graph.starterpack/3sp",
+            creator: author("alice.bsky.social"),
+            record: { name: " Web Dev Folks " },
+          },
+        },
+      }),
+      {
+        replies: [
+          node(
+            view("3feed", "bob.bsky.social", "Check this feed", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.feed.defs#generatorView",
+                  uri: "at://did:plc:bob/app.bsky.feed.generator/science",
+                  creator: author("bob.bsky.social"),
+                  displayName: "Science",
+                },
+              },
+            }),
+          ),
+          node(
+            view("3list", "carol.bsky.social", "Check this list", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.graph.defs#listView",
+                  uri: "at://did:plc:carol/app.bsky.graph.list/3lst",
+                  creator: author("carol.bsky.social"),
+                  name: "Favorite Photographers",
+                },
+              },
+            }),
+          ),
+          node(
+            view("3labeler", "dan.bsky.social", "Subscribe to this labeler", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.labeler.defs#labelerView",
+                  uri: "at://did:plc:mod/app.bsky.labeler.service/self",
+                  creator: author("mod.bsky.social", { displayName: "Bluesky Moderation" }),
+                },
+              },
+            }),
+          ),
+          node(
+            view("3hidden", "erin.bsky.social", "Hidden creator pack", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.graph.defs#starterPackViewBasic",
+                  uri: "at://did:plc:priv/app.bsky.graph.starterpack/3priv",
+                  creator: author("priv.bsky.social", {
+                    labels: [{ val: "!no-unauthenticated" }],
+                  }),
+                  record: { name: "Private Pack" },
+                },
+              },
+            }),
+          ),
+          node(
+            view("3rwm", "frank.bsky.social", "Pack with photo", {
+              embed: {
+                $type: "app.bsky.embed.recordWithMedia#view",
+                media: {
+                  $type: "app.bsky.embed.images#view",
+                  images: [
+                    {
+                      fullsize: "https://cdn.bsky.app/img/feed_fullsize/plain/p.jpg",
+                      aspectRatio: { width: 3, height: 2 },
+                    },
+                  ],
+                },
+                record: {
+                  record: {
+                    $type: "app.bsky.graph.defs#starterPackViewBasic",
+                    uri: "at://did:plc:alice/app.bsky.graph.starterpack/3sp",
+                    creator: author("alice.bsky.social"),
+                    record: { name: "Web Dev Folks" },
+                  },
+                },
+              },
+            }),
+          ),
+        ],
+      },
+    ),
+  });
+
+  assert.deepEqual(thread.post.card, {
+    title: "Web Dev Folks",
+    domain: "Starter pack by @alice.bsky.social",
+  });
+  assert.equal(thread.post.quoted, undefined);
+
+  assert.deepEqual(thread.replies[0].card, {
+    title: "Science",
+    domain: "Feed by @bob.bsky.social",
+  });
+  assert.deepEqual(thread.replies[1].card, {
+    title: "Favorite Photographers",
+    domain: "List by @carol.bsky.social",
+  });
+  assert.deepEqual(thread.replies[2].card, {
+    title: "Bluesky Moderation",
+    domain: "Labeler by @mod.bsky.social",
+  });
+  assert.equal(thread.replies[3].card, undefined);
+  assert.equal(thread.replies[4].media.length, 1);
+  assert.equal(thread.replies[4].card, undefined);
+});
+
+test("threadOf maps Tenor GIF external embeds to gif media with ww/hh dimensions and safe fallbacks", () => {
+  const thread = threadOf({
+    thread: node(
+      view("3gif", "alice.bsky.social", "Look at this", {
+        embed: {
+          $type: "app.bsky.embed.external#view",
+          external: {
+            uri: "https://media.tenor.com/abc123AAAAC/cat.gif?ww=480&hh=270",
+            title: " Dancing cat ",
+            thumb: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/cat@jpeg",
+          },
+        },
+      }),
+      {
+        replies: [
+          node(
+            view("3direct", "bob.bsky.social", "Direct fallback", {
+              embed: {
+                $type: "app.bsky.embed.external#view",
+                external: {
+                  uri: "https://media.tenor.com/def456/dog.webp",
+                  title: "Happy dog",
+                },
+              },
+            }),
+          ),
+          node(
+            view("3mp4", "carol.bsky.social", "MP4 without thumb", {
+              embed: {
+                $type: "app.bsky.embed.external#view",
+                external: {
+                  uri: "https://media.tenor.com/ghi789/clip.mp4?ww=320&hh=240",
+                  title: "Clip",
+                },
+              },
+            }),
+          ),
+        ],
+      },
+    ),
+  });
+
+  assert.deepEqual(thread.post.media, [
+    {
+      type: "gif",
+      url: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/cat@jpeg",
+      width: 480,
+      height: 270,
+      alt: "Dancing cat",
+    },
+  ]);
+  assert.equal(thread.post.card, undefined);
+
+  assert.deepEqual(thread.replies[0].media, [
+    {
+      type: "gif",
+      url: "https://media.tenor.com/def456/dog.webp",
+      width: 1,
+      height: 1,
+      alt: "Happy dog",
+    },
+  ]);
+  assert.equal(thread.replies[0].card, undefined);
+
+  assert.deepEqual(thread.replies[1].media, []);
+  assert.deepEqual(thread.replies[1].card, {
+    title: "Clip",
+    domain: "media.tenor.com",
+    image: undefined,
+  });
+});
+
 test("threadOf drops hidden, blocked and signed-in-only replies, and caps the rest", () => {
   const hiddenUri = "at://did:plc:hid/app.bsky.feed.post/3hid";
   const many = Array.from({ length: MAX_REPLIES + 5 }, (_, index) =>

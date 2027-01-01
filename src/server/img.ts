@@ -5,7 +5,7 @@ import { isPublicHost } from "../lib/mastodon.ts";
 import { constantTimeEqual, hmacSha256Hex } from "./authCore.ts";
 
 export const ALLOWED_IMAGE_HOST =
-  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|abs\.twimg\.com|cdn\.bsky\.app|video\.bsky\.app|video\.cdn\.bsky\.app)$/;
+  /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|abs\.twimg\.com|media\.tenor\.com|cdn\.bsky\.app|video\.bsky\.app|video\.cdn\.bsky\.app)$/;
 export const REDDIT_VIDEO_PROXY_HOST = /^(i|preview|external-preview)\.redd\.it$/;
 
 // X's video host, for videos and GIFs (which X serves as MP4). Only MP4 is

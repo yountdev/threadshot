@@ -55,7 +55,7 @@ test("host matrix: lookalikes, other twimg hosts, http, and IPs are rejected", (
   }
 });
 
-test("ALLOWED_IMAGE_HOST rejects suffix lookalikes and allows Bluesky and abs.twimg media hosts", () => {
+test("ALLOWED_IMAGE_HOST rejects suffix lookalikes and allows Bluesky and Tenor and abs.twimg media hosts", () => {
   assert.equal(ALLOWED_IMAGE_HOST.test("evilredd.it"), false);
   assert.equal(ALLOWED_IMAGE_HOST.test("i.redd.it"), true);
   assert.equal(ALLOWED_IMAGE_HOST.test("pbs.twimg.com"), true);
@@ -63,7 +63,19 @@ test("ALLOWED_IMAGE_HOST rejects suffix lookalikes and allows Bluesky and abs.tw
   assert.equal(ALLOWED_IMAGE_HOST.test("cdn.bsky.app"), true);
   assert.equal(ALLOWED_IMAGE_HOST.test("video.bsky.app"), true);
   assert.equal(ALLOWED_IMAGE_HOST.test("video.cdn.bsky.app"), true);
+  assert.equal(ALLOWED_IMAGE_HOST.test("media.tenor.com"), true);
+  assert.equal(ALLOWED_IMAGE_HOST.test("evilmedia.tenor.com"), false);
+  assert.equal(ALLOWED_IMAGE_HOST.test("sub.media.tenor.com"), false);
+  assert.equal(ALLOWED_IMAGE_HOST.test("media.tenor.com.evil.com"), false);
+  assert.equal(ALLOWED_IMAGE_HOST.test("tenor.com"), false);
   assert.equal(ALLOWED_IMAGE_HOST.test("video.twimg.com"), false);
+
+  const tenorGif = "https://media.tenor.com/abc123/cat.gif?ww=480&hh=270";
+  assert.equal(parseImageTarget(tenorGif)?.href, tenorGif);
+  assert.equal(parseMediaTarget(tenorGif)?.href, tenorGif);
+  assert.equal(parseMediaTarget("http://media.tenor.com/abc123/cat.gif"), null);
+  assert.equal(parseMediaTarget("https://evilmedia.tenor.com/abc123/cat.gif"), null);
+  assert.equal(parseMediaTarget("https://media.tenor.com.evil.com/abc123/cat.gif"), null);
 });
 
 test("pbs.twimg.com preserves underscore name parameters up to 16 chars", () => {
