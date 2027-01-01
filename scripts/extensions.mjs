@@ -19,6 +19,10 @@ export {
   safariInstallerScript,
 } from "../src/lib/extensionSpec.ts";
 
+/**
+ * @param {string} browser
+ * @param {string} version
+ */
 export const zipName = (browser, version) => `threadshot-${browser}-extension-v${version}.zip`;
 
 /**

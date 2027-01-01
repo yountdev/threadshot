@@ -59,6 +59,7 @@ test("Chrome and Edge use a service worker; Firefox an event page; Safari MagicE
   }
   const firefox = manifestFor("firefox", "3.2.0") as Record<string, any>;
   assert.deepEqual(firefox.background, { scripts: ["background.js"] });
+  assert.ok("browser_specific_settings" in firefox);
   assert.equal(firefox.browser_specific_settings.gecko.id, FIREFOX_ID);
   assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, "128.0");
   assert.match(String(firefox.description), /Mastodon/);

@@ -16,15 +16,28 @@ const out = join(here, "..", "..", "design", "logo", "svg");
 const word = JSON.parse(readFileSync(join(here, "wordmark.json"), "utf8"));
 mkdirSync(out, { recursive: true });
 
-const n = (value) => String(Math.round(value * 100) / 100);
-const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-labelledby="title">
+/** @param {number} value */
+const num = (value) => String(Math.round(value * 100) / 100);
+/**
+ * @param {number} width
+ * @param {number} height
+ * @param {string} body
+ */
+const svg = (width, height, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(width)} ${num(height)}" width="${num(width)}" height="${num(height)}" role="img" aria-labelledby="title">
   <title id="title">threadshot</title>
   ${body}
 </svg>
 `;
 // Scaled so the word's ascenders stand `height` units tall.
+/**
+ * @param {string} color
+ * @param {number} x
+ * @param {number} baseline
+ * @param {number} height
+ */
 const wordmark = (color, x, baseline, height) =>
-  `<path fill="${color}" transform="translate(${n(x)} ${n(baseline)}) scale(${(height / word.ascender).toFixed(5)})" d="${word.d}"/>`;
+  `<path fill="${color}" transform="translate(${num(x)} ${num(baseline)}) scale(${(height / word.ascender).toFixed(5)})" d="${word.d}"/>`;
+/** @param {number} height */
 const wordWidth = (height) => (word.width * height) / word.ascender;
 
 const schemes = {
@@ -35,6 +48,10 @@ const schemes = {
   reversed: [WHITE, VERMILION, WHITE],
 };
 
+/**
+ * @param {string} name
+ * @param {string} content
+ */
 const write = (name, content) => writeFileSync(join(out, name), content);
 
 for (const [name, [frame, lines, text]] of Object.entries(schemes)) {
@@ -47,7 +64,7 @@ for (const [name, [frame, lines, text]] of Object.entries(schemes)) {
   const stackedWidth = wordWidth(76) + 64;
   write(
     `threadshot-stacked-${name}.svg`,
-    svg(stackedWidth, 368, `${markPaths(symbol, frame, lines, `translate(${n(stackedWidth / 2 - 128)} 0)`)}\n  ${wordmark(text, 32, 344, 76)}`)
+    svg(stackedWidth, 368, `${markPaths(symbol, frame, lines, `translate(${num(stackedWidth / 2 - 128)} 0)`)}\n  ${wordmark(text, 32, 344, 76)}`)
   );
   write(`threadshot-wordmark-${name}.svg`, svg(wordWidth(120) + 32, 152, wordmark(text, 16, 136, 120)));
 }
