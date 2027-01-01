@@ -402,7 +402,7 @@ test("badge feedback works without setBadgeBackgroundColor and ignores closed-ta
 const captureRedditUsers = async (script: string, globalKey: "chrome" | "browser") => {
   let injected: (() => void) | undefined;
   const api = {
-    action: { onClicked: { addListener: (listener: (tab: { id: number }) => void) => listener({ id: 1 }) } },
+    action: { onClicked: { addListener: (listener: (tab: { id: number; url?: string }) => void) => listener({ id: 1, url: "https://www.reddit.com/r/woodworking/comments/abc123/test_post/" }) } },
     scripting: {
       executeScript: async ({ func, world }: { func: () => void; world: string }) => {
         assert.equal(world, "MAIN");
@@ -410,7 +410,7 @@ const captureRedditUsers = async (script: string, globalKey: "chrome" | "browser
       },
     },
   };
-  runInNewContext(script, { [globalKey]: api, console });
+  runInNewContext(script, { chrome: api, [globalKey]: api, console, URL, setTimeout, clearTimeout });
   assert.ok(injected);
 
   const thread = [
@@ -478,7 +478,11 @@ test("Reddit capture keeps only valid HTTPS avatars and unescapes &amp;", async 
   };
   assert.deepEqual(await captureRedditUsers(backgroundScript(), "chrome"), expected);
 
-  const safariScript = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
+  const safariScript = safariExtensionFiles("3.2.0", {
+    readme: readFileSync(join(REPO_ROOT, "extension", "README.md")),
+    installScript: readFileSync(join(REPO_ROOT, "extension", "install.sh")),
+  }).find((file) => file.name === "background.js")?.data;
+  assert.ok(typeof safariScript === "string");
   assert.deepEqual(await captureRedditUsers(safariScript, "browser"), expected);
 });
 

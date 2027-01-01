@@ -394,7 +394,7 @@ test("bufferResponse wraps ArrayBuffer with content headers and cache state", as
 test("storeUpstream streams known-length bodies via FixedLengthStream fake and checks store.put result", async () => {
   const payload = new Uint8Array([1, 2, 3, 4, 5, 6]);
   const { bucket, stored, putCalls } = createFakeR2Bucket();
-  let streamLengths: number[] = [];
+  const streamLengths: number[] = [];
   const factory: FixedLengthStreamFactory = (length) => {
     streamLengths.push(length);
     return createFakeFixedLengthStream(length);

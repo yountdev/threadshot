@@ -822,7 +822,7 @@ const mergeArticle = (base: RawArticle, fetched: RawArticle): RawArticle => ({
 });
 
 const addFullText = async (post?: RawPost) => {
-  const needFull = Boolean(post?.note_tweet);
+  const needFull = Boolean(post?.note_tweet && !post.full && !post.article);
   const needArticle = Boolean(post?.article && articleBodyBlocks(post.article).length === 0);
   if (!post || (!needFull && !needArticle)) {
     return;
@@ -989,7 +989,6 @@ const statusOfFxTweet = (tweet: FxTweet | undefined): FxStatus | undefined =>
   tweet && {
     ...tweet,
     replying_to: tweet.replying_to ? { screen_name: tweet.replying_to, status: tweet.replying_to_status } : null,
-    quote: statusOfFxTweet(tweet.quote),
     card: null,
     quote: tweet.quote ? statusOfFxTweet(tweet.quote) : undefined,
     retweeted_status: tweet.retweeted_status ? statusOfFxTweet(tweet.retweeted_status) : undefined,

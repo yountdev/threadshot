@@ -1611,8 +1611,8 @@ test("parses FxTwitter X Articles (v2 and v1) and drops non-HTTPS cover images",
     v2Post.fullHtml,
     "<p>Paragraph one of the full article.</p><p>Paragraph two of the full article.</p>"
   );
-  // Already has body blocks, so no redundant /status/701 call is made.
-  assert.ok(!fxPaths.includes("/status/701"));
+  // The fallback races both routes once. Body blocks make another lookup unnecessary.
+  assert.equal(fxPaths.filter((path) => path === "/status/701").length, 1);
 
   useV1 = true;
   const v1Post = await fetchXPost("702");

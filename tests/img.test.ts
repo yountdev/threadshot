@@ -71,8 +71,8 @@ test("ALLOWED_IMAGE_HOST rejects suffix lookalikes and allows Bluesky and Tenor 
   assert.equal(ALLOWED_IMAGE_HOST.test("video.twimg.com"), false);
 
   const tenorGif = "https://media.tenor.com/abc123/cat.gif?ww=480&hh=270";
-  assert.equal(parseImageTarget(tenorGif)?.href, tenorGif);
-  assert.equal(parseMediaTarget(tenorGif)?.href, tenorGif);
+  assert.equal(parseImageTarget(tenorGif)?.href, "https://media.tenor.com/abc123/cat.gif");
+  assert.equal(parseMediaTarget(tenorGif)?.href, "https://media.tenor.com/abc123/cat.gif");
   assert.equal(parseMediaTarget("http://media.tenor.com/abc123/cat.gif"), null);
   assert.equal(parseMediaTarget("https://evilmedia.tenor.com/abc123/cat.gif"), null);
   assert.equal(parseMediaTarget("https://media.tenor.com.evil.com/abc123/cat.gif"), null);
@@ -210,7 +210,7 @@ test("fetchUpstreamWithRedirects follows up to 3 valid public HTTPS hops and blo
   assert.ok(res);
   assert.equal(res.status, 206);
   assert.deepEqual(
-    seen.map((s) => s.url),
+    seen.map((entry) => entry.url),
     [
       "https://cdn.social.org/start.mp4",
       "https://cdn.social.org/hop1.mp4",
@@ -218,7 +218,7 @@ test("fetchUpstreamWithRedirects follows up to 3 valid public HTTPS hops and blo
       "https://media.other.org/final.mp4",
     ]
   );
-  assert.ok(seen.every((s) => s.range === "bytes=0-99"));
+  assert.ok(seen.every((entry) => entry.range === "bytes=0-99"));
 
   // Exceeding 3 hops fails closed.
   const tooMany = await fetchUpstreamWithRedirects(new URL("https://cdn.social.org/loop"), {

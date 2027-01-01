@@ -385,9 +385,9 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
   let isAlgoliaRead = false;
   let isWholeTree: boolean;
 
+  const poll = item.type === "poll" ? await pollOfParts(item, reader) : undefined;
   if (item.type === "comment") {
     root = item;
-  } else if (item.type === "pollopt") {
     isAlgoliaRead = true;
     const resolveStory = async (): Promise<{
       algolia: AlgoliaItem | null;
@@ -412,6 +412,12 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     } else {
       isWholeTree = treeResult.isWholeTree;
     }
+  } else if (item.type === "pollopt") {
+    if (typeof item.poll !== "number") throw new UpstreamError(404, NOT_FOUND);
+    story = await reader.read(item.poll);
+    if (!story || story.type !== "poll" || story.deleted || story.dead) throw new UpstreamError(404, NOT_FOUND);
+    root = story;
+    ({ isWholeTree } = await reader.readTree(root.kids ?? []));
   } else if (!STORY_TYPES.has(item.type)) {
     throw new UpstreamError(404, NOT_FOUND);
   } else {
@@ -431,7 +437,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     }
   }
 
-  const poll = await pollOfParts(story, reader);
+  const resolvedPoll = poll ?? (story === item ? undefined : await pollOfParts(story, reader));
   const startDepth = root === story ? 0 : 1;
   const builder = new TreeBuilder(reader.items);
   let replies: HnComment[];
@@ -447,7 +453,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
   }
 
   if (root === story) {
-    return { story: storyOf(story, poll), comments: replies };
+    return { story: storyOf(story, resolvedPoll), comments: replies };
   }
   const focused = commentOf(
     root.id,
@@ -458,7 +464,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     replies
   );
   return {
-    story: storyOf(story, poll),
+    story: storyOf(story, resolvedPoll),
     comments: focused ? [focused] : [],
     focus: root.id,
   };

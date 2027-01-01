@@ -27,7 +27,6 @@ const MAX_CONTEXT_BYTES = 4 * 1024 * 1024;
 // The card shows up to three posts above the main one and 20 replies.
 const MAX_ANCESTORS = 3;
 export const MAX_REPLIES = 40;
-const MAX_MEDIA_PER_POST = 4;
 // Exact media URLs the image proxy may load, per thread. Kept at 40 (matching
 // MAX_FIREBASE_ITEMS) so cache writes stay within Workers Free's 50-subrequest
 // budget, leaving room for instance probes, upstream fetches, and edge caching.
@@ -35,7 +34,6 @@ export const MAX_MEDIA_URLS = 40;
 
 const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
-const UNREACHABLE_SECONDS = 600;
 
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
 const NOT_FOUND = "That post doesn't exist, was deleted or isn't public.";

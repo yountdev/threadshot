@@ -173,8 +173,8 @@ const serve = async (context: APIContext, target: URL, isSignedVideo: boolean) =
       maxBytes,
       isRateLimited: async () => Boolean(await limitVisitor("VIDEO_STORE_LIMIT", context)),
       budgetGuard: mediaBudget,
-      fetchFull: () => fetchUpstream(target, true, null),
-      typeOf: (response) => typeOf(response, target),
+      fetchFull: () => fetchUpstream(target, true, null, context.url.hostname),
+      typeOf: (response) => typeOf(response, target, isSignedVideo),
       fallback: (response) => readLimitedBody(response, MAX_IMAGE_BYTES),
     })
       .catch(() => false)

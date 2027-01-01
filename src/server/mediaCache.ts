@@ -341,7 +341,8 @@ export const storeUpstream = async (
   }
   const put = await store.put(key, bytes, { httpMetadata });
   if (put === null) {
-  if (put === null) return false;
+    return false;
+  }
   budgetGuard?.recordWrite(put?.size ?? bytes.byteLength);
   return true;
 };

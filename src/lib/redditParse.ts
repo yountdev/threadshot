@@ -49,7 +49,7 @@ export const redditImageUrl = (
   if (url && (isRedditImage(url) || url.startsWith("/sample/"))) {
     return url;
   }
-  const preview = submission.preview?.images[0]?.source.url;
+  const preview = submission.preview?.images?.[0]?.source?.url;
   return isAllowedRedditPreview(preview) ? preview : undefined;
 };
 
