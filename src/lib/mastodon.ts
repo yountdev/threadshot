@@ -101,12 +101,12 @@ export interface MastodonRef {
 }
 
 // The server and post id in a link shaped like a post on any server, or null.
-export const mastodonStatusFrom = (url: URL): MastodonRef | null => {
+export const mastodonStatusFrom = (url: URL, ownHost?: string): MastodonRef | null => {
   if (url.protocol !== "https:" || url.port || url.username) {
     return null;
   }
   const host = url.hostname.toLowerCase();
-  if (!isPublicHost(host)) {
+  if (!isPublicHost(host, ownHost)) {
     return null;
   }
   for (const path of STATUS_PATHS) {

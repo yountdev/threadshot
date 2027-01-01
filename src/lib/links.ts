@@ -129,15 +129,19 @@ export const editorTargetFor = (
   } else if (short) {
     params.set("postId", short[1]);
   } else {
-    return mastodonTargetFor(url, true);
+    return mastodonTargetFor(url, true, ownHost);
   }
   return { platform: "reddit", path: `/generate?${params}` };
 };
 
 // A post on any server that speaks Mastodon's API. Other hosts are only
 // tried when the visitor asks (`isKnownOnly` false), since most links aren't.
-export const mastodonTargetFor = (url: URL, isKnownOnly = false): LinkTarget | null => {
-  const ref = mastodonStatusFrom(url);
+export const mastodonTargetFor = (
+  url: URL,
+  isKnownOnly = false,
+  ownHost?: string
+): LinkTarget | null => {
+  const ref = mastodonStatusFrom(url, ownHost);
   if (!ref || (isKnownOnly && !isKnownMastodonHost(ref.host))) {
     return null;
   }
@@ -163,9 +167,9 @@ const linksIn = (text: string): URL[] =>
 
 // The first link in the text shaped like a post on a server off the known
 // list, for "Try as Mastodon".
-export const mastodonTargetInText = (text: string): LinkTarget | null => {
+export const mastodonTargetInText = (text: string, ownHost?: string): LinkTarget | null => {
   for (const url of linksIn(text)) {
-    const target = mastodonTargetFor(url);
+    const target = mastodonTargetFor(url, false, ownHost);
     if (target) {
       return target;
     }

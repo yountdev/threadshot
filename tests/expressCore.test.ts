@@ -38,6 +38,56 @@ test("text without a post is refused", () => {
   assert.ok("error" in expressTarget(""));
 });
 
+test("known and unlisted public Mastodon-compatible post links are accepted", () => {
+  assert.deepEqual(
+    expressTarget("https://mastodon.social/@Gargron/117705421795665436"),
+    { path: "/generate?mastodon=mastodon.social%2F117705421795665436" }
+  );
+  assert.deepEqual(
+    expressTarget("Look https://social.tchncs.de/@user/123456789."),
+    { path: "/generate?mastodon=social.tchncs.de%2F123456789" }
+  );
+  assert.deepEqual(
+    expressTarget("https://gts.fediverse.org/@alice/statuses/01HABC123"),
+    { path: "/generate?mastodon=gts.fediverse.org%2F01HABC123" }
+  );
+  assert.deepEqual(
+    expressTarget("https://pleroma.fediverse.org/notice/AbC123xyz"),
+    { path: "/generate?mastodon=pleroma.fediverse.org%2FAbC123xyz" }
+  );
+  assert.deepEqual(
+    expressTarget("https://akkoma.fediverse.org/users/alice/statuses/AkK0m4"),
+    { path: "/generate?mastodon=akkoma.fediverse.org%2FAkK0m4" }
+  );
+  assert.deepEqual(
+    expressTarget("https://social.tchncs.de/@user/123 https://x.com/jack/status/20"),
+    { path: "/generate?x=20" }
+  );
+});
+
+test("non-public, malformed, ownHost, and non-post Mastodon-shaped links are refused", () => {
+  for (const link of [
+    "https://127.0.0.1/@user/123",
+    "https://[::1]/@user/123",
+    "https://localhost/@user/123",
+    "https://router.local/@user/123",
+    "https://db.internal/@user/123",
+    "https://threadshot.app/@user/123",
+    "https://preview.workers.dev/@user/123",
+    "https://social.tchncs.de:8443/@user/123",
+    "http://social.tchncs.de/@user/123",
+    "https://u:p@social.tchncs.de/@user/123",
+    "https://social.tchncs.de/@user",
+    "https://social.tchncs.de/about",
+  ]) {
+    assert.ok("error" in expressTarget(link), link);
+  }
+  assert.ok("error" in expressTarget("https://preview.customdomain.org/@user/123", "preview.customdomain.org"));
+  assert.ok(
+    "error" in expressTarget("https://sub.preview.customdomain.org/@user/123", "preview.customdomain.org:443")
+  );
+});
+
 test("a style may be empty, a code or a whole style link", () => {
   const code = encodeStyle({ theme: "dark" });
   assert.deepEqual(expressStyle(""), { code: null });

@@ -1,6 +1,6 @@
 // Express Mode: what the Siri Shortcut sends, turned into the editor page that
 // Browser Run opens and captures. See scripts/build-shortcut.mjs.
-import { editorTargetInText } from "../lib/links.ts";
+import { editorTargetInText, mastodonTargetInText } from "../lib/links.ts";
 import { decodeStyle } from "../lib/styleCode.ts";
 import { checkQuota, EXPRESS_QUOTA, type QuotaDb, type QuotaResult } from "./exportQuota.ts";
 
@@ -22,7 +22,7 @@ export const expressTarget = (input: string, ownHost?: string): ExpressTarget =>
     }
     return { path: `/generate?from=reddit#t=${encoded}` };
   }
-  const target = editorTargetInText(text, ownHost);
+  const target = editorTargetInText(text, ownHost) ?? mastodonTargetInText(text, ownHost);
   if (!target) {
     return { error: "That isn't a link to a post on X, Reddit, Hacker News, Bluesky or Mastodon." };
   }
