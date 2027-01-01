@@ -143,29 +143,3 @@ test("works without a cursor store", async () => {
   const result = await cleanupThumbnails(bucket, db, null, NOW);
   assert.deepEqual(result, { scanned: 1, deleted: 1, done: true });
 });
-
-test("a cursor outage still lets the sweep delete stale thumbnails", async (context) => {
-  const { bucket, db, cursor } = setup([{ key: "thumbnails/u1/gone.jpg" }], []);
-  const log = context.mock.method(console, "error", () => {});
-  const fail = async () => {
-    throw new Error("Cursor store unavailable");
-  };
-  const result = await cleanupThumbnails(bucket, db, { ...cursor, get: fail }, NOW);
-  assert.equal(result.deleted, 1);
-  assert.equal(log.mock.calls.length, 1);
-  assert.equal(log.mock.calls[0].arguments[1], CURSOR_KEY);
-});
-
-test("a failed checkpoint delete leaves the sweep complete", async (context) => {
-  const { bucket, db, cursor } = setup([], []);
-  const log = context.mock.method(console, "error", () => {});
-  await cursor.put(CURSOR_KEY, "thumbnails/u1/old.jpg");
-  const result = await cleanupThumbnails(bucket, db, {
-    ...cursor,
-    delete: async () => {
-      throw new Error("Cursor store unavailable");
-    },
-  }, NOW);
-  assert.equal(result.done, true);
-  assert.equal(log.mock.calls.length, 1);
-});

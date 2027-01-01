@@ -11,6 +11,7 @@ import {
   maxBytesFor,
   parseMediaTarget,
   readLimitedBody,
+  REDDIT_DASH_HOST,
   REDDIT_VIDEO_PROXY_HOST,
   verifySignedMediaParams,
 } from "../../server/img";
@@ -114,7 +115,7 @@ const serve = async (context: APIContext, target: URL, isSignedVideo: boolean) =
     return tooMany(retryAfter);
   }
 
-  const isVideoTarget = ALLOWED_VIDEO_HOST.test(target.hostname) || isSignedVideo;
+  const isVideoTarget = ALLOWED_VIDEO_HOST.test(target.hostname) || isSignedVideo || REDDIT_DASH_HOST.test(target.hostname);
   const supportsRange = isVideoTarget || REDDIT_VIDEO_PROXY_HOST.test(target.hostname);
   const upstream = await fetchUpstream(
     target,

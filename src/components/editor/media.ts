@@ -1,10 +1,10 @@
-import { redditImageUrl } from "../../lib/redditParse";
+import { redditImageUrl } from "../../lib/redditParse.ts";
 import type { RedditSubmission } from "../../types/reddit";
 import type { XPost } from "../../types/x";
-import { albumItems, gifVideo } from "../thread/media/album";
-import { proxiedImageSrc, xImageSrc } from "../thread/media/proxy";
-import { isVideoUrl } from "../thread/media/videoFrame";
-import { xVideoOf } from "../../lib/xVideo";
+import { albumItems, gifVideo } from "../thread/media/album.ts";
+import { proxiedImageSrc, xImageSrc } from "../thread/media/proxy.ts";
+import { isVideoUrl } from "../thread/media/videoFrame.ts";
+import { xVideoOf } from "../../lib/xVideo.ts";
 
 // A picture the options can show, hide and crop, keyed by its original URL,
 // and the video its frame can be picked from.
@@ -52,12 +52,12 @@ export const redditMedia = (submission: RedditSubmission | undefined): EditorMed
     ];
   }
   const videoUrl = submission?.media?.reddit_video?.fallback_url;
-  const previewUrl = submission?.preview?.images?.[0]?.source?.url;
-  if (submission?.linkType === "video" && isVideoUrl(videoUrl) && previewUrl) {
-    const src = proxiedImageSrc(previewUrl);
+  if (submission?.linkType === "video" && isVideoUrl(videoUrl)) {
+    const previewUrl = submission.preview?.images?.[0]?.source?.url;
+    const src = (previewUrl && proxiedImageSrc(previewUrl)) || "";
     const isGif = Boolean(submission.media?.reddit_video?.is_gif);
     const duration = submission.media?.reddit_video?.duration;
-    return src ? [{ key: videoUrl, src, isVideo: true, isGif, video: videoUrl, duration }] : [];
+    return [{ key: videoUrl, src, isVideo: true, isGif, video: videoUrl, duration }];
   }
   if (submission?.linkType === "album") {
     return albumItems(submission).flatMap((item) => {

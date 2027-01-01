@@ -128,6 +128,8 @@ class EditorState {
   hiddenMedia = $state<string[]>([]);
   mediaCrops = $state<Record<string, MediaCrop>>({});
   mediaFrames = $state<Record<string, MediaFrame>>({});
+  // Extracted fallback thumbnails for videos whose preview is missing or black.
+  mediaThumbnails = $state<Record<string, string>>({});
   cropping = $state<CropTarget | null>(null);
   postBody = $state<PostBodyMode>(initial("postBody"));
   // The snippet shown in the image, and the text highlighted to become it.
@@ -369,6 +371,12 @@ class EditorState {
     const rest = { ...this.mediaFrames };
     delete rest[key];
     this.mediaFrames = frame ? { ...rest, [key]: frame } : rest;
+  };
+
+  setThumbnail = (key: string, src: string | null) => {
+    const rest = { ...this.mediaThumbnails };
+    delete rest[key];
+    this.mediaThumbnails = src ? { ...rest, [key]: src } : rest;
   };
 
   // A crop of the whole picture is kept, so a picture its frame would cut

@@ -7,10 +7,18 @@ import { constantTimeEqual, hmacSha256Hex } from "./authCore.ts";
 export const ALLOWED_IMAGE_HOST =
   /(^|\.)(redd\.it|redditmedia\.com|redditstatic\.com)$|^(pbs\.twimg\.com|abs\.twimg\.com|media\.tenor\.com|cdn\.bsky\.app|video\.bsky\.app|video\.cdn\.bsky\.app)$/;
 export const REDDIT_VIDEO_PROXY_HOST = /^(i|preview|external-preview)\.redd\.it$/;
+// Reddit's DASH host serves manifests and separate audio/video streams.
+export const REDDIT_DASH_HOST = /^v\.redd\.it$/;
 
 // X's video host, for videos and GIFs (which X serves as MP4). Only MP4 is
 // accepted from it.
 export const ALLOWED_VIDEO_HOST = /^video\.twimg\.com$/;
+
+const ALLOWED_REDDIT_DASH_TYPES = new Set([
+  "application/dash+xml",
+  "audio/mp4",
+  "video/mp4",
+]);
 
 // SVG (and anything else) is rejected so a navigated proxy URL cannot run
 // script on this origin. Parameters after `;` are ignored.
@@ -243,7 +251,7 @@ export const parseImageTarget = (raw: string): URL | null => {
   return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? canonicalTarget(target) : null;
 };
 
-// Images and Reddit's MP4s, or MP4 files from X's video host.
+// Images and Reddit's MP4s/DASH streams, or MP4 files from X's video host.
 export const parseMediaTarget = (raw: string): URL | null => {
   const target = httpsTarget(raw);
   if (!target) {
@@ -251,6 +259,9 @@ export const parseMediaTarget = (raw: string): URL | null => {
   }
   if (ALLOWED_VIDEO_HOST.test(target.hostname)) {
     return target.pathname.endsWith(".mp4") ? canonicalTarget(target) : null;
+  }
+  if (REDDIT_DASH_HOST.test(target.hostname)) {
+    return target.pathname.length > 1 ? canonicalTarget(target) : null;
   }
   return ALLOWED_IMAGE_HOST.test(target.hostname) ? canonicalTarget(target) : null;
 };
@@ -262,6 +273,9 @@ export const allowedImageType = (
   const media = contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (host && ALLOWED_VIDEO_HOST.test(host)) {
     return media === "video/mp4" ? media : null;
+  }
+  if (host && REDDIT_DASH_HOST.test(host)) {
+    return ALLOWED_REDDIT_DASH_TYPES.has(media) ? media : null;
   }
   if (ALLOWED_IMAGE_TYPES.has(media)) {
     return media;

@@ -4,7 +4,7 @@
 // picked up the next night.
 
 import { HOUR_MS, startOfUtcDay } from "../lib/time.ts";
-import { tryCursor, type SubrequestBudget } from "./cleanupBudget.ts";
+import type { SubrequestBudget } from "./cleanupBudget.ts";
 import type { CleanupBucket, CleanupCursor, CleanupDb } from "./thumbnailCleanup.ts";
 import {
   DELETED_KEEP_MS,
@@ -112,7 +112,7 @@ const backfillHeld = async (
     if (!canSpend(1 + endReserve) || !trySpend(1)) {
       return 0;
     }
-    const stored = await tryCursor(BACKFILL_CURSOR_KEY, () => cursor.get(BACKFILL_CURSOR_KEY));
+    const stored = await cursor.get(BACKFILL_CURSOR_KEY);
     if (stored !== null) {
       afterId = stored;
       hadCursor = true;
@@ -232,10 +232,10 @@ const backfillHeld = async (
     const reachedEnd = !exhausted && rows.length < ROW_BATCH;
     if (reachedEnd) {
       if (hadCursor && trySpend(1)) {
-        await tryCursor(BACKFILL_CURSOR_KEY, () => cursor.delete(BACKFILL_CURSOR_KEY));
+        await cursor.delete(BACKFILL_CURSOR_KEY);
       }
     } else if (lastAttemptedId !== null && trySpend(1)) {
-      await tryCursor(BACKFILL_CURSOR_KEY, () => cursor.put(BACKFILL_CURSOR_KEY, lastAttemptedId));
+      await cursor.put(BACKFILL_CURSOR_KEY, lastAttemptedId);
     }
   }
   return copied;
@@ -268,7 +268,7 @@ const sweepPrefix = async (
     if (budget && !budget.trySpend(1)) {
       return 0;
     }
-    const stored = await tryCursor(config.cursorKey, () => cursor.get(config.cursorKey));
+    const stored = await cursor.get(config.cursorKey);
     if (stored !== null) {
       startAfter = stored;
       hadCursor = true;
@@ -329,10 +329,10 @@ const sweepPrefix = async (
   if (cursor && ranAnyPage) {
     if (finished) {
       if (hadCursor && (!budget || budget.trySpend(1))) {
-        await tryCursor(config.cursorKey, () => cursor.delete(config.cursorKey));
+        await cursor.delete(config.cursorKey);
       }
     } else if (startAfter && (!budget || budget.trySpend(1))) {
-      await tryCursor(config.cursorKey, () => cursor.put(config.cursorKey, startAfter));
+      await cursor.put(config.cursorKey, startAfter);
     }
   }
 

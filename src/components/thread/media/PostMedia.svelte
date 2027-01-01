@@ -60,17 +60,28 @@
 
   const previewUrl = $derived(submission.preview?.images?.[0]?.source?.url);
   let videoThumbnail = $state<string | null>(null);
+  let videoFrameState = $state<"idle" | "loading" | "done">("idle");
 
-  const videoUrl = $derived(submission.media?.reddit_video?.fallback_url);
-  const videoSrc = $derived(
-    videoThumbnail || (previewUrl && proxiedImageSrc(previewUrl)) || ""
-  );
+  const redditVideo = $derived(submission.media?.reddit_video);
+  const videoUrl = $derived(redditVideo?.fallback_url);
+  const videoDash = $derived(redditVideo?.dash_url);
+  const videoHasAudio = $derived(redditVideo?.has_audio);
 
-  const isGif = $derived(Boolean(submission.media?.reddit_video?.is_gif));
+  const isGif = $derived(Boolean(redditVideo?.is_gif));
   // The video is keyed by its own URL, like a picture, for its crop and frame.
   const videoKey = $derived(isVideoUrl(videoUrl) ? videoUrl : undefined);
+  const savedThumbnail = $derived(videoKey ? editor.mediaThumbnails[videoKey] : undefined);
+  const videoSrc = $derived(
+    videoThumbnail || savedThumbnail || (previewUrl && proxiedImageSrc(previewUrl)) || ""
+  );
   const videoCrop = $derived(videoKey ? editor.mediaCrops[videoKey] : undefined);
   const pickedFrame = $derived(videoKey ? editor.mediaFrames[videoKey]?.src : undefined);
+  const isPendingVideoFrame = $derived(
+    submission.linkType === "video" &&
+      Boolean(videoKey) &&
+      (videoFrameState === "loading" ||
+        (!previewUrl && !videoThumbnail && !savedThumbnail && videoFrameState === "idle"))
+  );
 
   const openVideoCrop = () => {
     if (videoKey && videoSrc) {
@@ -78,24 +89,49 @@
     }
   };
 
-  const loadVideoFrame = async (target?: Node | null) => {
-    if (!isVideoUrl(videoUrl)) {
-      return;
+  let lastVideoUrl: string | undefined;
+  $effect(() => {
+    if (videoUrl !== lastVideoUrl) {
+      lastVideoUrl = videoUrl;
+      videoThumbnail = null;
+      videoFrameState = "idle";
     }
-    const url = videoUrl;
-    const pending = (async () => {
-      const frame = await videoFrame(url);
-      if (frame) {
-        videoThumbnail = frame;
-        await tick();
-      }
-    })();
+  });
+
+  const loadVideoFrame = async (target?: Node | null) => {
+    const pending = extractFrame();
     trackPendingImage(pending, target);
     await pending;
   };
 
+  const extractFrame = async () => {
+    const targetUrl = videoUrl;
+    if (!isVideoUrl(targetUrl) || videoFrameState === "loading") {
+      return;
+    }
+    videoFrameState = "loading";
+    try {
+      const frame = await videoFrame(targetUrl);
+      if (videoUrl === targetUrl && frame) {
+        videoThumbnail = frame;
+        editor.setThumbnail(targetUrl, frame);
+        await tick();
+      }
+    } finally {
+      if (videoUrl === targetUrl) {
+        videoFrameState = "done";
+      }
+    }
+  };
+
   $effect(() => {
-    if (submission.linkType === "video" && !previewUrl) {
+    if (
+      submission.linkType === "video" &&
+      !previewUrl &&
+      !videoThumbnail &&
+      !savedThumbnail &&
+      videoFrameState === "idle"
+    ) {
       loadVideoFrame();
     }
   });
@@ -126,10 +162,13 @@
     class="max-h-[520px] w-full bg-ap-line object-contain"
     {alt}
     data-video={videoKey}
+    data-video-dash={videoKey ? videoDash : undefined}
     data-video-fit="contain"
+    data-video-gif={videoKey && isGif ? "true" : undefined}
+    data-video-has-audio={videoKey && videoHasAudio !== undefined ? String(videoHasAudio) : undefined}
     onload={(event) => {
       const img = event.currentTarget as HTMLImageElement;
-      if (!videoThumbnail && !pickedFrame && isBlack(img)) {
+      if (!videoThumbnail && !savedThumbnail && !pickedFrame && isBlack(img)) {
         loadVideoFrame(img);
       }
     }}
@@ -215,54 +254,63 @@
       <span class="photo-marker">{editor.photoNumber}/{editor.photoParts}</span>
     {/if}
   </div>
-{:else if submission.linkType === "video" && videoSrc}
-  <div class="relative overflow-hidden rounded-[10px]" data-split-first>
-    {#if videoKey && videoCrop}
-      <div style:aspect-ratio={videoCrop.aspect}>
-        <CroppedImage
-          class="size-full bg-ap-line"
-          alt="Video thumbnail"
-          mediaKey={videoKey}
-          src={videoSrc}
-          video={videoKey}
-        />
-      </div>
-    {:else if videoKey}
-      <div
-        class="cursor-pointer"
-        aria-label="Crop or pick a frame: Video thumbnail"
-        onclick={openVideoCrop}
-        onkeydown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            openVideoCrop();
-          }
-        }}
-        role="button"
-        tabindex="0"
-        title="Crop or pick a frame"
-      >
-        {@render thumbnail(pickedFrame ?? videoSrc, "")}
-      </div>
-    {:else}
-      {@render thumbnail(videoSrc)}
-    {/if}
-    {#if !pickedFrame}
-      <span
-        class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/10"
-      >
-        <span
-          class="flex size-14 items-center justify-center rounded-full bg-black/60 text-white"
-          data-keep-size
+{:else if submission.linkType === "video" && (videoSrc || isPendingVideoFrame)}
+  <div
+    class="relative overflow-hidden rounded-[10px]"
+    data-split-first
+    data-video-frame-pending={isPendingVideoFrame ? "true" : undefined}
+  >
+    {#if videoSrc}
+      {#if videoKey && videoCrop}
+        <div style:aspect-ratio={videoCrop.aspect}>
+          <CroppedImage
+            class="size-full bg-ap-line"
+            alt="Video thumbnail"
+            mediaKey={videoKey}
+            src={videoSrc}
+            video={videoKey}
+            {videoDash}
+            {videoHasAudio}
+            videoIsGif={isGif}
+          />
+        </div>
+      {:else if videoKey}
+        <div
+          class="cursor-pointer"
+          aria-label="Crop or pick a frame: Video thumbnail"
+          onclick={openVideoCrop}
+          onkeydown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openVideoCrop();
+            }
+          }}
+          role="button"
+          tabindex="0"
+          title="Crop or pick a frame"
         >
-          <Play size={26} aria-hidden="true" />
+          {@render thumbnail(pickedFrame ?? videoSrc, "")}
+        </div>
+      {:else}
+        {@render thumbnail(videoSrc)}
+      {/if}
+      {#if !pickedFrame}
+        <span
+          class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/10"
+        >
+          <span
+            class="flex size-14 items-center justify-center rounded-full bg-black/60 text-white"
+            data-keep-size
+          >
+            <Play size={26} aria-hidden="true" />
+          </span>
         </span>
-      </span>
-    {/if}
-    {#if isGif}
-      <MediaTag label="GIF" />
-    {:else if pickedFrame}
-      <MediaTag label="Video" />
+      {/if}
+      {#if isGif}
+        <MediaTag label="GIF" />
+      {:else if pickedFrame}
+        <MediaTag label="Video" />
+      {/if}
     {/if}
   </div>
 {:else if isLinkCard && previewUrl}

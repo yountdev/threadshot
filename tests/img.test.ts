@@ -11,6 +11,7 @@ import {
   parseImageTarget,
   parseMediaTarget,
   readLimitedBody,
+  REDDIT_DASH_HOST,
   REDDIT_VIDEO_PROXY_HOST,
   signMediaUrl,
   verifySignedMediaParams,
@@ -299,6 +300,32 @@ test("rejects SVG and other Content-Types", () => {
     assert.equal(allowedImageType(type), null, type);
   }
 });
+
+test("v.redd.it DASH manifests and audio streams pass validation while unsafe types and hosts stay rejected", () => {
+  assert.equal(REDDIT_DASH_HOST.test("v.redd.it"), true);
+  assert.equal(REDDIT_DASH_HOST.test("evilv.redd.it"), false);
+
+  assert.ok(parseMediaTarget("https://v.redd.it/abc123/DASHPlaylist.mpd?a=1"));
+  assert.ok(parseMediaTarget("https://v.redd.it/abc123/DASH_AUDIO_128.mp4"));
+  assert.ok(parseMediaTarget("https://v.redd.it/abc123/audio"));
+  assert.equal(parseMediaTarget("https://v.redd.it/"), null);
+  assert.equal(parseMediaTarget("http://v.redd.it/abc123/DASHPlaylist.mpd"), null);
+  assert.equal(parseMediaTarget("https://evil.v.redd.it.attacker.com/abc/DASHPlaylist.mpd"), null);
+
+  assert.equal(allowedImageType("application/dash+xml", { host: "v.redd.it" }), "application/dash+xml");
+  assert.equal(allowedImageType("application/dash+xml; charset=utf-8", { host: "v.redd.it" }), "application/dash+xml");
+  assert.equal(allowedImageType("audio/mp4", { host: "v.redd.it" }), "audio/mp4");
+  assert.equal(allowedImageType("video/mp4", { host: "v.redd.it" }), "video/mp4");
+
+  for (const blocked of ["image/svg+xml", "text/html", "application/xml", "text/xml", "image/jpeg"]) {
+    assert.equal(allowedImageType(blocked, { host: "v.redd.it" }), null, blocked);
+  }
+  assert.equal(allowedImageType("application/dash+xml", { host: "i.redd.it" }), null);
+  assert.equal(allowedImageType("audio/mp4", { host: "i.redd.it" }), null);
+  assert.equal(allowedImageType("application/dash+xml"), null);
+  assert.equal(allowedImageType("audio/mp4"), null);
+});
+
 
 test("readLimitedBody rejects oversized Content-Length before reading and cancels stream", async () => {
   let cancelled = false;

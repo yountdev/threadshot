@@ -43,13 +43,3 @@ export class SubrequestBudget {
     return true;
   }
 }
-
-// A lost checkpoint can repeat a sweep. It should not prevent the other sweeps.
-export const tryCursor = async <T>(key: string, operation: () => Promise<T>): Promise<T | null> => {
-  try {
-    return await operation();
-  } catch (error) {
-    console.error("Cleanup cursor unavailable", key, error);
-    return null;
-  }
-};

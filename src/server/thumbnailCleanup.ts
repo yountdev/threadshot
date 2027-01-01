@@ -5,7 +5,7 @@
 // next night.
 
 import { HOUR_MS } from "../lib/time.ts";
-import { tryCursor, type SubrequestBudget } from "./cleanupBudget.ts";
+import type { SubrequestBudget } from "./cleanupBudget.ts";
 import { THUMBNAIL_WINDOW_MS } from "./historyCore.ts";
 
 export const PAGE_SIZE = 1000;
@@ -84,7 +84,7 @@ export const cleanupThumbnails = async (
     if (budget && !budget.trySpend(1)) {
       return { scanned: 0, deleted: 0, done: false };
     }
-    const stored = await tryCursor(CURSOR_KEY, () => cursor.get(CURSOR_KEY));
+    const stored = await cursor.get(CURSOR_KEY);
     if (stored !== null) {
       startAfter = stored;
       hadCursor = true;
@@ -130,7 +130,7 @@ export const cleanupThumbnails = async (
 
     if (!listing.truncated || listing.objects.length === 0) {
       if (cursor && hadCursor && (!budget || budget.trySpend(1))) {
-        await tryCursor(CURSOR_KEY, () => cursor.delete(CURSOR_KEY));
+        await cursor.delete(CURSOR_KEY);
       }
       return { scanned, deleted, done: true };
     }
@@ -138,7 +138,7 @@ export const cleanupThumbnails = async (
   }
 
   if (cursor && ranAnyPage && startAfter && (!budget || budget.trySpend(1))) {
-    await tryCursor(CURSOR_KEY, () => cursor.put(CURSOR_KEY, startAfter));
+    await cursor.put(CURSOR_KEY, startAfter);
   }
   return { scanned, deleted, done: false };
 };

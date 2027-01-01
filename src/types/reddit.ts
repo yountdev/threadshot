@@ -87,7 +87,16 @@ export interface RawSubmission extends RedditContent {
   clicked?: boolean;
   thumbnail?: string;
   is_video: boolean;
-  media?: { reddit_video?: { fallback_url: string; is_gif?: boolean; duration?: number } } | null;
+  media?: {
+    reddit_video?: {
+      fallback_url: string;
+      is_gif?: boolean;
+      duration?: number;
+      has_audio?: boolean;
+      dash_url?: string;
+      hls_url?: string;
+    };
+  } | null;
   preview?: {
     images?: {
       source?: PreviewEntry;
