@@ -20,6 +20,7 @@ export type LimitName =
   | "PHOTO_UPLOAD_LIMIT"
   | "EXPRESS_LIMIT"
   | "IMG_LIMIT"
+  | "IMG_STORE_LIMIT"
   | "VIDEO_STORE_LIMIT"
   | "ACCOUNT_LIMIT";
 

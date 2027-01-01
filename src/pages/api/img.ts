@@ -19,13 +19,15 @@ import {
   bufferResponse,
   type ByteRange,
   CACHE_HEADER,
+  createMediaBudgetGuard,
   declaredLength,
   limitedStream,
   mediaKey,
   objectResponse,
   parseRange,
   resolveRange,
-  storeVideo as storeCachedVideo,
+  storeImageIfAllowed,
+  storeVideoIfAllowed,
   unsatisfiableResponse,
 } from "../../server/mediaCache";
 import { USER_AGENT } from "../../server/reddit";
@@ -71,6 +73,7 @@ export const GET: APIRoute = async (context) => {
 // parallel requests for one video don't each download it.
 const storing = new Map<string, Promise<unknown>>();
 const filling = new Set<string>();
+const mediaBudget = createMediaBudgetGuard();
 
 const serve = async (context: APIContext, target: URL, isSignedVideo: boolean) => {
   const { request, url } = context;
@@ -137,7 +140,16 @@ const serve = async (context: APIContext, target: URL, isSignedVideo: boolean) =
       return passThrough(upstream, bytes, type);
     }
     if (store) {
-      waitUntil(store.put(key, bytes, { httpMetadata: { contentType: type } }).catch(() => undefined));
+      waitUntil(
+        storeImageIfAllowed({
+          store,
+          key,
+          bytes,
+          type,
+          isRateLimited: async () => Boolean(await limitVisitor("IMG_STORE_LIMIT", context)),
+          budgetGuard: mediaBudget,
+        }).catch(() => false)
+      );
     }
     const response = bufferResponse(bytes, type, "miss");
     if (cache) {
@@ -153,10 +165,20 @@ const serve = async (context: APIContext, target: URL, isSignedVideo: boolean) =
     await upstream.body?.cancel().catch(() => undefined);
     return new Response("Upstream media too large", { status: 502, headers: NOT_CACHED });
   }
-  if (store && !storing.has(key) && !(await limitVisitor("VIDEO_STORE_LIMIT", context))) {
-    const job = storeVideo(store, key, target, maxBytes, isSignedVideo, url.hostname).finally(() =>
-      storing.delete(key)
-    );
+  if (store && !storing.has(key)) {
+    const job = storeVideoIfAllowed({
+      store,
+      key,
+      playback: upstream,
+      maxBytes,
+      isRateLimited: async () => Boolean(await limitVisitor("VIDEO_STORE_LIMIT", context)),
+      budgetGuard: mediaBudget,
+      fetchFull: () => fetchUpstream(target, true, null),
+      typeOf: (response) => typeOf(response, target),
+      fallback: (response) => readLimitedBody(response, MAX_IMAGE_BYTES),
+    })
+      .catch(() => false)
+      .finally(() => storing.delete(key));
     storing.set(key, job);
     waitUntil(job);
   }
@@ -217,13 +239,6 @@ const fillEdge = async (store: R2Bucket, key: string, cacheUrl: string, cache: C
     await cache.put(new Request(cacheUrl), objectResponse(object, null, "r2")).catch(() => undefined);
   }
 };
-
-const storeVideo = (store: R2Bucket, key: string, target: URL, maxBytes: number) =>
-  storeCachedVideo(store, key, target, maxBytes, {
-    fetchUpstream: (videoTarget) => fetchUpstream(videoTarget, true, null),
-    typeOf,
-    readBody: (upstream, limit) => readLimitedBody(upstream, limit),
-  });
 
 // An upstream reply as ours, keeping its status and range.
 const passThrough = (upstream: Response, bytes: ArrayBuffer | null, type: string, maxBytes = MAX_IMAGE_BYTES) => {

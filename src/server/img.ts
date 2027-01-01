@@ -173,22 +173,57 @@ export const fetchUpstreamWithRedirects = async (
   return null;
 };
 
+// Signed Reddit preview hosts require original query parameter order for HMAC
+// validation. Only known Reddit preview parameters are kept, and only when a
+// valid signature (`s`) is present.
+const SIGNED_REDDIT_HOST = /^(preview|external-preview)\.redd\.it$|(^|\.)redditmedia\.com$/;
+const REDDIT_PREVIEW_PARAMS = new Set([
+  "width",
+  "height",
+  "crop",
+  "auto",
+  "format",
+  "v",
+  "frame",
+  "blur",
+  "s",
+]);
+const REDDIT_SIGNATURE = /^[a-zA-Z0-9_-]{1,128}$/;
+
 const canonicalTarget = (target: URL): URL => {
-  const kept = KEPT_PARAMS[target.hostname];
-  if (!kept) {
-    return target;
-  }
   const canonical = new URL(target.origin + target.pathname);
-  for (const [name, pattern] of Object.entries(kept)) {
-    const value = target.searchParams.get(name);
-    if (value !== null && pattern.test(value)) {
-      canonical.searchParams.set(name, value);
+  const kept = KEPT_PARAMS[target.hostname];
+  if (kept) {
+    for (const [name, pattern] of Object.entries(kept)) {
+      const value = target.searchParams.get(name);
+      if (value !== null && pattern.test(value)) {
+        canonical.searchParams.set(name, value);
+      }
     }
+    return canonical;
   }
+
+  if (SIGNED_REDDIT_HOST.test(target.hostname)) {
+    const signature = target.searchParams.get("s");
+    if (signature && REDDIT_SIGNATURE.test(signature)) {
+      const seen = new Set<string>();
+      for (const [name, value] of target.searchParams.entries()) {
+        if (REDDIT_PREVIEW_PARAMS.has(name) && !seen.has(name)) {
+          seen.add(name);
+          canonical.searchParams.append(name, value);
+        }
+      }
+    }
+    return canonical;
+  }
+
+  // Static-path hosts (i.redd.it, cdn.bsky.app, video.bsky.app,
+  // video.cdn.bsky.app, redditstatic.com, etc.) ignore query strings.
   return canonical;
 };
 
-// Any https address on the default port, without user info.
+// Any https address on the default port, without user info. Fragments are
+// stripped so no host creates fragment-based cache keys.
 export const httpsTarget = (raw: string): URL | null => {
   let target: URL;
   try {
@@ -196,14 +231,16 @@ export const httpsTarget = (raw: string): URL | null => {
   } catch {
     return null;
   }
-  return target.protocol === "https:" && !target.port && !target.username && !target.password
-    ? target
-    : null;
+  if (target.protocol !== "https:" || target.port || target.username || target.password) {
+    return null;
+  }
+  target.hash = "";
+  return target;
 };
 
 export const parseImageTarget = (raw: string): URL | null => {
   const target = httpsTarget(raw);
-  return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? target : null;
+  return target && ALLOWED_IMAGE_HOST.test(target.hostname) ? canonicalTarget(target) : null;
 };
 
 // Images and Reddit's MP4s, or MP4 files from X's video host.

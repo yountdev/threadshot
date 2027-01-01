@@ -338,6 +338,7 @@ test("the image proxy allows only exact URLs seen in a loaded thread", async () 
     verdicts
   );
   assert.equal(await isMastodonMediaUrl(seen, verdicts), true);
+  assert.equal(await isMastodonMediaUrl(new URL(`${seen.href}#frag`), verdicts), false);
   assert.equal(await isMastodonMediaUrl(sameHostOtherPath, verdicts), false);
   assert.equal(await isMastodonMediaUrl(videoUrl, verdicts), false);
   assert.equal(await isMastodonMediaUrl(otherHost, verdicts), false);
