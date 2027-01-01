@@ -4,12 +4,15 @@ import { test } from "node:test";
 import {
   animatedKind,
   animatedSize,
+  blitRegionIndices,
   canSaveVideoAsGif,
+  clampRect,
   frameRate,
   GIF_FRAME_MS,
   isTooLong,
   maskBounds,
   placeVideo,
+  rebaseTimestamp,
   VIDEO_GIF_MAX_FRAMES,
   VIDEO_GIF_MAX_SECONDS,
   VIDEO_GIF_PIXEL_BUDGET,
@@ -101,4 +104,89 @@ test("longer videos make GIFs at a lower frame rate, within the frame budget", (
     const frames = Math.round(seconds * frameRate("gif", [], videoGifFrameMs(seconds)));
     assert.ok(frames <= VIDEO_GIF_MAX_FRAMES, `${seconds}s gives ${frames} frames`);
   }
+});
+
+test("native GIFs on tall cards narrow to stay within the pixel budget", () => {
+  const tallCard = { width: 390, height: 900 };
+  const nativeFrames = Math.round(5 * frameRate("gif", [], GIF_FRAME_MS));
+  const maxWidth = videoGifMaxWidth(tallCard, nativeFrames);
+  const size = animatedSize("gif", tallCard, undefined, undefined, maxWidth);
+  assert.ok(size.width < 600);
+  assert.ok(size.width > 320);
+  assert.ok(size.width <= maxWidth);
+  assert.ok(size.width * size.height * nativeFrames <= VIDEO_GIF_PIXEL_BUDGET);
+
+  // Extremely tall cards stay legible at the 320px minimum width floor.
+  const veryTallCard = { width: 390, height: 4000 };
+  const maxNativeFrames = Math.round(15 * frameRate("gif", [], GIF_FRAME_MS));
+  assert.equal(videoGifMaxWidth(veryTallCard, maxNativeFrames), 320);
+  assert.equal(animatedSize("gif", veryTallCard, undefined, undefined, 320).width, 320);
+});
+
+test("shared A/V timestamp rebasing aligns samples to the video origin and skips negative samples", () => {
+  assert.equal(rebaseTimestamp(1.5, 0.5), 1);
+  assert.equal(rebaseTimestamp(0.5, 0.5), 0);
+  assert.equal(rebaseTimestamp(0.25, 0.5), null);
+  assert.equal(rebaseTimestamp(-0.01, 0), null);
+  assert.equal(rebaseTimestamp(Number.NaN, 0), null);
+  assert.equal(rebaseTimestamp(1, Number.POSITIVE_INFINITY), null);
+});
+
+test("clampRect keeps dirty regions inside the canvas bounds", () => {
+  assert.deepEqual(clampRect({ x: 10, y: 20, width: 30, height: 40 }, 100, 100), {
+    x: 10,
+    y: 20,
+    width: 30,
+    height: 40,
+  });
+  assert.deepEqual(clampRect({ x: 95, y: 90, width: 10, height: 15 }, 100, 100), {
+    x: 95,
+    y: 90,
+    width: 5,
+    height: 10,
+  });
+  assert.deepEqual(clampRect({ x: -5, y: -2, width: 10, height: 5 }, 100, 100), {
+    x: 0,
+    y: 0,
+    width: 5,
+    height: 3,
+  });
+});
+
+test("blitRegionIndices copies dirty-rect rows into the full-frame palette buffer", () => {
+  // 5x4 frame initialized to static background index 7
+  const frame = new Uint8Array(5 * 4).fill(7);
+  // 2x2 region placed at (2, 1)
+  const region = new Uint8Array([1, 2, 3, 4]);
+  blitRegionIndices(frame, 5, region, { x: 2, y: 1, width: 2, height: 2 });
+  assert.deepEqual(
+    Array.from(frame),
+    [
+      7, 7, 7, 7, 7,
+      7, 7, 1, 2, 7,
+      7, 7, 3, 4, 7,
+      7, 7, 7, 7, 7,
+    ]
+  );
+
+  // Touching the right and bottom edges (x=3, y=2, 2x2 in 5x4)
+  blitRegionIndices(frame, 5, new Uint8Array([9, 8, 6, 5]), { x: 3, y: 2, width: 2, height: 2 });
+  assert.deepEqual(
+    Array.from(frame),
+    [
+      7, 7, 7, 7, 7,
+      7, 7, 1, 2, 7,
+      7, 7, 3, 9, 8,
+      7, 7, 7, 6, 5,
+    ]
+  );
+
+  // 1x1 region at origin (0, 0)
+  blitRegionIndices(frame, 5, new Uint8Array([42]), { x: 0, y: 0, width: 1, height: 1 });
+  assert.equal(frame[0], 42);
+
+  // Empty region is a no-op
+  const snapshot = Uint8Array.from(frame);
+  blitRegionIndices(frame, 5, new Uint8Array(), { x: 1, y: 1, width: 0, height: 2 });
+  assert.deepEqual(frame, snapshot);
 });
