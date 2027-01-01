@@ -4,12 +4,7 @@
   import CaretRight from "./icons/CaretRight.svelte";
   import { SvelteMap } from "svelte/reactivity";
 
-  import {
-    BOOKMARK_ACK,
-    BOOKMARK_HANDOFF_TIMEOUT_MS,
-    BOOKMARK_MESSAGE,
-    isRedditOrigin,
-  } from "../lib/bookmarklet";
+  import { BOOKMARK_HANDOFF_TIMEOUT_MS, createBookmarkMessageHandler } from "../lib/bookmarklet";
   import { countBotComments } from "../lib/bots";
   import { credentials } from "../lib/credentials.svelte";
   import { exportFileName, hnAltText, redditAltText, xAltText } from "../lib/altText";
@@ -206,24 +201,17 @@
       errorMessage = "Timed out waiting for the thread from Reddit. Try sending it again.";
       isLoading = false;
     }, BOOKMARK_HANDOFF_TIMEOUT_MS);
-    const onMessage = (event: MessageEvent) => {
-      if (
-        !isRedditOrigin(event.origin) ||
-        event.data?.type !== BOOKMARK_MESSAGE ||
-        event.data.nonce !== bookmarkNonce ||
-        !isRawThread(event.data.data)
-      ) {
-        return;
-      }
-      window.clearTimeout(timeout);
-      // Older bookmarks send no pictures, which is fine.
-      receivedIcons = sanitizeUserIcons(event.data.users);
-      received = event.data.data;
-      event.source?.postMessage(
-        { type: BOOKMARK_ACK, nonce: bookmarkNonce },
-        { targetOrigin: event.origin }
-      );
-    };
+    const onMessage = createBookmarkMessageHandler({
+      nonce: bookmarkNonce,
+      isThread: isRawThread,
+      parseIcons: sanitizeUserIcons,
+      onThread: (thread, icons) => {
+        // Older bookmarks send no pictures, which is fine.
+        window.clearTimeout(timeout);
+        receivedIcons = icons;
+        received = thread;
+      },
+    });
     window.addEventListener("message", onMessage);
     return () => {
       window.clearTimeout(timeout);
