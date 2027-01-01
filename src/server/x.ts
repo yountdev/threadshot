@@ -58,6 +58,24 @@ interface RawCard {
   >;
 }
 
+interface RawArticleBlock {
+  text?: string;
+  type?: string;
+}
+
+interface RawArticle {
+  title?: string;
+  preview_text?: string;
+  cover_media?: {
+    media_info?: { original_img_url?: string };
+    media_url_https?: string;
+    url?: string;
+  };
+  content?: {
+    blocks?: RawArticleBlock[];
+  };
+}
+
 interface RawPost {
   __typename?: string;
   id_str: string;
@@ -79,6 +97,8 @@ interface RawPost {
   mediaDetails?: RawMedia[];
   card?: RawCard;
   poll?: Poll;
+  article?: RawArticle;
+  retweeted_status?: RawPost;
   quoted_tweet?: RawPost;
   parent?: RawPost;
   // Set on a long post, whose text X cuts short.
@@ -450,21 +470,90 @@ const pollOf = (card?: RawCard): Poll | undefined => {
   };
 };
 
+const articleCoverUrl = (article?: RawArticle | null): string | undefined => {
+  const url =
+    article?.cover_media?.media_info?.original_img_url ??
+    article?.cover_media?.media_url_https ??
+    article?.cover_media?.url;
+  return typeof url === "string" && url.startsWith("https://") ? url : undefined;
+};
+
+const articleCardOf = (article?: RawArticle | null): XLinkCard | undefined => {
+  const title = typeof article?.title === "string" ? article.title.trim() : "";
+  if (!title) {
+    return undefined;
+  }
+  return {
+    title,
+    domain: "x.com",
+    image: articleCoverUrl(article),
+  };
+};
+
+const paragraphsHtml = (text: string): string => {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return "";
+  }
+  return trimmed
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+};
+
+const articleBodyBlocks = (article?: RawArticle | null): string[] =>
+  (Array.isArray(article?.content?.blocks) ? article.content.blocks : [])
+    .map((block) => (typeof block?.text === "string" ? block.text.trim() : ""))
+    .filter(Boolean);
+
+const isBareArticleLink = (html: string): boolean => {
+  const match = /^<p>(?:<a>([^<]+)<\/a>|(https?:\/\/\S+))<\/p>$/.exec(html);
+  if (!match) {
+    return false;
+  }
+  const label = (match[1] ?? match[2] ?? "").trim();
+  return (
+    /^https?:\/\//i.test(label) ||
+    /^(?:www\.)?(?:x\.com|twitter\.com|t\.co)\/\S+/i.test(label)
+  );
+};
+
+const articleFullHtml = (article?: RawArticle | null): string | undefined => {
+  const blocks = articleBodyBlocks(article);
+  if (!blocks.length) {
+    return undefined;
+  }
+  const bodyText = blocks.join("\n\n");
+  const previewText = typeof article?.preview_text === "string" ? article.preview_text.trim() : "";
+  if (Array.from(bodyText).length <= Array.from(previewText).length) {
+    return undefined;
+  }
+  return blocks.map(paragraphsHtml).join("");
+};
+
 // A quote shows no quote of its own, and no parent: only the main post and the
 // posts above it in the thread carry one.
 type Level = "main" | "parent" | "quote";
 
 const toPost = (raw: RawPost, level: Level = "main"): XPost => {
   const poll = raw.poll ?? pollOf(raw.card);
-  const card = poll ? undefined : cardOf(raw.card);
+  const card = poll ? undefined : (cardOf(raw.card) ?? articleCardOf(raw.article));
   const note = raw.note ?? noteOf(raw.birdwatch_pivot?.subtitle);
   const parsedTime = Date.parse(raw.created_at);
+  const baseHtml = postHtml(raw, card ? raw.card?.url : undefined);
+  const html =
+    raw.article && (!baseHtml || isBareArticleLink(baseHtml))
+      ? paragraphsHtml(typeof raw.article.preview_text === "string" ? raw.article.preview_text : "")
+      : baseHtml;
+  const fullHtml =
+    (raw.full && postHtml({ ...raw, ...raw.full }, card ? raw.card?.url : undefined, true)) ||
+    articleFullHtml(raw.article);
   return {
     id: raw.id_str,
     author: authorOf(raw.user),
     createdUtc: Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : 0,
-    html: postHtml(raw, card ? raw.card?.url : undefined),
-    fullHtml: raw.full && postHtml({ ...raw, ...raw.full }, card ? raw.card?.url : undefined, true),
+    html,
+    fullHtml,
     likes: raw.favorite_count ?? 0,
     replies: raw.conversation_count ?? raw.reply_count ?? 0,
     reposts: raw.retweet_count,
@@ -720,8 +809,24 @@ const entitiesOf = (text: string, facets: FxFacet[]): RawPost["entities"] => {
 const isLongerText = (full: string, truncated: string) =>
   Array.from(unescapeHtml(full)).length > Array.from(unescapeHtml(truncated)).length;
 
-// Best effort: without it, a long post keeps X's cut-short text.
-const fetchFullText = async (post: RawPost): Promise<FullText | undefined> => {
+// Best effort: without it, a long post keeps X's cut-short text and an
+// article stub keeps its syndication preview.
+const mergeArticle = (base: RawArticle, fetched: RawArticle): RawArticle => ({
+  title: typeof base.title === "string" && base.title.trim() ? base.title : fetched.title,
+  preview_text:
+    typeof base.preview_text === "string" && base.preview_text.trim()
+      ? base.preview_text
+      : fetched.preview_text,
+  cover_media: articleCoverUrl(base) ? base.cover_media : fetched.cover_media,
+  content: articleBodyBlocks(fetched).length ? fetched.content : base.content,
+});
+
+const addFullText = async (post?: RawPost) => {
+  const needFull = Boolean(post?.note_tweet);
+  const needArticle = Boolean(post?.article && articleBodyBlocks(post.article).length === 0);
+  if (!post || (!needFull && !needArticle)) {
+    return;
+  }
   try {
     const res = await fetch(FULL_TEXT_URL + post.id_str, {
       headers: JSON_HEADERS,
@@ -734,25 +839,24 @@ const fetchFullText = async (post: RawPost): Promise<FullText | undefined> => {
     const body = await readUpstreamJson<{
       tweet?: {
         raw_text?: { text?: unknown; display_text_range?: Indices; facets?: unknown };
+        article?: RawArticle | null;
       };
     }>(res, { maxBytes: MAX_X_JSON_BYTES });
-    const raw = body?.tweet?.raw_text;
-    if (typeof raw?.text !== "string" || !isLongerText(raw.text, post.text)) {
-      return undefined;
+    if (needFull) {
+      const raw = body?.tweet?.raw_text;
+      if (typeof raw?.text === "string" && isLongerText(raw.text, post.text)) {
+        post.full = {
+          text: raw.text,
+          display_text_range: raw.display_text_range,
+          entities: entitiesOf(raw.text, Array.isArray(raw.facets) ? raw.facets : []),
+        };
+      }
     }
-    return {
-      text: raw.text,
-      display_text_range: raw.display_text_range,
-      entities: entitiesOf(raw.text, Array.isArray(raw.facets) ? raw.facets : []),
-    };
+    if (needArticle && post.article && body?.tweet?.article) {
+      post.article = mergeArticle(post.article, body?.tweet.article);
+    }
   } catch {
-    return undefined;
-  }
-};
-
-const addFullText = async (post?: RawPost) => {
-  if (post?.note_tweet) {
-    post.full = await fetchFullText(post);
+    // Best effort: keep syndication's truncated text or article stub.
   }
 };
 
@@ -789,7 +893,13 @@ export const MAX_ANCESTORS = 3;
 // version X sent is still good enough to show.
 export const fetchXPost = async (id: string): Promise<XPost> => {
   const ctx: FetchContext = { noteTriedForMain: false };
-  const data = await fetchRaw(id, ctx, true);
+  const fetched = await fetchRaw(id, ctx, true);
+  // A link to a retweet shows the post that was retweeted (single hop).
+  const retweeted = fetched.retweeted_status;
+  const data =
+    isValidRawPost(retweeted) && retweeted.id_str !== fetched.id_str
+      ? await fetchRaw(retweeted.id_str, ctx).catch(() => retweeted)
+      : fetched;
   const reload = (post?: RawPost) =>
     isValidRawPost(post) ? fetchRaw(post.id_str, ctx).catch(() => post) : undefined;
   // Each loaded parent arrives with its own parent, so the thread is walked
@@ -861,15 +971,18 @@ interface FxStatus {
   quote?: FxStatus;
   card?: { url?: string; title?: string; domain?: string; image?: { url?: string } } | null;
   poll?: FxPoll | null;
+  article?: RawArticle | null;
+  retweeted_status?: FxStatus | null;
   community_note?: RawNote | null;
 }
 
 // A post from FxTwitter's /status route: its reply target is a screen name
 // and an id, and its card is only a type.
-type FxTweet = Omit<FxStatus, "replying_to" | "card" | "quote"> & {
+type FxTweet = Omit<FxStatus, "replying_to" | "card" | "quote" | "retweeted_status"> & {
   replying_to?: string | null;
   replying_to_status?: string;
   quote?: FxTweet;
+  retweeted_status?: FxTweet | null;
 };
 
 const statusOfFxTweet = (tweet: FxTweet | undefined): FxStatus | undefined =>
@@ -878,6 +991,8 @@ const statusOfFxTweet = (tweet: FxTweet | undefined): FxStatus | undefined =>
     replying_to: tweet.replying_to ? { screen_name: tweet.replying_to, status: tweet.replying_to_status } : null,
     quote: statusOfFxTweet(tweet.quote),
     card: null,
+    quote: tweet.quote ? statusOfFxTweet(tweet.quote) : undefined,
+    retweeted_status: tweet.retweeted_status ? statusOfFxTweet(tweet.retweeted_status) : undefined,
   };
 
 const normalizeFxPhotoUrl = (raw?: string): string | undefined => {
@@ -956,9 +1071,14 @@ const pollOfFx = (poll: FxStatus["poll"]): Poll | undefined => {
 // turned into HTML the same way. Its leading @mentions fall outside the
 // displayed range, as on X.
 const rawOfFx = (status: FxStatus): RawPost | undefined => {
-  const text = status.raw_text?.text;
+  const text =
+    typeof status.raw_text?.text === "string"
+      ? status.raw_text.text
+      : status.article || status.retweeted_status
+        ? ""
+        : undefined;
   const { author } = status;
-  if (!status.id || typeof text !== "string" || !author?.screen_name) {
+  if (!status.id || text === undefined || !author?.screen_name) {
     return undefined;
   }
   const verifiedType = author.verification?.type;
@@ -989,6 +1109,8 @@ const rawOfFx = (status: FxStatus): RawPost | undefined => {
     parentId: status.replying_to?.status,
     card: cardOfFx(status.card),
     poll: pollOfFx(status.poll),
+    article: status.article ?? undefined,
+    retweeted_status: status.retweeted_status ? rawOfFx(status.retweeted_status) : undefined,
     quoted_tweet: status.quote ? rawOfFx(status.quote) : undefined,
     note: noteOf(status.community_note),
     mediaDetails: (status.media?.all ?? []).flatMap((item): RawMedia[] => {
