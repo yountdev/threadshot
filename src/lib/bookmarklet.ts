@@ -54,7 +54,7 @@ export const sendBookmarkAck = (
 
 export const createBookmarkMessageHandler = <TThread, TIcons>({
   nonce,
-  isOriginAllowed = (origin) => REDDIT_ORIGINS.has(origin),
+  isOriginAllowed = isRedditOrigin,
   isThread,
   parseIcons,
   onThread,

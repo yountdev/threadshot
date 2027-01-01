@@ -30,12 +30,16 @@ export const isRawThread = (value: unknown): value is RawThread => {
   }
   const [post, comments] = value as Array<{
     kind?: string;
-    data?: { children?: Array<{ kind?: string }> };
+    data?: { children?: Array<{ kind?: string; data?: unknown }> };
   }>;
+  const submission = post?.data?.children?.[0];
   return (
     post?.kind === "Listing" &&
     Array.isArray(post.data?.children) &&
-    post.data.children[0]?.kind === "t3" &&
+    submission?.kind === "t3" &&
+    typeof submission.data === "object" &&
+    submission.data !== null &&
+    !Array.isArray(submission.data) &&
     comments?.kind === "Listing" &&
     Array.isArray(comments.data?.children)
   );

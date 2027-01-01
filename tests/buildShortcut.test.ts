@@ -162,7 +162,7 @@ test("Reddit Safari script fetches sr_detail=1, batches author icons up to 500, 
       return new Response(JSON.stringify(rawThread), { status: 200 });
     }
     // First batch succeeds; second batch fails with 500 to verify fault tolerance.
-    if (requestedUrls.filter((u) => u.startsWith("/api/user_data_by_account_ids.json")).length === 1) {
+    if (requestedUrls.filter((entry) => entry.startsWith("/api/user_data_by_account_ids.json")).length === 1) {
       return new Response(
         JSON.stringify({
           t2_op: { profile_img: "https://styles.redditmedia.com/op.png?a=1&amp;b=2" },

@@ -53,18 +53,19 @@ test("focusFirst focuses the chosen candidate and ignores later ones", () => {
 });
 
 test("restoreFocus waits for DOM update before resolving lazy candidates", async () => {
-  let mounted: ReturnType<typeof makeTarget> | null = null;
+  const mounted = makeTarget("mounted");
+  let current: ReturnType<typeof makeTarget> | null = null;
   const fallback = makeTarget("fallback");
 
   const target = await restoreFocus(
-    [() => mounted, fallback],
+    [() => current, fallback],
     async () => {
-      mounted = makeTarget("mounted");
+      current = mounted;
     }
   );
 
   assert.equal(target, mounted);
-  assert.equal(mounted?.focused, 1);
+  assert.equal(mounted.focused, 1);
   assert.equal(fallback.focused, 0);
 });
 

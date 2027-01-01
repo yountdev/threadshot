@@ -23,7 +23,7 @@ const encodeJson = (value: unknown, gzip = true) => {
 };
 
 const thread = [
-  { kind: "Listing", data: { children: [{ kind: "t3" }] } },
+  { kind: "Listing", data: { children: [{ kind: "t3", data: { id: "abc123" } }] } },
   { kind: "Listing", data: { children: [] } },
 ];
 
@@ -74,6 +74,8 @@ test("decodeThread defaults invalid or missing users fields to {}", async () => 
 });
 
 test("decodeThread rejects non-thread payloads", async () => {
+  const missingPost = [{ kind: "Listing", data: { children: [{ kind: "t3" }] } }, thread[1]];
+  await assert.rejects(() => decodeThread(encodeJson(missingPost)), /Not a Reddit thread/);
   await assert.rejects(
     () => decodeThread(encodeJson({ data: { not: "a thread" }, users: {} })),
     /Not a Reddit thread/
