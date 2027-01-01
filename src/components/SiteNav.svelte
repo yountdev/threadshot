@@ -11,6 +11,7 @@
   let isMenuOpen = $state(false);
   let menuButton = $state<HTMLButtonElement>();
   let path = $state("");
+  let sheetAttempt = $state(0);
 
   onMount(() => {
     path = location.pathname;
@@ -101,7 +102,40 @@
 </nav>
 
 {#if account.isSheetOpen}
-  {#await import("./account/SignInSheet.svelte") then { default: SignInSheet }}
-    <SignInSheet />
-  {/await}
+  {#key sheetAttempt}
+    {#await import("./account/SignInSheet.svelte") then { default: SignInSheet }}
+      <SignInSheet />
+    {:catch}
+      <dialog
+        {@attach (dialog) => dialog.showModal()}
+        class="panel m-auto w-[calc(100%-2rem)] max-w-md overscroll-contain p-0 backdrop:bg-black/60"
+        aria-labelledby="sign-in-error-title"
+        oncancel={(event) => {
+          event.preventDefault();
+          account.closeSheet();
+        }}
+        onclose={account.closeSheet}
+      >
+        <div class="flex flex-col gap-5 p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 id="sign-in-error-title" class="heading text-xl">Sign in</h2>
+            <button class="btn-icon -my-2 -mr-2" aria-label="Close" onclick={account.closeSheet} type="button">
+              <Close size={22} aria-hidden="true" />
+            </button>
+          </div>
+          <p class="-mt-2 text-ink-2">
+            Couldn't load the sign-in dialog. Check your connection and try again.
+          </p>
+          <div class="flex flex-wrap gap-3">
+            <button class="btn btn-primary" onclick={() => (sheetAttempt += 1)} type="button">
+              Try again
+            </button>
+            <button class="btn btn-secondary" onclick={account.closeSheet} type="button">
+              Close
+            </button>
+          </div>
+        </div>
+      </dialog>
+    {/await}
+  {/key}
 {/if}

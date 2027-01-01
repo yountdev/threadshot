@@ -39,6 +39,7 @@
     type UserIcons,
   } from "../lib/redditData";
   import { decodeStyle } from "../lib/styleCode";
+  import { sanitizeHtml } from "../lib/sanitizeHtml";
   import { thumbnailFromBlob } from "../lib/thumbnail";
   import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
   import { sampleXPost } from "../lib/sampleXPost";
@@ -313,7 +314,7 @@
 
   $effect(() => {
     if (xPost && !isXSample && !isBskySample && !isMastodonSample) {
-      const text = textOf(xPost.html).trim();
+      const text = textOf(sanitizeHtml(xPost.html)).trim();
       editor.post = {
         sourceUrl: isBsky
           ? bskyPostUrl(xPost.author.handle, xPost.id)
