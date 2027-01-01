@@ -24,10 +24,13 @@ const applyAllMigrations = (hooks?: Record<string, (db: DatabaseSync) => void>) 
 const addUser = (db: DatabaseSync, id: string) =>
   db.prepare("INSERT INTO users (id, created_at) VALUES (?, 1000)").run(id);
 
-test("all migrations from 0001 through 0013 apply cleanly on an empty database with foreign keys enabled", () => {
+test("all migrations apply cleanly with unique monotonic prefixes on an empty database with foreign keys enabled", () => {
   const files = migrationFiles();
   assert.equal(files[0], "0001_accounts.sql");
-  assert.equal(files.at(-1), "0013_history_search_platforms.sql");
+  const prefixes = files.map((file) => Number.parseInt(file.slice(0, 4), 10));
+  for (let i = 0; i < prefixes.length; i++) {
+    assert.equal(prefixes[i], i + 1, `expected contiguous prefix ${String(i + 1).padStart(4, "0")} for ${files[i]}`);
+  }
   const db = applyAllMigrations();
   const fk = db.prepare("PRAGMA foreign_keys").get() as { foreign_keys: number };
   assert.equal(fk.foreign_keys, 1);

@@ -13,7 +13,11 @@ export const PUT: APIRoute = async (context) => {
   if ((await limitVisitor("ACCOUNT_LIMIT", context, `settings:${auth.userId}`)) > 0) {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
-  const settings = sanitizedSettingsJson((await readJson(context.request)).settings);
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const settings = sanitizedSettingsJson(body.settings);
   if (!settings) {
     return fail(400, "Those settings can't be saved.");
   }

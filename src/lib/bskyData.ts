@@ -1,6 +1,6 @@
 import type { BskyThread } from "../types/bsky";
 import { fetchChecked } from "./apiFetch.ts";
-import { cleanedXPost, isXThread } from "./xData.ts";
+import { isXThread } from "./xData.ts";
 
 // "alice.bsky.social/3kxyz…", as the editor's address carries a post.
 const parseBskyRef = (ref: string): { actor: string; rkey: string } | null => {
@@ -16,11 +16,10 @@ export const fetchBskyThread = async (ref: string, signal?: AbortSignal): Promis
   if (!target) {
     throw new Error("That does not look like a link to a post on Bluesky.");
   }
-  const thread = await fetchChecked(
+  return fetchChecked(
     `/api/bsky?${new URLSearchParams(target)}`,
     isXThread,
     "Bluesky sent a post this app can't read.",
     signal
   );
-  return { post: cleanedXPost(thread.post), replies: thread.replies.map(cleanedXPost) };
 };

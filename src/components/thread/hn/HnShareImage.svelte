@@ -1,14 +1,15 @@
 <script lang="ts">
-  import ArrowUp from "phosphor-svelte/lib/ArrowUp";
-  import ChatCircle from "phosphor-svelte/lib/ChatCircle";
-  import Clock from "phosphor-svelte/lib/Clock";
+  import ArrowUp from "../../icons/ArrowUp.svelte";
+  import ChatCircle from "../../icons/ChatCircle.svelte";
+  import Clock from "../../icons/Clock.svelte";
 
-  import { applyCensoring } from "../../../lib/censorText";
+  import { censorSafeHtml } from "../../../lib/censorText";
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
   import { CARD_WIDTH } from "../../../lib/frame";
   import { hnSite, shownHnComments } from "../../../lib/hnData";
   import { pickEntries, type PickNode } from "../../../lib/pickComments";
+  import { sanitizeHtml, type SanitizedHtml } from "../../../lib/sanitizeHtml";
   import { wrapLeadText } from "../../../lib/splitPost";
   import type { HnComment as HnCommentData, HnThread } from "../../../types/hn";
   import MoreMarker from "../pick/MoreMarker.svelte";
@@ -35,18 +36,18 @@
   const isPostLast = $derived((picks ?? shownComments).length === 0);
 
   // Anything but "full" leaves the whole body showing until a snippet is chosen.
-  const bodyHtml = $derived.by(() => {
+  const bodyHtml: SanitizedHtml = $derived.by(() => {
     if (editor.postBody === "off") {
-      return "";
+      return sanitizeHtml("");
     }
     const html = wrapLeadText((editor.postBody === "snippet" && editor.bodySnippet) || story.html || "");
     return html
-      ? applyCensoring(html, {
+      ? censorSafeHtml(sanitizeHtml(html), {
           subreddits: false,
           usernames: editor.isCensorUsernames,
           style: editor.redactStyle,
         })
-      : "";
+      : sanitizeHtml("");
   });
 </script>
 
@@ -77,7 +78,7 @@
 
     {#if bodyHtml}
       <div class="md mt-3 text-base leading-[22px]" data-post-body>
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by fetchHnThread and snippetFromSelection -->
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by sanitizeHtml -->
         {@html bodyHtml}
       </div>
     {/if}
@@ -87,17 +88,17 @@
     >
       {#if story.type !== "job"}
         <span class="inline-flex items-center gap-1">
-          <span class="text-ap-up"><ArrowUp size={15} weight="bold" aria-hidden="true" /></span>
+          <span class="text-ap-up"><ArrowUp size={15} aria-hidden="true" /></span>
           {formatCount(story.score)}
         </span>
         <span class="inline-flex items-center gap-1">
-          <ChatCircle size={15} weight="bold" aria-hidden="true" />
+          <ChatCircle size={15} aria-hidden="true" />
           {formatCount(story.comments)}
         </span>
       {/if}
       {#if timestamp}
         <span class="inline-flex items-center gap-1 whitespace-nowrap">
-          <Clock size={15} weight="bold" aria-hidden="true" />
+          <Clock size={15} aria-hidden="true" />
           {timestamp}
         </span>
       {/if}

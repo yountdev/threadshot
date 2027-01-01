@@ -101,6 +101,9 @@ export const PATCH: APIRoute = async (context) => {
     return fail(429, "Too many changes at once. Try again in a minute.");
   }
   const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
   if (typeof body.historyEnabled === "boolean") {
     try {
       await auth.db

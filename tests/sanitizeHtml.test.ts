@@ -16,7 +16,7 @@ import {
 import { shownComments, shownXReplies } from "../src/lib/shownThread.ts";
 import { STYLE_DEFAULTS } from "../src/lib/styleCode.ts";
 import type { HnComment, HnThread } from "../src/types/hn.ts";
-import type { XPost } from "../types/x.ts";
+import type { XPost } from "../src/types/x.ts";
 
 const altOptions: AltOptions = {
   isCensorUsernames: false,
@@ -126,6 +126,7 @@ test("1,500-comment Hacker News thread sanitizes only visible story and comments
   const thread: HnThread = {
     story: {
       id: 1,
+      type: "story",
       title: "Show HN: Large discussion",
       by: "author",
       time: 1000,
@@ -143,13 +144,13 @@ test("1,500-comment Hacker News thread sanitizes only visible story and comments
   const visibleTop = shownHnComments(thread, {
     showComments: true,
     commentSort: "best",
-    topLevelComments: STYLE_DEFAULTS.topLevelComments,
+    topLevelComments: Number(STYLE_DEFAULTS.topLevelComments),
   });
 
   const renderVisible = (node: HnComment, level: number) => {
     sanitizeHtml(node.html);
-    if (level < STYLE_DEFAULTS.replyDepth) {
-      for (const reply of node.replies.slice(0, STYLE_DEFAULTS.commentReplies)) {
+    if (level < Number(STYLE_DEFAULTS.replyDepth)) {
+      for (const reply of node.replies.slice(0, Number(STYLE_DEFAULTS.commentReplies))) {
         renderVisible(reply, level + 1);
       }
     }
@@ -178,7 +179,7 @@ test("Bluesky and Mastodon threads with showXReplies=false invoke 0 sanitize cal
 
   const makePost = (id: string, text: string): XPost => ({
     id,
-    author: { name: `User ${id}`, handle: `user${id}.bsky.social`, isSquare: false },
+    author: { name: `User ${id}`, handle: `user${id}.bsky.social`, isSquare: false, verified: null },
     createdUtc: 1000,
     html: `<p>${text}</p>`,
     likes: 10,
@@ -310,7 +311,7 @@ test("altText strips script tags even in non-DOM environments", () => {
   clearSanitizeCache();
   const post: XPost = {
     id: "xss-1",
-    author: { name: "Alice", handle: "alice", isSquare: false },
+    author: { name: "Alice", handle: "alice", isSquare: false, verified: null },
     createdUtc: 0,
     html: '<p>Safe text</p><script>alert("xss")</script>',
     likes: 0,

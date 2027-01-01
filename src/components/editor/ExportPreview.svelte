@@ -1,7 +1,7 @@
 <script lang="ts">
-  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
-  import CaretRight from "phosphor-svelte/lib/CaretRight";
-  import Export from "phosphor-svelte/lib/Export";
+  import CaretLeft from "../icons/CaretLeft.svelte";
+  import CaretRight from "../icons/CaretRight.svelte";
+  import Export from "../icons/Export.svelte";
 
   import { editor } from "../../lib/editor.svelte";
   import {
@@ -143,7 +143,7 @@
             onclick={() => goTo(currentIndex - 1)}
             type="button"
           >
-            <CaretLeft size={16} weight="bold" aria-hidden="true" />
+            <CaretLeft size={16} aria-hidden="true" />
             Previous
           </button>
           <p class="text-sm font-medium text-ink-2 tabular-nums" aria-live="polite">
@@ -157,7 +157,7 @@
             type="button"
           >
             Next
-            <CaretRight size={16} weight="bold" aria-hidden="true" />
+            <CaretRight size={16} aria-hidden="true" />
           </button>
         </div>
         <p class="text-center text-sm text-ink-2">
@@ -178,7 +178,7 @@
       {/if}
       {#if canShareFile(...editor.exported.files)}
         <button class="btn btn-primary" onclick={editor.shareExported} type="button">
-          <Export size={20} weight="bold" aria-hidden="true" />
+          <Export size={20} aria-hidden="true" />
           {isVideo ? "Share video" : count > 1 ? `Share ${count} images` : "Share image"}
         </button>
       {/if}

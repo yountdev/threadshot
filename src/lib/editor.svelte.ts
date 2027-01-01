@@ -1,4 +1,4 @@
-import { createContext, destroyContext, domToBlob, domToCanvas, type Context } from "modern-screenshot";
+import type { Context } from "modern-screenshot";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -528,6 +528,7 @@ class EditorState {
       return thumbnailFromBlob(blob);
     }
     const node = this.findPreview();
+    const { domToCanvas } = await import("modern-screenshot");
     return thumbnailFrom(await domToCanvas(node, captureOptions(node, 240 / node.offsetWidth)));
   };
 
@@ -570,6 +571,7 @@ class EditorState {
       exportScale(width, Number(node.dataset.exportWidth) || undefined)
     );
     const scale = fit ? fit(width, height, baseScale) : baseScale;
+    const { domToBlob } = await import("modern-screenshot");
     if (context) {
       context.node = node;
       context.width = width;
@@ -617,8 +619,10 @@ class EditorState {
     this.capturingPhotos = keys.length;
     await this.holdPreview();
     let context: Context<HTMLElement> | null = null;
+    let screenshot: typeof import("modern-screenshot") | null = null;
     try {
-      context = await createContext(node, captureOptions(node, 1));
+      screenshot = await import("modern-screenshot");
+      context = await screenshot.createContext(node, captureOptions(node, 1));
       for (const [index, key] of keys.entries()) {
         this.hiddenMedia = [...hidden, ...keys.filter((other) => other !== key)];
         this.photoPart = index;
@@ -626,8 +630,8 @@ class EditorState {
         blobs.push(await this.capturePng(fit, context));
       }
     } finally {
-      if (context) {
-        destroyContext(context);
+      if (context && screenshot) {
+        screenshot.destroyContext(context);
       }
       this.hiddenMedia = hidden;
       this.photoPart = 0;
@@ -646,13 +650,15 @@ class EditorState {
     await this.holdPreview();
     const blobs: Blob[] = [];
     let context: Context<HTMLElement> | null = null;
+    let screenshot: typeof import("modern-screenshot") | null = null;
     try {
       // Planned again from the preview as it is now, in case it changed since.
       const plan = this.splitText && this.canSplit ? planSplit(node, this.splitLimit) : null;
       if (!plan) {
         return [await this.capturePng(fit)];
       }
-      context = await createContext(node, captureOptions(node, 1));
+      screenshot = await import("modern-screenshot");
+      context = await screenshot.createContext(node, captureOptions(node, 1));
       for (const index of plan.groups.keys()) {
         const restore = showPart(node, plan, index);
         try {
@@ -663,8 +669,8 @@ class EditorState {
         }
       }
     } finally {
-      if (context) {
-        destroyContext(context);
+      if (context && screenshot) {
+        screenshot.destroyContext(context);
       }
       await this.settle();
       this.isCapturingParts = false;

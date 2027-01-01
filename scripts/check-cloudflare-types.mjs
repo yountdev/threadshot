@@ -35,6 +35,7 @@ const diagnostics = targets.flatMap((file) => {
 });
 
 if (diagnostics.length > 0) {
+  /** @type {ts.FormatDiagnosticsHost} */
   const host = {
     getCurrentDirectory: () => root,
     getCanonicalFileName: (fileName) => fileName,
@@ -44,4 +45,6 @@ if (diagnostics.length > 0) {
   process.exit(1);
 }
 
-console.log(`Cloudflare declaration check passed (${targets.map((f) => path.relative(root, f)).join(", ")}).`);
+console.log(
+  `Cloudflare declaration check passed (${targets.map((file) => path.relative(root, file)).join(", ")}).`
+);

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { QuotaStore } from "../src/server/exportQuota.ts";
 import { isSameOrigin, isSameOriginGet, isSameOriginRequest } from "../src/server/sameOrigin.ts";
 import type { CleanupCursor } from "../src/server/thumbnailCleanup.ts";
 
@@ -9,7 +8,6 @@ import type { CleanupCursor } from "../src/server/thumbnailCleanup.ts";
 // KVNamespace rather than degrading to `any`.
 type IsAny<T> = 0 extends 1 & T ? true : false;
 const limitsIsAny: IsAny<Cloudflare.Env["LIMITS"]> = false;
-const assertQuotaStoreAssignable = (kv: Cloudflare.Env["LIMITS"]): QuotaStore => kv;
 const assertCleanupCursorAssignable = (kv: Cloudflare.Env["LIMITS"]): CleanupCursor => kv;
 
 const url = new URL("https://threadshot.app/api/reddit");
@@ -19,7 +17,6 @@ const requestOf = (headers: HeadersInit = {}, method = "GET") =>
 
 test("isSameOrigin allows the page's own Origin and refuses a missing or foreign one", () => {
   assert.equal(limitsIsAny, false);
-  assert.equal(typeof assertQuotaStoreAssignable, "function");
   assert.equal(typeof assertCleanupCursorAssignable, "function");
 
   assert.equal(isSameOrigin(requestOf({ origin: "https://threadshot.app" }), url), true);

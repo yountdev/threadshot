@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
+  import Check from "../../icons/Check.svelte";
 
   import { editor } from "../../../lib/editor.svelte";
 
@@ -19,5 +19,5 @@
   ]}
   onclick={() => editor.togglePick(id)}
 >
-  <Check size={12} weight="bold" aria-hidden="true" />
+  <Check size={12} aria-hidden="true" />
 </button>

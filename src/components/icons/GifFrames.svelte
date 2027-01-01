@@ -7,6 +7,7 @@
     ...rest
   }: { size?: number | string; weight?: "regular" | "bold"; [key: string]: unknown } = $props();
   const stroke = $derived(weight === "bold" ? 24 : 16);
+  const isDecorative = $derived(rest["aria-label"] == null && rest["aria-labelledby"] == null);
 </script>
 
 <svg
@@ -19,6 +20,7 @@
   stroke-linecap="round"
   stroke-linejoin="round"
   stroke-width={stroke}
+  aria-hidden={isDecorative ? "true" : undefined}
   {...rest}
 >
   <rect x="16" y="104" width="144" height="120" rx="12" />

@@ -78,7 +78,11 @@ export const POST: APIRoute = async (context) => {
   if ((await limitVisitor("HISTORY_LIMIT", context, auth.userId)) > 0) {
     return fail(429, "Too many exports at once. Try again in a minute.");
   }
-  const entry = cleanExportEntry(await readJson(context.request));
+  const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
+  const entry = cleanExportEntry(body);
   if (!entry) {
     return fail(400, "That export can't be saved.");
   }

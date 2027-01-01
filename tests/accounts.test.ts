@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 
 import {
+  HOST_SESSION_COOKIE,
+  SESSION_COOKIE,
+  hmacSha256Hex,
+  sha256Hex,
+} from "../src/server/authCore.ts";
+import { createSqliteD1, createTestContext } from "./helpers/authHarness.ts";
+import { installSrcModuleHooks, resetTestEnv, testEnv } from "./helpers/workerHarness.ts";
+
+installSrcModuleHooks();
+
+const {
   authLimited,
   clearSessionCookies,
   currentUserId,
@@ -22,17 +33,12 @@ import {
   startSession,
   takeChallenge,
   turnstileSiteKey,
-} from "../src/server/accounts.ts";
-import {
-  CHALLENGE_SECONDS,
-  HOST_SESSION_COOKIE,
-  SESSION_COOKIE,
-  hmacSha256Hex,
-  sha256Hex,
-} from "../src/server/authCore.ts";
-import { limitVisitor, visitorOf } from "../src/server/edge.ts";
-import { setEnvForTests } from "../src/server/workerEnv.ts";
-import { createSqliteD1, createTestContext } from "./helpers/authHarness.ts";
+} = await import("../src/server/accounts.ts");
+const { limitVisitor, visitorOf } = await import("../src/server/edge.ts");
+
+afterEach(() => {
+  resetTestEnv();
+});
 
 const NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
 
@@ -139,22 +145,23 @@ test("session cookies use __Host- prefix on HTTPS and plain cookie on HTTP", () 
 
 test("startSession, currentUserId, otherSessionsStatement, and endSession manage D1 sessions", async () => {
   const harness = createSqliteD1();
+  const now = Date.now();
   try {
     seedUser(harness, "u-1");
     // Insert an expired session and another live session.
     harness.sqlite
       .prepare("INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .run(await sha256Hex("expired-tok"), "u-1", NOW - 10_000, NOW - 1);
+      .run(await sha256Hex("expired-tok"), "u-1", now - 10_000, now - 1);
     harness.sqlite
       .prepare("INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .run(await sha256Hex("other-browser-tok"), "u-1", NOW - 5_000, NOW + 100_000);
+      .run(await sha256Hex("other-browser-tok"), "u-1", now - 5_000, now + 100_000);
 
     const { context, cookieStore } = createTestContext({ url: "https://threadshot.app/api/auth/login-verify" });
-    await startSession(harness.db, context, "u-1", NOW);
+    await startSession(harness.db, context, "u-1");
 
     const activeToken = cookieStore.get(HOST_SESSION_COOKIE);
     assert.ok(activeToken);
-    assert.equal(await currentUserId(harness.db, context, NOW), "u-1");
+    assert.equal(await currentUserId(harness.db, context), "u-1");
 
     // Expired session was pruned; other browser + new session remain.
     const rowsBefore = harness.sqlite.prepare("SELECT id FROM sessions WHERE user_id = 'u-1'").all() as {
@@ -172,8 +179,9 @@ test("startSession, currentUserId, otherSessionsStatement, and endSession manage
       [await sha256Hex(activeToken)]
     );
 
-    // Expired check returns null once past expires_at.
-    assert.equal(await currentUserId(harness.db, context, NOW + 61 * 24 * 60 * 60 * 1000), null);
+    // Expiring the session row causes currentUserId to return null.
+    harness.sqlite.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = 'u-1'").run(now - 1);
+    assert.equal(await currentUserId(harness.db, context), null);
 
     // End current session deletes row and clears cookies.
     await endSession(harness.db, context);
@@ -187,37 +195,36 @@ test("startSession, currentUserId, otherSessionsStatement, and endSession manage
 
 test("saveChallenge and takeChallenge enforce single-use consumption and expiry", async () => {
   const harness = createSqliteD1();
+  const now = Date.now();
   try {
     // Seed an already-expired challenge that saveChallenge should clean up.
     harness.sqlite
       .prepare(
         "INSERT INTO auth_challenges (id, challenge, kind, user_id, expires_at) VALUES (?, ?, ?, ?, ?)"
       )
-      .run("stale-id", "stale-challenge", "login", null, NOW - 1);
+      .run("stale-id", "stale-challenge", "login", null, now - 1);
 
-    const id = await saveChallenge(harness.db, "fresh-challenge", "register", "u-new", NOW);
+    const id = await saveChallenge(harness.db, "fresh-challenge", "register", "u-new");
     const staleRow = harness.sqlite.prepare("SELECT id FROM auth_challenges WHERE id = 'stale-id'").get();
     assert.equal(staleRow, undefined);
 
     // Non-string id returns null.
-    assert.equal(await takeChallenge(harness.db, 123, NOW), null);
+    assert.equal(await takeChallenge(harness.db, 123), null);
 
     // First take succeeds and deletes the challenge.
-    const taken = await takeChallenge(harness.db, id, NOW + 1000);
+    const taken = await takeChallenge(harness.db, id);
     assert.ok(taken);
     assert.equal(taken.challenge, "fresh-challenge");
     assert.equal(taken.kind, "register");
     assert.equal(taken.user_id, "u-new");
 
     // Second take returns null (single-use).
-    assert.equal(await takeChallenge(harness.db, id, NOW + 1000), null);
+    assert.equal(await takeChallenge(harness.db, id), null);
 
     // Expired challenge is deleted and returns null.
-    const expiredId = await saveChallenge(harness.db, "will-expire", "login", null, NOW);
-    assert.equal(
-      await takeChallenge(harness.db, expiredId, NOW + CHALLENGE_SECONDS * 1000),
-      null
-    );
+    const expiredId = await saveChallenge(harness.db, "will-expire", "login", null);
+    harness.sqlite.prepare("UPDATE auth_challenges SET expires_at = ? WHERE id = ?").run(now - 1, expiredId);
+    assert.equal(await takeChallenge(harness.db, expiredId), null);
     const remaining = harness.sqlite.prepare("SELECT id FROM auth_challenges WHERE id = ?").get(expiredId);
     assert.equal(remaining, undefined);
   } finally {
@@ -231,16 +238,20 @@ test("recoveryCodeLookupHashes and recoveryCodeStatements use HMAC when key is s
     seedUser(harness, "u-rec");
     const key = "recovery-secret-key";
 
-    const keyedHashes = await recoveryCodeLookupHashes("ABCDE-23456", key);
+    testEnv.RECOVERY_CODE_KEY = key;
+    const keyedHashes = await recoveryCodeLookupHashes("ABCDE-23456");
     assert.deepEqual(keyedHashes, [
       await hmacSha256Hex(key, "ABCDE-23456"),
       await sha256Hex("ABCDE-23456"),
     ]);
-    assert.deepEqual(await recoveryCodeLookupHashes("ABCDE-23456", null), [
+
+    delete testEnv.RECOVERY_CODE_KEY;
+    assert.deepEqual(await recoveryCodeLookupHashes("ABCDE-23456"), [
       await sha256Hex("ABCDE-23456"),
     ]);
 
-    const { codes, statements } = await recoveryCodeStatements(harness.db, "u-rec", key);
+    testEnv.RECOVERY_CODE_KEY = key;
+    const { codes, statements } = await recoveryCodeStatements(harness.db, "u-rec");
     await harness.db.batch(statements);
     assert.equal(codes.length, 10);
 
@@ -257,56 +268,54 @@ test("recoveryCodeLookupHashes and recoveryCodeStatements use HMAC when key is s
 });
 
 test("turnstileSiteKey and passesTurnstile respect secret config and verify responses", async () => {
-  assert.equal(turnstileSiteKey({ TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30" }), null);
-  assert.equal(
-    turnstileSiteKey({
-      TURNSTILE_SECRET_KEY: "secret",
-      TURNSTILE_SITE_KEY: "0x4AAAAAAGafLgQTKbCWBH30",
-    }),
-    "0x4AAAAAAGafLgQTKbCWBH30"
-  );
+  testEnv.TURNSTILE_SITE_KEY = "0x4AAAAAAGafLgQTKbCWBH30";
+  assert.equal(turnstileSiteKey(), null);
+
+  testEnv.TURNSTILE_SECRET_KEY = "secret";
+  assert.equal(turnstileSiteKey(), "0x4AAAAAAGafLgQTKbCWBH30");
 
   // Without secret, Turnstile is bypassed.
-  assert.equal(await passesTurnstile(undefined, null, { secret: null }), true);
+  delete testEnv.TURNSTILE_SECRET_KEY;
+  assert.equal(await passesTurnstile(undefined, null), true);
 
-  // With secret, missing or non-string token fails without fetching.
-  let called = false;
-  const spyFetch = (async () => {
-    called = true;
-    return Response.json({ success: true });
-  }) as unknown as typeof fetch;
-  assert.equal(await passesTurnstile("", null, { secret: "sec", fetchFn: spyFetch }), false);
-  assert.equal(await passesTurnstile(42, null, { secret: "sec", fetchFn: spyFetch }), false);
-  assert.equal(called, false);
+  const realFetch = globalThis.fetch;
+  testEnv.TURNSTILE_SECRET_KEY = "sec";
+  try {
+    // With secret, missing or non-string token fails without fetching.
+    let called = false;
+    globalThis.fetch = (async () => {
+      called = true;
+      return Response.json({ success: true });
+    }) as unknown as typeof fetch;
+    assert.equal(await passesTurnstile("", null), false);
+    assert.equal(await passesTurnstile(42, null), false);
+    assert.equal(called, false);
 
-  // Valid token forwards secret, response, and remoteip.
-  let receivedForm: FormData | null = null;
-  const okFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
-    receivedForm = init?.body as FormData;
-    return Response.json({ success: true });
-  }) as unknown as typeof fetch;
-  assert.equal(
-    await passesTurnstile("tok-123", "198.51.100.7", { secret: "sec", fetchFn: okFetch }),
-    true
-  );
-  assert.equal(receivedForm!.get("secret"), "sec");
-  assert.equal(receivedForm!.get("response"), "tok-123");
-  assert.equal(receivedForm!.get("remoteip"), "198.51.100.7");
+    // Valid token forwards secret, response, and remoteip.
+    let receivedForm: FormData | null = null;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      receivedForm = init?.body as FormData;
+      return Response.json({ success: true });
+    }) as unknown as typeof fetch;
+    assert.equal(await passesTurnstile("tok-123", "198.51.100.7"), true);
+    assert.equal(receivedForm!.get("secret"), "sec");
+    assert.equal(receivedForm!.get("response"), "tok-123");
+    assert.equal(receivedForm!.get("remoteip"), "198.51.100.7");
 
-  // Failed verification or network error returns false.
-  const failFetch = (async () => Response.json({ success: false })) as unknown as typeof fetch;
-  assert.equal(await passesTurnstile("tok-123", null, { secret: "sec", fetchFn: failFetch }), false);
+    // Failed verification or network error returns false.
+    globalThis.fetch = (async () => Response.json({ success: false })) as unknown as typeof fetch;
+    assert.equal(await passesTurnstile("tok-123", null), false);
 
-  const throwingFetch = (async () => {
-    throw new Error("network down");
-  }) as unknown as typeof fetch;
-  assert.equal(
-    await passesTurnstile("tok-123", null, { secret: "sec", fetchFn: throwingFetch }),
-    false
-  );
+    globalThis.fetch = (async () => {
+      throw new Error("network down");
+    }) as unknown as typeof fetch;
+    assert.equal(await passesTurnstile("tok-123", null), false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
-test("sanitizedSettingsJson, requireUser, authLimited, visitorOf, and workerEnv helpers work together", async () => {
+test("sanitizedSettingsJson, requireUser, authLimited, and visitorOf work together", async () => {
   assert.equal(sanitizedSettingsJson({ unknown: "x" }), null);
   assert.equal(sanitizedSettingsJson({ theme: "dark", unknown: "x" }), JSON.stringify({ theme: "dark" }));
 
@@ -316,14 +325,16 @@ test("sanitizedSettingsJson, requireUser, authLimited, visitorOf, and workerEnv 
   const harness = createSqliteD1();
   try {
     seedUser(harness, "u-me");
-    const { token, statements } = await sessionStatements(harness.db, "u-me", Date.now());
+    const { token, statements } = await sessionStatements(harness.db, "u-me");
     await harness.db.batch(statements);
 
     // Missing DB -> 503.
     const noDbCtx = createTestContext({ url: "https://threadshot.app/api/me", method: "POST" });
-    const noDbRes = await requireUser(noDbCtx.context, {});
+    const noDbRes = await requireUser(noDbCtx.context);
     assert.ok(noDbRes instanceof Response);
     assert.equal(noDbRes.status, 503);
+
+    testEnv.DB = harness.db;
 
     // Cross-origin -> 403.
     const crossCtx = createTestContext({
@@ -331,13 +342,13 @@ test("sanitizedSettingsJson, requireUser, authLimited, visitorOf, and workerEnv 
       method: "POST",
       headers: { origin: "https://evil.example" },
     });
-    const crossRes = await requireUser(crossCtx.context, { DB: harness.db });
+    const crossRes = await requireUser(crossCtx.context);
     assert.ok(crossRes instanceof Response);
     assert.equal(crossRes.status, 403);
 
     // No cookie -> 401.
     const anonCtx = createTestContext({ url: "https://threadshot.app/api/me", method: "POST" });
-    const anonRes = await requireUser(anonCtx.context, { DB: harness.db });
+    const anonRes = await requireUser(anonCtx.context);
     assert.ok(anonRes instanceof Response);
     assert.equal(anonRes.status, 401);
 
@@ -347,11 +358,11 @@ test("sanitizedSettingsJson, requireUser, authLimited, visitorOf, and workerEnv 
       method: "POST",
       cookies: { [HOST_SESSION_COOKIE]: token },
     });
-    const authedRes = await requireUser(authedCtx.context, { DB: harness.db });
+    const authedRes = await requireUser(authedCtx.context);
     assert.ok(!(authedRes instanceof Response));
     assert.equal(authedRes.userId, "u-me");
 
-    // Rate limiting via AUTH_LIMIT binding and setEnvForTests.
+    // Rate limiting via AUTH_LIMIT binding.
     const seenKeys: string[] = [];
     const mockLimiter = {
       limit: async ({ key }: { key: string }) => {
@@ -360,16 +371,12 @@ test("sanitizedSettingsJson, requireUser, authLimited, visitorOf, and workerEnv 
       },
     } as unknown as RateLimit;
 
-    setEnvForTests({ DB: harness.db, AUTH_LIMIT: mockLimiter });
-    try {
-      assert.equal(database(), harness.db);
-      assert.equal(await authLimited(authedCtx.context), false);
-      assert.equal(await authLimited(authedCtx.context), true);
-      assert.equal(await limitVisitor("AUTH_LIMIT", authedCtx.context, "logout:custom"), 60);
-      assert.deepEqual(seenKeys, ["203.0.113.10", "203.0.113.10", "logout:custom"]);
-    } finally {
-      setEnvForTests(null);
-    }
+    testEnv.AUTH_LIMIT = mockLimiter;
+    assert.equal(database(), harness.db);
+    assert.equal(await authLimited(authedCtx.context), false);
+    assert.equal(await authLimited(authedCtx.context), true);
+    assert.equal(await limitVisitor("AUTH_LIMIT", authedCtx.context, "logout:custom"), 60);
+    assert.deepEqual(seenKeys, ["203.0.113.10", "203.0.113.10", "logout:custom"]);
   } finally {
     harness.close();
   }

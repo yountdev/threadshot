@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
-import type { AuthContext } from "../../src/server/accounts.ts";
+import type { APIContext } from "astro";
 
 // 0002_export_history.sql is included because 0003_thumbnails.sql alters both
 // users and exports.
@@ -137,7 +137,7 @@ export interface TestContextOptions {
 }
 
 export interface TestContextResult {
-  context: AuthContext & { clientAddress: string };
+  context: APIContext;
   cookieStore: Map<string, string>;
   setCalls: CookieSetCall[];
   deleteCalls: CookieDeleteCall[];
@@ -183,13 +183,13 @@ export const createTestContext = (options: TestContextOptions = {}): TestContext
       cookieStore.delete(name);
       deleteCalls.push({ name, options: cookieOptions });
     },
-  } as unknown as AuthContext["cookies"];
+  } as unknown as APIContext["cookies"];
 
   const context = {
     request,
     url,
     cookies,
-  } as AuthContext & { clientAddress: string };
+  } as unknown as APIContext;
 
   Object.defineProperty(context, "clientAddress", {
     enumerable: true,

@@ -497,6 +497,8 @@ const fetchSyndicationRaw = async (
   return { data };
 };
 
+const FX_404_GRACE_MS = 1000;
+
 const fetchFxRaw = async (
   id: string,
   ctx: FetchContext,
@@ -518,17 +520,35 @@ const fetchFxRaw = async (
   }));
 
   const first = await Promise.race([v2Promise, v1Promise]);
-  if (first.result.notFound) {
-    (first.source === "fx_v2" ? v1Controller : v2Controller).abort();
-    throw new UpstreamError(404, POST_UNAVAILABLE);
-  }
+  const otherController = first.source === "fx_v2" ? v1Controller : v2Controller;
+  const otherPromise = first.source === "fx_v2" ? v1Promise : v2Promise;
   if (first.result.data) {
-    (first.source === "fx_v2" ? v1Controller : v2Controller).abort();
+    otherController.abort();
     ctx.source = first.source;
     return first.result.data;
   }
+  if (first.result.notFound) {
+    let timer: ReturnType<typeof setTimeout> | number | undefined;
+    const second = await Promise.race([
+      otherPromise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+          otherController.abort();
+          resolve(null);
+        }, FX_404_GRACE_MS);
+      }),
+    ]);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    if (second?.result.data) {
+      ctx.source = second.source;
+      return second.result.data;
+    }
+    throw new UpstreamError(404, POST_UNAVAILABLE);
+  }
 
-  const second = await (first.source === "fx_v2" ? v1Promise : v2Promise);
+  const second = await otherPromise;
   if (second.result.notFound) {
     throw new UpstreamError(404, POST_UNAVAILABLE);
   }

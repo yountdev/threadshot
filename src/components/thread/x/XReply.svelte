@@ -1,7 +1,7 @@
 <script lang="ts">
-  import ChatCircle from "phosphor-svelte/lib/ChatCircle";
-  import Heart from "phosphor-svelte/lib/Heart";
-  import Star from "phosphor-svelte/lib/Star";
+  import ChatCircle from "../../icons/ChatCircle.svelte";
+  import Heart from "../../icons/Heart.svelte";
+  import Star from "../../icons/Star.svelte";
 
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
@@ -56,14 +56,14 @@
     <XBody post={reply} />
     <div class="mt-2 flex items-center gap-5 text-[13px] font-medium text-ap-muted">
       <span class="inline-flex items-center gap-1">
-        <ChatCircle size={15} weight="bold" aria-hidden="true" />
+        <ChatCircle size={15} aria-hidden="true" />
         {formatCount(reply.replies)}
       </span>
       <span class="inline-flex items-center gap-1">
         {#if site === "mastodon"}
-          <Star size={15} weight="bold" aria-hidden="true" />
+          <Star size={15} aria-hidden="true" />
         {:else}
-          <Heart size={15} weight="bold" aria-hidden="true" />
+          <Heart size={15} aria-hidden="true" />
         {/if}
         {formatCount(reply.likes)}
       </span>

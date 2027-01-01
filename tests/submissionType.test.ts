@@ -6,7 +6,13 @@ import {
   parseComments,
   parseSubmission,
 } from "../src/lib/redditParse.ts";
-import type { ListedRawComment, RawComment, RawSubmission } from "../src/types/reddit.ts";
+import type { ListedRawComment, RawComment, RawFlair, RawSubmission } from "../src/types/reddit.ts";
+
+const flairEntry = (kind: "text" | "emoji", value: string): RawFlair[number] =>
+  Object.fromEntries([
+    ["e", kind],
+    [kind === "emoji" ? "u" : "t", value],
+  ]) as RawFlair[number];
 
 const submission = (fields: Partial<RawSubmission>) =>
   determineSubmissionType({
@@ -127,12 +133,12 @@ test("parseSubmission parses flairs, transparent post flairs, and award counts",
   const parsed = parseSubmission(
     rawSubmission({
       link_flair_richtext: [
-        { e: "emoji", u: "https://emoji.redditmedia.com/star.png" },
-        { e: "text", t: " Featured " },
+        flairEntry("emoji", "https://emoji.redditmedia.com/star.png"),
+        flairEntry("text", " Featured "),
       ],
       link_flair_text_color: "dark",
       link_flair_background_color: "",
-      author_flair_richtext: [{ e: "text", t: "OP" }],
+      author_flair_richtext: [flairEntry("text", "OP")],
       author_flair_text_color: "light",
       author_flair_background_color: "#333333",
       all_awardings: [
@@ -147,7 +153,7 @@ test("parseSubmission parses flairs, transparent post flairs, and award counts",
     img: "https://emoji.redditmedia.com/star.png",
     text: "Featured",
     textColor: "dark",
-    backgroundColor: "",
+    backgroundColor: undefined,
   });
   assert.deepEqual(parsed.userFlair, {
     img: undefined,
@@ -162,10 +168,10 @@ test("parseSubmission handles missing all_awardings and empty or image-only flai
   const sparse = parseSubmission(
     rawSubmission({
       all_awardings: undefined as unknown as RawSubmission["all_awardings"],
-      link_flair_richtext: [{ e: "text", t: "   " }],
+      link_flair_richtext: [flairEntry("text", "   ")],
       link_flair_text_color: "dark",
       link_flair_background_color: "#ff0000",
-      author_flair_richtext: [{ e: "emoji", u: "https://emoji.redditmedia.com/badge.png" }],
+      author_flair_richtext: [flairEntry("emoji", "https://emoji.redditmedia.com/badge.png")],
     })
   );
   assert.equal(sparse.awardCount, 0);
@@ -174,13 +180,13 @@ test("parseSubmission handles missing all_awardings and empty or image-only flai
     img: "https://emoji.redditmedia.com/badge.png",
     text: "",
     textColor: "dark",
-    backgroundColor: "",
+    backgroundColor: undefined,
   });
 
   const nullAwards = parseSubmission(
     rawSubmission({
       all_awardings: null as unknown as RawSubmission["all_awardings"],
-      link_flair_richtext: [{ e: "text", t: "News" }],
+      link_flair_richtext: [flairEntry("text", "News")],
       link_flair_text_color: "light",
       link_flair_background_color: undefined,
     })
@@ -190,7 +196,7 @@ test("parseSubmission handles missing all_awardings and empty or image-only flai
     img: undefined,
     text: "News",
     textColor: "light",
-    backgroundColor: "",
+    backgroundColor: undefined,
   });
 });
 
@@ -201,7 +207,7 @@ test("parseComments handles nested replies, more stubs, empty replies, and missi
       data: rawComment({
         id: "c1",
         all_awardings: undefined as unknown as RawComment["all_awardings"],
-        author_flair_richtext: [{ e: "text", t: "Helper" }],
+        author_flair_richtext: [flairEntry("text", "Helper")],
         replies: {
           kind: "Listing",
           data: {
@@ -261,7 +267,7 @@ test("parseComments handles nested replies, more stubs, empty replies, and missi
     img: undefined,
     text: "Helper",
     textColor: "dark",
-    backgroundColor: "",
+    backgroundColor: undefined,
   });
   assert.equal(comments[0].replyTree.length, 2);
   assert.equal(comments[0].replyTree[0].id, "c2");
