@@ -5,6 +5,7 @@
 // next night.
 
 import { HOUR_MS } from "../lib/time.ts";
+import type { SubrequestBudget } from "./cleanupBudget.ts";
 import { THUMBNAIL_WINDOW_MS } from "./historyCore.ts";
 
 export const PAGE_SIZE = 1000;
@@ -71,13 +72,37 @@ export const cleanupThumbnails = async (
   bucket: CleanupBucket,
   db: CleanupDb,
   cursor: CleanupCursor | null,
-  now: number
+  now: number,
+  budget?: SubrequestBudget
 ): Promise<CleanupResult> => {
-  let startAfter = (await cursor?.get(CURSOR_KEY)) ?? undefined;
+  if (budget && !budget.canSpend(cursor ? 5 : 3)) {
+    return { scanned: 0, deleted: 0, done: false };
+  }
+  let startAfter: string | undefined;
+  let hadCursor = false;
+  if (cursor) {
+    if (budget && !budget.trySpend(1)) {
+      return { scanned: 0, deleted: 0, done: false };
+    }
+    const stored = await cursor.get(CURSOR_KEY);
+    if (stored !== null) {
+      startAfter = stored;
+      hadCursor = true;
+    }
+  }
   let scanned = 0;
   let deleted = 0;
+  let ranAnyPage = false;
+  const pageReserve = cursor ? 4 : 3;
 
   for (let page = 0; page < MAX_PAGES; page++) {
+    if (budget && !budget.canSpend(pageReserve)) {
+      break;
+    }
+    if (budget && !budget.trySpend(1)) {
+      break;
+    }
+    ranAnyPage = true;
     const listing = await bucket.list({ prefix: PREFIX, startAfter, limit: PAGE_SIZE });
     scanned += listing.objects.length;
 
@@ -89,23 +114,31 @@ export const cleanupThumbnails = async (
       }
     }
     if (candidates.size > 0) {
+      if (budget && !budget.trySpend(1)) {
+        break;
+      }
       const kept = await keptKeys(db, [...new Set(candidates.values())], now);
       const orphans = [...candidates.keys()].filter((key) => !kept.has(key));
       if (orphans.length > 0) {
+        if (budget && !budget.trySpend(1)) {
+          break;
+        }
         await bucket.delete(orphans);
         deleted += orphans.length;
       }
     }
 
     if (!listing.truncated || listing.objects.length === 0) {
-      await cursor?.delete(CURSOR_KEY);
+      if (cursor && hadCursor && (!budget || budget.trySpend(1))) {
+        await cursor.delete(CURSOR_KEY);
+      }
       return { scanned, deleted, done: true };
     }
     startAfter = listing.objects[listing.objects.length - 1].key;
   }
 
-  if (startAfter) {
-    await cursor?.put(CURSOR_KEY, startAfter);
+  if (cursor && ranAnyPage && startAfter && (!budget || budget.trySpend(1))) {
+    await cursor.put(CURSOR_KEY, startAfter);
   }
   return { scanned, deleted, done: false };
 };

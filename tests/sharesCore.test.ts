@@ -5,6 +5,8 @@ import {
   ALT_TEXT_MAX,
   cleanReportDetails,
   cleanShareEntry,
+  heldIdFromKey,
+  heldKey,
   holdsAtOnce,
   imageInfo,
   isReportReason,
@@ -12,6 +14,7 @@ import {
   newShareId,
   partCount,
   partParam,
+  preservedIdFromKey,
   SHARE_MAX_PARTS,
   shareIdFromKey,
   shareKey,
@@ -258,6 +261,7 @@ test("a link's images are keyed by part, the first at the plain key", () => {
   assert.equal(shareKey("abcdefgh", 3), "shares/abcdefgh/3");
   assert.deepEqual(shareKeys("abcdefgh", 3), ["shares/abcdefgh", "shares/abcdefgh/2", "shares/abcdefgh/3"]);
   assert.deepEqual(shareKeys("abcdefgh", undefined), ["shares/abcdefgh"]);
+  assert.deepEqual(shareKeys("abcdefgh", 2, heldKey), ["held/abcdefgh", "held/abcdefgh/2"]);
   assert.deepEqual(shareKeys("abcdefgh", 2, preservedKey), ["preserved/abcdefgh", "preserved/abcdefgh/2"]);
 });
 
@@ -280,6 +284,14 @@ test("image keys map back to their link", () => {
   assert.equal(shareIdFromKey("shares/abcdefgh/1"), "abcdefgh");
   assert.equal(shareIdFromKey("shares/AAAAAAAA"), null);
   assert.equal(shareIdFromKey("other/abcdefgh"), null);
+  assert.equal(preservedIdFromKey("preserved/abcdefgh"), "abcdefgh");
+  assert.equal(preservedIdFromKey("preserved/abcdefgh/2"), "abcdefgh");
+  assert.equal(preservedIdFromKey(`preserved/abcdefgh/${SHARE_MAX_PARTS + 1}`), null);
+  assert.equal(preservedIdFromKey("shares/abcdefgh"), null);
+  assert.equal(heldIdFromKey("held/abcdefgh"), "abcdefgh");
+  assert.equal(heldIdFromKey("held/abcdefgh/3"), "abcdefgh");
+  assert.equal(heldIdFromKey(`held/abcdefgh/${SHARE_MAX_PARTS + 1}`), null);
+  assert.equal(heldIdFromKey("shares/abcdefgh"), null);
 });
 
 test("a new link asks for a sane number of images", () => {

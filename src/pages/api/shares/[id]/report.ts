@@ -5,7 +5,8 @@ import { randomToken } from "../../../../server/authCore";
 import { limitVisitor, visitorOf } from "../../../../server/edge";
 import { fail, json, readJson } from "../../../../server/http";
 import { isSameOrigin } from "../../../../server/sameOrigin";
-import { reporterKey } from "../../../../server/shares";
+import { reporterKey, shareStore } from "../../../../server/shares";
+import { quarantineShareImages } from "../../../../server/shareAdminCore";
 import {
   cleanReportDetails,
   HOLD_AFTER_REPORTS,
@@ -13,6 +14,7 @@ import {
   isReportReason,
   isShareId,
   LIVE_STATUSES,
+  partCount,
 } from "../../../../server/sharesCore";
 
 // Anyone with the link can report it, no account needed. Once a review has
@@ -46,9 +48,9 @@ export const POST: APIRoute = async (context) => {
   const now = nowMs();
   try {
     const share = await db
-      .prepare(`SELECT status FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?`)
+      .prepare(`SELECT status, parts FROM shares WHERE id = ? AND status IN ${LIVE_STATUSES} AND expires_at > ?`)
       .bind(id, now)
-      .first();
+      .first<{ status: string; parts: number }>();
     if (!share) {
       return fail(404, "That link isn't up any more.");
     }
@@ -74,6 +76,16 @@ export const POST: APIRoute = async (context) => {
         )
         .bind(id, JSON.stringify(HOLD_AT_ONCE), HOLD_AFTER_REPORTS),
     ]);
+    if (reason === "child-safety") {
+      // Quarantine into held/ so the 32-day shares/ lifecycle rule cannot delete
+      // reported evidence before review. Any partial failure is repaired by the
+      // nightly cleanupShares backfill.
+      try {
+        await quarantineShareImages(shareStore(), id, partCount(share.parts));
+      } catch (error) {
+        console.error("child-safety quarantine failed", error);
+      }
+    }
     return json({ reported: true });
   } catch {
     return unavailable();
