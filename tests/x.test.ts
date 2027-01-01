@@ -1201,3 +1201,88 @@ test("handles malformed syndication payloads, empty translations, and upstream f
   );
   assert.equal(translationHtml("   "), "");
 });
+
+test("falls back from fx_v1 to fx_v2 once for a parent available only on v2", async () => {
+  const fxAuthor = {
+    name: "Ines",
+    screen_name: "ines",
+    avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+  };
+  let parentV1Status = 500;
+  const asked: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    asked.push(url.origin + url.pathname);
+    if (url.hostname === "cdn.syndication.twimg.com") {
+      return Response.json({ error: "Forbidden." }, { status: 403 });
+    }
+    if (url.pathname === "/2/status/200") {
+      return Response.json({}, { status: 403 });
+    }
+    if (url.pathname === "/status/200") {
+      return Response.json({
+        tweet: {
+          id: "200",
+          created_timestamp: 1690313015,
+          raw_text: { text: "child on v1", facets: [] },
+          author: fxAuthor,
+          replying_to: "bob",
+          replying_to_status: "199",
+        },
+      });
+    }
+    if (url.pathname === "/status/199") {
+      return Response.json({}, { status: parentV1Status });
+    }
+    if (url.pathname === "/2/status/199") {
+      return Response.json({
+        status: {
+          id: "199",
+          created_timestamp: 1690313000,
+          raw_text: { text: "parent on v2", facets: [] },
+          author: { ...fxAuthor, screen_name: "bob" },
+          replying_to: { screen_name: "ann", status: "198" },
+        },
+      });
+    }
+    if (url.pathname === "/2/status/198") {
+      return Response.json({
+        status: {
+          id: "198",
+          created_timestamp: 1690312900,
+          raw_text: { text: "grandparent on v2", facets: [] },
+          author: { ...fxAuthor, screen_name: "ann" },
+        },
+      });
+    }
+    return Response.json({}, { status: 404 });
+  };
+
+  for (const status of [500, 404]) {
+    parentV1Status = status;
+    asked.length = 0;
+    const post = await fetchXPost("200");
+    assert.equal(post.html, "<p>child on v1</p>");
+    assert.equal(post.parent?.html, "<p>parent on v2</p>");
+    assert.equal(post.parent?.parent?.html, "<p>grandparent on v2</p>");
+    assert.deepEqual(asked, [
+      "https://cdn.syndication.twimg.com/tweet-result",
+      "https://api.fxtwitter.com/2/status/200",
+      "https://api.fxtwitter.com/status/200",
+      "https://api.fxtwitter.com/status/199",
+      "https://api.fxtwitter.com/2/status/199",
+      "https://api.fxtwitter.com/2/status/198",
+    ]);
+  }
+
+  asked.length = 0;
+  await assert.rejects(
+    fetchXPost("404"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 404,
+  );
+  assert.deepEqual(asked, [
+    "https://cdn.syndication.twimg.com/tweet-result",
+    "https://api.fxtwitter.com/2/status/404",
+    "https://api.fxtwitter.com/status/404",
+  ]);
+});

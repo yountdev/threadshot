@@ -560,54 +560,27 @@ const fetchFxRaw = async (
 };
 
 const fetchRaw = async (id: string, ctx: FetchContext, isMain = false): Promise<RawPost> => {
-  if (ctx.source === "fx_v2") {
-    const v2 = await fetchFxV2(id);
-    if (v2.notFound) {
+  if (ctx.source === "fx_v1" || ctx.source === "fx_v2") {
+    const preferred = ctx.source;
+    const alternate = preferred === "fx_v1" ? "fx_v2" : "fx_v1";
+    let notFound = false;
+    for (const source of [preferred, alternate] as const) {
+      const result = source === "fx_v1" ? await fetchFxV1(id) : await fetchFxV2(id);
+      if (result.data) {
+        ctx.source = source;
+        return result.data;
+      }
+      notFound ||= result.notFound;
+    }
+    if (notFound) {
       throw new UpstreamError(404, POST_UNAVAILABLE);
-    }
-    if (v2.data) {
-      return v2.data;
-    }
-    const v1 = await fetchFxV1(id);
-    if (v1.notFound) {
-      throw new UpstreamError(404, POST_UNAVAILABLE);
-    }
-    if (v1.data) {
-      return v1.data;
     }
     const syndication = await fetchSyndicationRaw(id);
     if (syndication.data) {
+      ctx.source = "syndication";
       return syndication.data;
     }
-    throw new UpstreamError(
-      502,
-      syndication.status ? `X returned ${syndication.status}.` : "Could not reach X."
-    );
-  }
-
-  if (ctx.source === "fx_v1") {
-    const v1 = await fetchFxV1(id);
-    if (v1.notFound) {
-      throw new UpstreamError(404, POST_UNAVAILABLE);
-    }
-    if (v1.data) {
-      return v1.data;
-    }
-    const v2 = await fetchFxV2(id);
-    if (v2.notFound) {
-      throw new UpstreamError(404, POST_UNAVAILABLE);
-    }
-    if (v2.data) {
-      return v2.data;
-    }
-    const syndication = await fetchSyndicationRaw(id);
-    if (syndication.data) {
-      return syndication.data;
-    }
-    throw new UpstreamError(
-      502,
-      syndication.status ? `X returned ${syndication.status}.` : "Could not reach X."
-    );
+    throw new UpstreamError(502, syndication.status ? `X returned ${syndication.status}.` : "Could not reach X.");
   }
 
   const syndication = await fetchSyndicationRaw(id);
