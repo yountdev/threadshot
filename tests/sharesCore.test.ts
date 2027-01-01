@@ -383,6 +383,28 @@ test("INSERT_SHARE_SQL and RESERVE_SITE_STATS_SQL enforce multi-part budget and 
   assert.equal(stats.stored_bytes, SHARE_MAX_BYTES * 3);
 });
 
+test("a stale quota check cannot reserve the last multipart slot twice", () => {
+  const db = openShareDb();
+  const now = Date.UTC(2026, 11, 1, 12);
+  const dayStart = startOfUtcDay(now);
+  const slots = SHARE_SITE_DAILY_CAP - 1;
+  const bytes = SHARE_STORAGE_BUDGET - 2 * SHARE_MAX_BYTES;
+  db.prepare("UPDATE share_site_stats SET day_start = ?, site_today = ?, stored_bytes = ? WHERE id = 1").run(
+    dayStart,
+    slots,
+    bytes
+  );
+  const snapshot = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  const quota = { today: 0, up: 0, blocked: 0, site_today: snapshot.site_today, stored: snapshot.stored_bytes };
+  assert.equal(quotaRefusal(quota, 2), null);
+  assert.equal(insertShareAtomic(db, "aaaaaaaa", "u1", now, 2), 1);
+  assert.equal(quotaRefusal(quota, 2), null);
+  assert.equal(insertShareAtomic(db, "bbbbbbbb", "u2", now, 2), 0);
+  const stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.site_today, SHARE_SITE_DAILY_CAP);
+  assert.equal(stats.stored_bytes, SHARE_STORAGE_BUDGET);
+});
+
 test("INSERT_SHARE_SQL enforces per-user daily cap, live max, and user blocklist", () => {
   const db = openShareDb();
   const now = Date.UTC(2026, 11, 2, 12, 0);
