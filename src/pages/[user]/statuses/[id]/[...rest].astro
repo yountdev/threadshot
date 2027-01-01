@@ -1,0 +1,19 @@
+---
+import ErrorPage from "../../../../components/ErrorPage.astro";
+import Base from "../../../../layouts/Base.astro";
+import { xStatusRedirectPath } from "../../../../lib/links";
+
+// An x.com or twitter.com /statuses/ link with the host swapped:
+//   /{user}/statuses/{id}[/photo/1, /video/1, ...]
+const redirect = xStatusRedirectPath(Astro.url.pathname);
+
+if (redirect) {
+  return Astro.redirect(redirect, 308);
+}
+
+Astro.response.status = 404;
+---
+
+<Base title="Link not found | Threadshot" noindex>
+  <ErrorPage heading="That does not look like a link to a post on X" action="Try another link" />
+</Base>

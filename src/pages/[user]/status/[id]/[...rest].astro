@@ -1,13 +1,14 @@
 ---
 import ErrorPage from "../../../../components/ErrorPage.astro";
 import Base from "../../../../layouts/Base.astro";
+import { xStatusRedirectPath } from "../../../../lib/links";
 
 // An x.com or twitter.com link with the host swapped:
 //   /{user}/status/{id}[/photo/1, /video/1, ...]
-const { id = "" } = Astro.params;
+const redirect = xStatusRedirectPath(Astro.url.pathname);
 
-if (/^\d{1,25}$/.test(id)) {
-  return Astro.redirect(`/generate?${new URLSearchParams({ x: id })}`, 308);
+if (redirect) {
+  return Astro.redirect(redirect, 308);
 }
 
 Astro.response.status = 404;

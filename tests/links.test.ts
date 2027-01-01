@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import {
   BSKY_ACTOR,
   BSKY_RKEY,
   bskyRefFrom,
+  xStatusRedirectPath,
   editorTargetFor,
   editorTargetInText,
   mastodonTargetInText,
@@ -37,14 +39,69 @@ test("X post links on every X host", () => {
 });
 
 test("X links with the host swapped for this site", () => {
-  assert.equal(path("https://threadshot.app/jack/status/20"), "/generate?x=20");
-  assert.equal(path("https://dev.threadshot.app/jack/status/20"), "/generate?x=20");
-  assert.equal(
-    path("https://threadshot.app/i/communities/987654/status/20"),
-    "/generate?x=20"
-  );
+  for (const link of [
+    "https://threadshot.app/jack/status/20",
+    "https://dev.threadshot.app/jack/status/20",
+    "https://threadshot.app/i/status/20",
+    "https://threadshot.app/i/web/status/20",
+    "https://threadshot.app/i/web/status/20/photo/1?s=46",
+    "https://threadshot.app/jack/statuses/20",
+    "https://threadshot.app/jack/statuses/20/video/1",
+    "https://threadshot.app/i/statuses/20",
+    "https://threadshot.app/i/web/statuses/20",
+    "https://threadshot.app/i/web/statuses/20/photo/1?t=abc",
+  ]) {
+    assert.equal(path(link), "/generate?x=20", link);
+  }
   assert.equal(path("http://localhost:4321/jack/status/20", "localhost:4321"), "/generate?x=20");
+  assert.equal(path("http://localhost:4321/i/web/status/20", "localhost:4321"), "/generate?x=20");
   assert.equal(path("https://example.com/jack/status/20"), null);
+  assert.equal(path("https://threadshot.app/jack/status/notanid"), null);
+  assert.equal(path("https://threadshot.app/i/web/status/12345678901234567890123456"), null);
+});
+
+test("xStatusRedirectPath validates all X status path variants", () => {
+  for (const pathname of [
+    "/jack/status/20",
+    "/jack/status/20/",
+    "/jack/status/20/photo/1",
+    "/i/status/20",
+    "/i/web/status/20",
+    "/i/web/status/20/photo/1",
+    "/jack/statuses/20",
+    "/jack/statuses/20/video/1",
+    "/i/statuses/20",
+    "/i/web/statuses/20",
+    "/i/web/statuses/20/photo/1",
+  ]) {
+    assert.equal(xStatusRedirectPath(pathname), "/generate?x=20", pathname);
+  }
+
+  for (const invalidPath of [
+    "/jack/status/abc",
+    "/jack/status/",
+    "/jack/status/20abc",
+    "/jack/status/12345678901234567890123456",
+    "/i/web/status/notanid",
+    "/i/web/statuses/12345678901234567890123456",
+    "/bad-user/status/20",
+    "/bad-user/statuses/20",
+    "/i/other/status/20",
+    "/home",
+  ]) {
+    assert.equal(xStatusRedirectPath(invalidPath), null, invalidPath);
+  }
+});
+
+test("Astro route files exist for all X status host-swap variants", () => {
+  for (const route of [
+    "../src/pages/[user]/status/[id]/[...rest].astro",
+    "../src/pages/[user]/statuses/[id]/[...rest].astro",
+    "../src/pages/i/web/status/[id]/[...rest].astro",
+    "../src/pages/i/web/statuses/[id]/[...rest].astro",
+  ]) {
+    assert.equal(existsSync(new URL(route, import.meta.url)), true, route);
+  }
 });
 
 test("Hacker News item links accept /item and /item/", () => {
