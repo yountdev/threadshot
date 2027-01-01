@@ -12,9 +12,9 @@
     "deploy": "astro build && wrangler deploy",
     "types": "wrangler types --include-runtime=false",
     "preview": "astro preview",
-    "check": "astro check && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p tsconfig.scripts.json",
+    "check": "astro check && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p tsconfig.scripts.json && tsc -p tsconfig.tests.json --noEmit",
     "check:types": "node scripts/check-cloudflare-types.mjs",
-    "lint": "eslint src tests scripts",
+    "lint": "eslint src tests scripts extension",
     "test": "node --test 'tests/*.test.ts'",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=80 'tests/*.test.ts'",
     "build:extensions": "node scripts/build-extensions.mjs"

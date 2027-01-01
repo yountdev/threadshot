@@ -24,7 +24,7 @@ export default defineConfig(
     languageOptions: { parserOptions: { parser: tseslint.parser } },
   },
   {
-    files: ["**/*.ts", "**/*.astro", "**/*.svelte"],
+    files: ["**/*.ts", "**/*.mts", "**/*.cts", "**/*.svelte", "**/*.astro"],
     rules: {
       "no-undef": "off", // TypeScript already reports undefined names
     },
@@ -60,6 +60,25 @@ export default defineConfig(
     },
     rules: {
       "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
+    files: ["extension/**/*.{js,mjs}"],
+    languageOptions: {
+      globals: {
+        addEventListener: "readonly",
+        alert: "readonly",
+        browser: "readonly",
+        chrome: "readonly",
+        clearInterval: "readonly",
+        clearTimeout: "readonly",
+        console: "readonly",
+        fetch: "readonly",
+        location: "readonly",
+        setInterval: "readonly",
+        setTimeout: "readonly",
+        window: "readonly",
+      },
     },
   },
   {

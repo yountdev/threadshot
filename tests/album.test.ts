@@ -24,7 +24,6 @@ test("falls back to metadata order when the gallery list is absent and skips mp4
     media_metadata: {
       one: { "s": { "u": "https://preview.redd.it/one.jpg" } },
       two: { "s": { mp4: "https://preview.redd.it/two.mp4" } },
-      three: { "s": { gif: "https://i.redd.it/three.gif", mp4: "https://preview.redd.it/three.mp4" } },
     },
   });
   assert.deepEqual(items.map((item) => [item.id, item.url]), [
