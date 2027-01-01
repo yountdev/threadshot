@@ -507,3 +507,262 @@ test("handles boosts, self-replies, malformed JSON, 404 statuses, and network fa
     (err: unknown) => err instanceof UpstreamError && err.status === 502
   );
 });
+
+
+test("discovery falls back to /api/v2/instance on 502, timeout, or non-instance JSON", async () => {
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    asked.push(url);
+    if (url.endsWith("/api/v1/instance")) {
+      return new Response("bad gateway", { status: 502 });
+    }
+    return jsonResponse({ domain: "v2only.example.org", version: "4.3.0" });
+  }) as typeof fetch;
+
+  const { store, verdicts } = memoryCache();
+  assert.equal(await isMastodonServer("v2only.example.org", verdicts), true);
+  assert.deepEqual(asked, [
+    "https://v2only.example.org/api/v1/instance",
+    "https://v2only.example.org/api/v2/instance",
+  ]);
+  assert.equal(store.get("https://threadshot.app/__mastodon/server/v2only.example.org"), "1");
+
+  // Also falls back to v2 when v1 times out / throws.
+  const askedTimeout: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    askedTimeout.push(url);
+    if (url.endsWith("/api/v1/instance")) {
+      throw new DOMException("Timed out", "TimeoutError");
+    }
+    return jsonResponse({ domain: "slowv1.example.org", version: "4.3.0" });
+  }) as typeof fetch;
+  assert.equal(await isMastodonServer("slowv1.example.org", verdicts), true);
+  assert.equal(askedTimeout.length, 2);
+
+  // Also falls back to v2 when v1 returns non-instance JSON.
+  const askedJson: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    askedJson.push(url);
+    if (url.endsWith("/api/v1/instance")) {
+      return jsonResponse({ ok: true });
+    }
+    return jsonResponse({ domain: "jsonv2.example.org", version: "4.3.0" });
+  }) as typeof fetch;
+  assert.equal(await isMastodonServer("jsonv2.example.org", verdicts), true);
+  assert.equal(askedJson.length, 2);
+});
+
+test("transient outages on both instance endpoints throw 502 without caching a negative verdict", async () => {
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return new Response("upstream down", { status: 502 });
+  }) as typeof fetch;
+
+  const { store, verdicts } = memoryCache();
+  await assert.rejects(
+    fetchMastodonThread({ host: "blip.example.org", id: "1" }, verdicts),
+    (error) => error instanceof UpstreamError && error.status === 502
+  );
+  assert.deepEqual(asked, [
+    "https://blip.example.org/api/v1/instance",
+    "https://blip.example.org/api/v2/instance",
+  ]);
+  assert.equal(store.has("https://threadshot.app/__mastodon/server/blip.example.org"), false);
+
+  // Non-instance JSON on both endpoints still throws 422 and caches the negative verdict.
+  globalThis.fetch = (async () => jsonResponse({ notAnInstance: true })) as typeof fetch;
+  await assert.rejects(
+    fetchMastodonThread({ host: "api.example.org", id: "1" }, verdicts),
+    (error) => error instanceof UpstreamError && error.status === 422
+  );
+  assert.equal(store.get("https://threadshot.app/__mastodon/server/api.example.org"), "0");
+});
+
+test("mastodonHtml handles extra attributes, reordered classes, and custom emoji shortcodes", () => {
+  const html = mastodonHtml(
+    {
+      content:
+        '<p dir="auto" class="extra quote-inline">RE: <a href="https://m.s/@a/1">m.s/@a/1</a></p>' +
+        '<p dir="auto">Meeting at 12:30:00 :blobcat: with ' +
+        '<a href="https://example.com/a/long/path"><span dir="auto" class="x invisible">https://</span>' +
+        '<span data-x="1" class="ellipsis y">example.com/a/long</span>' +
+        '<span class=\'invisible\'>/path</span></a> ' +
+        '<a href="https://m.s/@bob">@<span dir="auto">bob</span></a> ' +
+        '<a href="https://m.s/tags/cats">#<span class="tag">cats</span></a> :party:</p>',
+      emojis: [{ shortcode: "blobcat" }, { shortcode: "party" }],
+      spoiler_text: "Alert :blobcat:",
+      poll: { options: [{ title: "Yes :party:" }] },
+    },
+    true
+  );
+  assert.equal(
+    html,
+    "<p><strong>Content warning: Alert</strong></p>" +
+      '<p dir="auto">Meeting at 12:30:00 with ' +
+      '<a href="https://example.com/a/long/path">example.com/a/long…</a> ' +
+      '<a href="https://m.s/@bob">@bob</a> ' +
+      '<a href="https://m.s/tags/cats">#cats</a> </p>' +
+      "<ul><li>Yes</li></ul>"
+  );
+});
+
+test("mediaUrlsOf keeps all unique public image URLs across a 40-reply thread without truncating at 40", () => {
+  const main = status("1", {
+    account: account("root", "root"),
+    media_attachments: [
+      { type: "image", url: "https://cdn.example.net/root-photo.png", meta: { original: { width: 100, height: 100 } } },
+    ],
+  });
+  const descendants = Array.from({ length: 40 }, (_, index) =>
+    status(String(100 + index), {
+      in_reply_to_id: "1",
+      account: account(`user${index}`, `u${index}`),
+      media_attachments: [
+        {
+          type: "image",
+          url: `https://cdn.example.net/reply-${index}.png`,
+          meta: { original: { width: 100, height: 100 } },
+        },
+      ],
+    })
+  );
+  const built = threadOf(main, { ancestors: [], descendants }, "social.example.org");
+  const urls = mediaUrlsOf(built);
+  // 1 root avatar + 1 root photo + 40 reply avatars + 40 reply photos = 82 unique URLs.
+  assert.equal(urls.length, 82);
+  assert.ok(urls.includes("https://cdn.example.net/reply-39.png"));
+});
+
+test("threadOf preserves valid Pleroma/Akkoma /notice/ status.url and falls back when invalid", () => {
+  const preserved = threadOf(
+    status("AbC123", {
+      url: "https://pleroma.org/notice/AbC123",
+      account: account("alice", "1"),
+    }),
+    null,
+    "pleroma.org"
+  );
+  assert.equal(preserved.sourceUrl, "https://pleroma.org/notice/AbC123");
+
+  // Cross-host or non-HTTPS status.url falls back to constructed URL.
+  const crossHost = threadOf(
+    status("AbC123", {
+      url: "https://other.org/notice/AbC123",
+      account: account("alice", "1"),
+    }),
+    null,
+    "pleroma.org"
+  );
+  assert.equal(crossHost.sourceUrl, "https://pleroma.org/@alice/statuses/AbC123");
+
+  const insecure = threadOf(
+    status("AbC123", {
+      url: "http://pleroma.org/notice/AbC123",
+      account: account("alice", "1"),
+    }),
+    null,
+    "pleroma.org"
+  );
+  assert.equal(insecure.sourceUrl, "https://pleroma.org/@alice/statuses/AbC123");
+});
+
+test("postOf normalizes Mastodon and fallback Fediverse quote shapes and retains previewless videos", async () => {
+  const quoted = status("99", { content: "<p>Original</p>" });
+
+  // Mastodon accepted quote
+  const mastodonQuoted = threadOf(
+    status("1", { quote: { state: "accepted", quoted_status: quoted } }),
+    null,
+    "mastodon.social"
+  );
+  assert.equal(mastodonQuoted.post.quoted?.id, "99");
+
+  // Mastodon revoked quote is ignored
+  const revokedQuoted = threadOf(
+    status("1", { quote: { state: "revoked", quoted_status: quoted } }),
+    null,
+    "mastodon.social"
+  );
+  assert.equal(revokedQuoted.post.quoted, undefined);
+
+  // Wrapper without state
+  const statelessQuoted = threadOf(
+    status("1", { quote: { quoted_status: quoted } }),
+    null,
+    "akkoma.example.org"
+  );
+  assert.equal(statelessQuoted.post.quoted?.id, "99");
+
+  // Direct status in quote
+  const directQuoted = threadOf(
+    status("1", { quote: quoted }),
+    null,
+    "akkoma.example.org"
+  );
+  assert.equal(directQuoted.post.quoted?.id, "99");
+
+  // Pleroma extension quote
+  const pleromaQuoted = threadOf(
+    status("1", { pleroma: { quote: quoted } }),
+    null,
+    "pleroma.example.org"
+  );
+  assert.equal(pleromaQuoted.post.quoted?.id, "99");
+
+  // Previewless video and gifv are retained, but their video URLs are never allowlisted for /api/img.
+  const withPreviewlessVideo = threadOf(
+    status("2", {
+      media_attachments: [
+        {
+          type: "video",
+          url: "https://cdn.example.net/no-thumb.mp4",
+          preview_url: null,
+          description: "Clip without poster",
+          meta: { original: { width: 640, height: 360, duration: 5 } },
+        },
+        {
+          type: "gifv",
+          remote_url: "https://cdn.example.net/loop.mp4",
+          preview_url: null,
+        },
+      ],
+    }),
+    null,
+    "social.example.org"
+  );
+  assert.deepEqual(withPreviewlessVideo.post.media, [
+    {
+      type: "video",
+      url: "https://cdn.example.net/no-thumb.mp4",
+      video: "https://cdn.example.net/no-thumb.mp4",
+      width: 640,
+      height: 360,
+      duration: 5,
+      alt: "Clip without poster",
+    },
+    {
+      type: "gif",
+      url: "https://cdn.example.net/loop.mp4",
+      video: "https://cdn.example.net/loop.mp4",
+      width: 16,
+      height: 9,
+      duration: undefined,
+      alt: undefined,
+    },
+  ]);
+
+  const { verdicts } = memoryCache();
+  await rememberMediaUrls(withPreviewlessVideo, verdicts);
+  assert.equal(
+    await isMastodonMediaUrl(new URL("https://cdn.example.net/no-thumb.mp4"), verdicts),
+    false
+  );
+  assert.equal(
+    await isMastodonMediaUrl(new URL("https://cdn.example.net/loop.mp4"), verdicts),
+    false
+  );
+});

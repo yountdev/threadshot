@@ -26,20 +26,18 @@ export const shownXReplies = (
   return sorted.slice(0, count);
 };
 
+const commentsOnly = (comments: (RedditComment | MoreChildren)[], hideBots: boolean) =>
+  withoutBots(comments, hideBots).filter(
+    (comment): comment is RedditComment => comment.type === "comment"
+  );
+
 export const shownComments = (
   comments: (RedditComment | MoreChildren)[],
   options: { showComments: boolean; hideBots: boolean; topLevelComments: number }
 ) =>
   options.showComments
-    ? withoutBots(comments, options.hideBots)
-        .slice(0, options.topLevelComments)
-        .filter((comment): comment is RedditComment => comment.type === "comment")
+    ? commentsOnly(comments, options.hideBots).slice(0, options.topLevelComments)
     : [];
-
-const commentsOnly = (comments: (RedditComment | MoreChildren)[], hideBots: boolean) =>
-  withoutBots(comments, hideBots).filter(
-    (comment): comment is RedditComment => comment.type === "comment"
-  );
 
 export const redditPickTree = (
   comments: (RedditComment | MoreChildren)[],

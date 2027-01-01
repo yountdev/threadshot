@@ -54,7 +54,7 @@
       >
     {#each shown as item, index (item.url)}
       {@const hasFrame = isEditable && Boolean(editor.mediaFrames[item.url])}
-      {@const src = xImageSrc(item.url)}
+      {@const src = item.url !== item.video ? xImageSrc(item.url) : undefined}
       <div
         class={[
           "relative min-h-0 overflow-hidden bg-ap-line",

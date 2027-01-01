@@ -1,4 +1,9 @@
-import { isKnownMastodonHost, isPublicHost, type MastodonRef } from "../lib/mastodon.ts";
+import {
+  isKnownMastodonHost,
+  isPublicHost,
+  mastodonStatusFrom,
+  type MastodonRef,
+} from "../lib/mastodon.ts";
 import type { MastodonThread } from "../types/mastodon";
 import type { XLinkCard, XMedia, XPost } from "../types/x";
 import { sha256Hex } from "./authCore.ts";
@@ -15,12 +20,13 @@ const MAX_CONTEXT_BYTES = 4 * 1024 * 1024;
 // The card shows up to three posts above the main one and 20 replies.
 const MAX_ANCESTORS = 3;
 export const MAX_REPLIES = 40;
-// Exact media URLs the image proxy may load, per thread.
-const MAX_MEDIA_URLS = 40;
+const MAX_MEDIA_PER_POST = 4;
+// Exact media URLs the image proxy may load, per thread: main post, quote,
+// ancestors, and replies, each with an avatar plus up to MAX_MEDIA_PER_POST media/card images.
+export const MAX_MEDIA_URLS = (2 + MAX_ANCESTORS + MAX_REPLIES) * (1 + MAX_MEDIA_PER_POST);
 
 const IS_SERVER_SECONDS = 86_400;
 const NOT_SERVER_SECONDS = 3600;
-const UNREACHABLE_SECONDS = 600;
 const MEDIA_URL_SECONDS = 1200;
 
 const NO_ANSWER = "That server did not answer. Try again in a moment.";
@@ -118,8 +124,44 @@ const writeVerdict = async (
     .catch(() => undefined);
 };
 
+type InstanceProbe = "instance" | "try-v2" | "not-instance" | "transient";
+
+const probeInstance = async (url: string): Promise<InstanceProbe> => {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: JSON_HEADERS,
+      redirect: "manual",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    return "transient";
+  }
+  if (res.status >= 500 || res.status === 429) {
+    return "transient";
+  }
+  if (res.status === 404 || res.status === 410) {
+    return "try-v2";
+  }
+  if (!res.ok || !/\bjson\b/i.test(res.headers.get("content-type") ?? "")) {
+    return "not-instance";
+  }
+  const bytes = await readLimitedBody(res, MAX_INSTANCE_BYTES).catch(() => null);
+  if (!bytes) {
+    return "not-instance";
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return "not-instance";
+  }
+  return looksLikeInstance(parsed) ? "instance" : "try-v2";
+};
+
 // Whether `host` runs Mastodon or a server with the same API. Only public
-// DNS names are asked; the answer is kept a day, a "no" an hour.
+// DNS names are asked; the answer is kept a day, a definitive "no" an hour.
+// Transient upstream outages throw 502 without caching a negative verdict.
 export const isMastodonServer = async (host: string, verdicts: Verdicts): Promise<boolean> => {
   if (!isPublicHost(host, ownHostOf(verdicts.origin))) {
     return false;
@@ -131,25 +173,25 @@ export const isMastodonServer = async (host: string, verdicts: Verdicts): Promis
   if (known !== null) {
     return known;
   }
-  let instance: unknown;
-  try {
-    instance =
-      (await getJson(`https://${host}/api/v1/instance`, MAX_INSTANCE_BYTES)) ??
-      (await getJson(`https://${host}/api/v2/instance`, MAX_INSTANCE_BYTES));
-  } catch (error) {
-    const isUnreachable = error instanceof UpstreamError && error.status === 502;
-    await writeVerdict(
-      verdicts,
-      "server",
-      host,
-      false,
-      isUnreachable ? UNREACHABLE_SECONDS : NOT_SERVER_SECONDS
-    );
+  const v1 = await probeInstance(`https://${host}/api/v1/instance`);
+  if (v1 === "instance") {
+    await writeVerdict(verdicts, "server", host, true, IS_SERVER_SECONDS);
+    return true;
+  }
+  if (v1 === "not-instance") {
+    await writeVerdict(verdicts, "server", host, false, NOT_SERVER_SECONDS);
     return false;
   }
-  const isServer = looksLikeInstance(instance);
-  await writeVerdict(verdicts, "server", host, isServer, isServer ? IS_SERVER_SECONDS : NOT_SERVER_SECONDS);
-  return isServer;
+  const v2 = await probeInstance(`https://${host}/api/v2/instance`);
+  if (v2 === "instance") {
+    await writeVerdict(verdicts, "server", host, true, IS_SERVER_SECONDS);
+    return true;
+  }
+  if (v2 === "transient" || (v1 === "transient" && v2 === "try-v2")) {
+    throw new UpstreamError(502, NO_ANSWER);
+  }
+  await writeVerdict(verdicts, "server", host, false, NOT_SERVER_SECONDS);
+  return false;
 };
 
 // The image proxy loads exact image URLs seen in a loaded Mastodon thread,
@@ -191,6 +233,7 @@ interface RawMedia {
 
 interface RawStatus {
   id?: string;
+  url?: string | null;
   created_at?: string;
   in_reply_to_id?: string | null;
   in_reply_to_account_id?: string | null;
@@ -200,12 +243,18 @@ interface RawStatus {
   reblogs_count?: number;
   favourites_count?: number;
   account?: RawAccount;
+  emojis?: { shortcode?: string }[];
   media_attachments?: RawMedia[];
   mentions?: { id?: string; acct?: string; url?: string }[];
   card?: { url?: string; title?: string; image?: string | null } | null;
   poll?: { options?: { title?: string }[] } | null;
   reblog?: RawStatus | null;
-  quote?: { state?: string; quoted_status?: RawStatus | null } | null;
+  quote?:
+    | RawStatus
+    | { state?: string; quoted_status?: RawStatus | null; status?: RawStatus | null }
+    | null;
+  quoted_status?: RawStatus | null;
+  pleroma?: { quote?: RawStatus | null } | null;
 }
 
 interface RawContext {
@@ -232,23 +281,65 @@ const count = (value: unknown) =>
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 
+const hasClass = (attrs: string, token: string): boolean => {
+  const match = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+  const value = match?.[1] ?? match?.[2];
+  return value ? value.split(/\s+/).includes(token) : false;
+};
+
+const emojiPatternOf = (emojis: { shortcode?: string }[] | undefined): RegExp | null => {
+  const codes = (emojis ?? [])
+    .map((emoji) => emoji.shortcode?.trim())
+    .filter((code): code is string => Boolean(code));
+  if (!codes.length) {
+    return null;
+  }
+  const escaped = codes.map((code) => code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`:(?:${escaped.join("|")}):`, "g");
+};
+
+const stripCustomEmojiHtml = (html: string, pattern: RegExp | null): string => {
+  if (!pattern) {
+    return html;
+  }
+  return html.replace(
+    /(<[^>]*>)|([^<]+)/g,
+    (_match, tag: string | undefined, text: string | undefined) =>
+      tag ?? (text ?? "").replace(pattern, "").replace(/ {2,}/g, " ")
+  );
+};
+
+const stripCustomEmojiText = (text: string, pattern: RegExp | null): string =>
+  (pattern ? text.replace(pattern, "") : text).replace(/\s+/g, " ").trim();
+
 // Mastodon hides a link's scheme and long tail in spans the browser's cleaner
 // would let through as text, and wraps names and tags in spans of their own.
 export const mastodonHtml = (status: RawStatus, hasQuote: boolean): string => {
+  const emojiPattern = emojiPatternOf(status.emojis);
   let html = (status.content ?? "")
-    .replace(/<span class="invisible">[^<]*<\/span>/g, "")
-    .replace(/<span class="ellipsis">([^<]*)<\/span>/g, "$1…")
-    .replace(/([@#])<span>([^<]*)<\/span>/g, "$1$2");
+    .replace(/<span\b([^>]*)>([^<]*)<\/span>/gi, (full, attrs: string, inner: string) => {
+      if (hasClass(attrs, "invisible")) {
+        return "";
+      }
+      if (hasClass(attrs, "ellipsis")) {
+        return `${inner}…`;
+      }
+      return full;
+    })
+    .replace(/([@#])<span\b[^>]*>([^<]*)<\/span>/gi, "$1$2");
   if (hasQuote) {
-    html = html.replace(/<p class="quote-inline">[\s\S]*?<\/p>/g, "");
+    html = html.replace(/<p\b([^>]*)>[\s\S]*?<\/p>/gi, (full, attrs: string) =>
+      hasClass(attrs, "quote-inline") ? "" : full
+    );
   }
-  const spoiler = status.spoiler_text?.trim();
+  html = stripCustomEmojiHtml(html, emojiPattern);
+  const spoiler = status.spoiler_text ? stripCustomEmojiText(status.spoiler_text, emojiPattern) : "";
   if (spoiler) {
     html = `<p><strong>Content warning: ${escapeHtml(spoiler)}</strong></p>${html}`;
   }
   const options = (status.poll?.options ?? [])
-    .map((option) => option.title?.trim())
-    .filter(Boolean) as string[];
+    .map((option) => (option.title ? stripCustomEmojiText(option.title, emojiPattern) : ""))
+    .filter(Boolean);
   if (options.length) {
     html += `<ul>${options.map((title) => `<li>${escapeHtml(title)}</li>`).join("")}</ul>`;
   }
@@ -288,11 +379,11 @@ const mediaOf = (media: RawMedia): XMedia | null => {
   if (media.type === "image" && full) {
     return { type: "photo", url: full, ...sizeOf(media), alt };
   }
-  if ((media.type === "video" || media.type === "gifv") && full && preview) {
+  if ((media.type === "video" || media.type === "gifv") && full) {
     const duration = count(media.meta?.original?.duration) || undefined;
     return {
       type: media.type === "gifv" ? "gif" : "video",
-      url: preview,
+      url: preview ?? full,
       video: full,
       ...sizeOf(media),
       duration,
@@ -314,12 +405,35 @@ const isStatus = (value: unknown): value is RawStatus =>
   typeof value.created_at === "string" &&
   isObject(value.account);
 
+const quotedStatusOf = (status: RawStatus): RawStatus | null => {
+  const quote = status.quote;
+  if (isStatus(quote)) {
+    return quote;
+  }
+  if (isObject(quote)) {
+    if (quote.state !== undefined && quote.state !== "accepted") {
+      return null;
+    }
+    if (isStatus(quote.quoted_status)) {
+      return quote.quoted_status;
+    }
+    if (isStatus(quote.status)) {
+      return quote.status;
+    }
+  }
+  if (isStatus(status.quoted_status)) {
+    return status.quoted_status;
+  }
+  if (isObject(status.pleroma) && isStatus(status.pleroma.quote)) {
+    return status.pleroma.quote;
+  }
+  return null;
+};
+
 const postOf = (status: RawStatus, host: string, depth = 0): XPost => {
   const account = status.account ?? {};
-  const quoted =
-    depth === 0 && status.quote?.state === "accepted" && isStatus(status.quote.quoted_status)
-      ? postOf(status.quote.quoted_status, host, depth + 1)
-      : undefined;
+  const quotedStatus = depth === 0 ? quotedStatusOf(status) : null;
+  const quoted = quotedStatus ? postOf(quotedStatus, host, depth + 1) : undefined;
   const media = (status.media_attachments ?? [])
     .map(mediaOf)
     .filter((item): item is XMedia => item !== null);
@@ -381,7 +495,11 @@ export const mediaUrlsOf = (thread: MastodonThread, ownHost?: string): string[] 
     if (!post) {
       return;
     }
-    const candidates = [post.author.avatar, post.card?.image, ...post.media.map((item) => item.url)];
+    const candidates = [
+      post.author.avatar,
+      post.card?.image,
+      ...post.media.map((item) => (item.url !== item.video ? item.url : undefined)),
+    ];
     for (const raw of candidates) {
       const target = raw ? httpsTarget(raw) : null;
       if (target && !ALLOWED_IMAGE_HOST.test(target.hostname) && isPublicHost(target.hostname, ownHost)) {
@@ -403,6 +521,35 @@ export const rememberMediaUrls = (thread: MastodonThread, verdicts: Verdicts) =>
     )
   );
 
+const validSourceUrl = (
+  raw: string | null | undefined,
+  host: string,
+  statusId: string
+): string | null => {
+  const candidate = https(raw);
+  if (!candidate) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) {
+    return null;
+  }
+  const parsedHost = parsed.hostname.toLowerCase();
+  if (!isPublicHost(parsedHost)) {
+    return null;
+  }
+  const ref = mastodonStatusFrom(parsed);
+  if (!ref || ref.host !== host.toLowerCase() || ref.id !== statusId) {
+    return null;
+  }
+  return `${parsed.origin}${parsed.pathname}`;
+};
+
 export const threadOf = (
   status: RawStatus,
   context: RawContext | null,
@@ -420,12 +567,13 @@ export const threadOf = (
   const acct = status.account?.acct ?? "";
   const statusId = status.id ?? "";
   const isNumericId = /^\d+$/.test(statusId);
+  const fallbackUrl = isNumericId
+    ? `https://${host}/@${acct}/${statusId}`
+    : `https://${host}/@${acct}/statuses/${statusId}`;
   return {
     post,
     replies,
-    sourceUrl: isNumericId
-      ? `https://${host}/@${acct}/${statusId}`
-      : `https://${host}/@${acct}/statuses/${statusId}`,
+    sourceUrl: validSourceUrl(status.url, host, statusId) ?? fallbackUrl,
   };
 };
 
