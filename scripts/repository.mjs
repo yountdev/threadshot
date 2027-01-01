@@ -7,6 +7,7 @@ const SLUG = "threadshot";
 const BRANCH = "main";
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
 
+/** @param {string} ref */
 const hostUrls = (ref) => ({
   github: {
     name: "GitHub",
@@ -35,7 +36,7 @@ export const DEFAULT_REPO_HOST = "github";
  */
 export const repository = (host = process.env.REPO_HOST || DEFAULT_REPO_HOST, commit = null) => {
   const hosts = hostUrls(typeof commit === "string" && COMMIT_SHA.test(commit) ? commit : BRANCH);
-  if (!Object.hasOwn(hosts, host)) {
+  if (host !== "github" && host !== "gitlab") {
     throw new Error(`REPO_HOST must be "github" or "gitlab", not "${host}".`);
   }
   const { name, url, newIssue, releases, archive } = hosts[host];

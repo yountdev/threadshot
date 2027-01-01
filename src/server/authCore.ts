@@ -40,6 +40,17 @@ export const hmacSha256Hex = async (key: string, text: string) => {
   return toHex(await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(text)));
 };
 
+export const constantTimeEqual = (a: string, b: string): boolean => {
+  if (a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+};
+
 // Hashes to look a recovery code up by, newest scheme first. With a key, codes
 // are stored as HMACs; plain SHA-256 stays as a fallback for codes made before.
 export const recoveryCodeHashes = async (code: string, key?: string | null) =>

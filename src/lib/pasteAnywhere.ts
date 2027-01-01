@@ -3,9 +3,8 @@ import { editorTargetInText, mastodonTargetInText, type LinkTarget } from "./lin
 import { PLATFORM_NAMES } from "./platforms.ts";
 
 export type PasteAction =
-  | { kind: "open"; target: LinkTarget }
-  // The editor already shows a post, so ask before replacing it.
-  | { kind: "confirm"; target: LinkTarget }
+  // Ask before leaving the current page or replacing the post in the editor.
+  | { kind: "confirm"; target: LinkTarget; isReplacing: boolean }
   | { kind: "same" }
   // No site claims the link, but it is shaped like a post on a Mastodon server.
   | { kind: "try-mastodon"; target: LinkTarget }
@@ -37,12 +36,12 @@ export const pasteActionFor = (text: string, place: Place): PasteAction | null =
   }
   const isEditing = place.pathname === "/generate" && place.search.length > 1;
   if (!isEditing) {
-    return { kind: "open", target };
+    return { kind: "confirm", target, isReplacing: false };
   }
   const [, targetSearch] = target.path.split("?");
   return postKey(targetSearch ?? "") === postKey(place.search)
     ? { kind: "same" }
-    : { kind: "confirm", target };
+    : { kind: "confirm", target, isReplacing: true };
 };
 
 // Dragged text or links can hold a post link; files and images cannot.

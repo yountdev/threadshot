@@ -1,20 +1,22 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
-  import CloudArrowUp from "phosphor-svelte/lib/CloudArrowUp";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
-  import Export from "phosphor-svelte/lib/Export";
-  import FilmStrip from "phosphor-svelte/lib/FilmStrip";
-  import LinkSimple from "phosphor-svelte/lib/LinkSimple";
+  import Check from "../icons/Check.svelte";
+  import CloudArrowUp from "../icons/CloudArrowUp.svelte";
+  import Copy from "../icons/Copy.svelte";
+  import DownloadSimple from "../icons/DownloadSimple.svelte";
+  import Export from "../icons/Export.svelte";
+  import FilmStrip from "../icons/FilmStrip.svelte";
+  import LinkSimple from "../icons/LinkSimple.svelte";
   import { untrack } from "svelte";
 
   import { account } from "../../lib/account.svelte";
   import { animatedKind, canSaveVideoAsGif, type AnimatedKind, type ExportKind } from "../../lib/animated";
-  import { editor, PREVIEW_ID } from "../../lib/editor.svelte";
+  import { createAnnouncer } from "../../lib/announcer.svelte";
+  import { editor, PREVIEW_CONTAINER_ID, PREVIEW_ID } from "../../lib/editor.svelte";
   import { canShareFile, isTouchDevice } from "../../lib/exportFile";
-  import { planSplit, showPart } from "../../lib/splitCapture";
+  import { hasRelevantSplitMutation, planSplit, showPart } from "../../lib/splitCapture";
   import { videoDuration } from "../../lib/videoDuration";
   import GifFrames from "../icons/GifFrames.svelte";
+  import LiveRegion from "../ui/LiveRegion.svelte";
   import Segmented from "../ui/Segmented.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import AltText from "./AltText.svelte";
@@ -35,6 +37,8 @@
       editor.animatedProgress !== null
   );
   $effect(() => {
+    void canDownload;
+    void editor.frameEnabled;
     const limit = editor.splitLimit;
     const canSplit = editor.canSplit;
     const showsPart = showsTextPart;
@@ -76,8 +80,15 @@
     const schedule = () => {
       frame ||= requestAnimationFrame(measure);
     };
-    const observer = new MutationObserver(schedule);
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const observer = new MutationObserver((records) => {
+      if (hasRelevantSplitMutation(records)) {
+        schedule();
+      }
+    });
+    const container = document.getElementById(PREVIEW_CONTAINER_ID);
+    if (container) {
+      observer.observe(container, { childList: true, subtree: true, characterData: true });
+    }
     measure();
     return () => {
       cancelAnimationFrame(frame);
@@ -220,6 +231,8 @@
   );
 
   // One live region for all export buttons, stepped so screen readers aren't flooded.
+  const announcer = createAnnouncer();
+
   const renderStatus = $derived(
     !editor.isDownloading
       ? ""
@@ -227,16 +240,57 @@
         ? "Rendering…"
         : `Rendering ${Math.floor(editor.animatedProgress * 4) * 25}%…`
   );
+
+  $effect(() => {
+    if (renderStatus) {
+      announcer.announce(renderStatus);
+    }
+  });
+
+  $effect(() => {
+    if (editor.isSharing) {
+      announcer.announce("Making link…");
+    }
+  });
+
+  $effect(() => {
+    if (editor.isUploading) {
+      announcer.announce("Uploading…");
+    }
+  });
+
+  $effect(() => {
+    if (isAnimated && editor.animatedStatus === "unavailable") {
+      announcer.announce(`${format.toUpperCase()} export isn't available right now. Try again later.`);
+    }
+  });
+
+  $effect(() => {
+    if (editor.photoCopied) {
+      announcer.announce("Copied");
+    }
+  });
+
+  const copyPhoto = async () => {
+    const wasCopied = editor.photoCopied;
+    const copied = await editor.copyPhotoLink();
+    editor.photoCopied = copied;
+    if (!copied) {
+      announcer.announce("Couldn't copy");
+    } else if (wasCopied) {
+      announcer.announce("Copied");
+    }
+  };
 </script>
 
 <!-- On small screens this sits between the preview and the options. -->
-<span class="sr-only" role="status">{renderStatus}</span>
+<LiveRegion message={announcer.message} />
 {#if formatOptions.length > 1}
   <Segmented
     class="mb-2"
     label="Format"
     options={formatOptions} bind:value={() => format, (value) => (chosenFormat = value)}
-    disabled={editor.isDownloading}
+    disabled={isExporting}
   />
 {/if}
 {#if editor.postMedia.length > 1 && !isAnimated}
@@ -246,7 +300,7 @@
     label="Images"
     options={pictureLayouts}
     bind:value={() => (editor.splitPhotos ? "each" : "together"), (value) => (editor.splitPhotos = value === "each")}
-    disabled={editor.isDownloading}
+    disabled={isExporting}
   />
 {/if}
 {#if editor.splitParts > 1 && !isAnimated && !editor.isSplittingPhotos}
@@ -256,7 +310,7 @@
     label="Long text"
     options={textLayouts}
     bind:value={() => (editor.splitText ? "split" : "one"), (value) => (editor.splitText = value === "split")}
-    disabled={editor.isDownloading}
+    disabled={isExporting}
   />
 {/if}
 <div class="flex gap-2">
@@ -265,7 +319,7 @@
     aria-controls={pickerOpens ? "animated-picker" : undefined}
     aria-expanded={pickerOpens ? isPickingAnimated : undefined}
     disabled={!canDownload ||
-      editor.isDownloading ||
+      isExporting ||
       (isAnimated && editor.animatedStatus === "unavailable")}
     onclick={exportPrimary}
     type="button"
@@ -274,7 +328,7 @@
       <Spinner />
       {progressText}
     {:else}
-      <FormatIcon class="shrink-0" size={20} weight="bold" aria-hidden="true" />
+      <FormatIcon class="shrink-0" size={20} aria-hidden="true" />
       <span class="truncate">{primaryLabel}</span>
     {/if}
   </button>
@@ -282,12 +336,12 @@
     <button
       class="btn btn-secondary shrink-0 px-0 size-11"
       aria-label={shareLabel}
-      disabled={!canDownload || editor.isDownloading}
+      disabled={!canDownload || isExporting}
       onclick={() => editor.download(true)}
       title={shareLabel}
       type="button"
     >
-      <Export size={20} weight="bold" aria-hidden="true" />
+      <Export size={20} aria-hidden="true" />
     </button>
   {/if}
 </div>
@@ -306,12 +360,15 @@
     <div class="grid grid-cols-4 gap-2 pt-2">
       {#each pickable as item, index (item.key)}
         <button
-          class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-line bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
+          class="relative aspect-square cursor-pointer overflow-hidden rounded-ui border-2 border-control-border bg-canvas transition-colors duration-150 hover:border-accent active:border-accent-press"
           aria-label="{item.isGif ? 'GIF' : 'Video'} {index + 1}"
+          disabled={isExporting}
           onclick={() => pickAnimated(item)}
           type="button"
         >
-          <img class="size-full object-cover" alt="" src={item.src} />
+          {#if item.src}
+            <img class="size-full object-cover" alt="" src={item.src} />
+          {/if}
           <span
             class="absolute bottom-1 left-1 rounded-ui bg-black/60 px-1 text-xs font-semibold text-white"
           >
@@ -329,7 +386,7 @@
     {#if editor.post && editor.alt}
       <button
         class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
-        disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+        disabled={!canDownload || isExporting}
         onclick={editor.getLink}
         type="button"
       >
@@ -337,7 +394,7 @@
           <Spinner />
           Making link…
         {:else}
-          <LinkSimple size={18} weight="bold" aria-hidden="true" />
+          <LinkSimple size={18} aria-hidden="true" />
           {account.isSignedIn ? "Get a link" : "Sign in to get a link"}
         {/if}
       </button>
@@ -345,7 +402,7 @@
     {#if canUpload}
       <button
         class="btn btn-secondary btn-sm min-w-0 flex-1 whitespace-nowrap"
-        disabled={!canDownload || editor.isDownloading || editor.isSharing || editor.isUploading}
+        disabled={!canDownload || isExporting}
         onclick={editor.uploadToPhotoService}
         type="button"
       >
@@ -353,7 +410,7 @@
           <Spinner />
           Uploading…
         {:else}
-          <CloudArrowUp size={18} weight="bold" aria-hidden="true" />
+          <CloudArrowUp size={18} aria-hidden="true" />
           <span><span class="sr-only">Upload to </span>Photo service</span>
         {/if}
       </button>
@@ -374,14 +431,14 @@
       />
       <button
         class="btn btn-secondary shrink-0"
-        onclick={async () => (editor.photoCopied = await editor.copyPhotoLink())}
+        onclick={copyPhoto}
         type="button"
       >
         {#if editor.photoCopied}
-          <Check size={20} weight="bold" aria-hidden="true" />
+          <Check size={20} aria-hidden="true" />
           Copied
         {:else}
-          <Copy size={20} weight="bold" aria-hidden="true" />
+          <Copy size={20} aria-hidden="true" />
           Copy
         {/if}
       </button>

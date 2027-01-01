@@ -1,9 +1,13 @@
 import { applyCensoring } from "./censorText.ts";
 import type { HnComment, HnStory } from "../types/hn";
+import type { Poll } from "../types/poll";
 import type { RedditComment, RedditSubmission } from "../types/reddit";
 import type { XMedia, XPost } from "../types/x";
 import { escapeHtml } from "./escapeHtml.ts";
 import { PLATFORM_NAMES } from "./platforms.ts";
+import { sanitizeHtml } from "./sanitizeHtml.ts";
+
+import { pollDisplay } from "./pollData.ts";
 import { type XTextOptions, xPostHtml } from "./xTranslate.ts";
 
 // Alt text for an export, and a file name made from the same words. Both are
@@ -153,6 +157,29 @@ const xMedia = (media: XMedia[], hidden: string[]): MediaDetail[] =>
     .filter((item) => !hidden.includes(item.url))
     .map((item) => ({ kind: item.type, alt: item.alt, seconds: item.duration }));
 
+const pollSummary = (poll: Poll, unit: "vote" | "point", label = "Poll") => {
+  const choices = poll.choices.map((choice) => {
+    const text = clip(choice.label, 80);
+    if (typeof choice.votes === "number") {
+      return `${text} (${choice.votes} ${choice.votes === 1 ? unit : `${unit}s`})`;
+    }
+    return text;
+  });
+  const display = pollDisplay(poll);
+  const details: string[] = [];
+  if (typeof display.total === "number" && display.total > 0) {
+    details.push(`${display.total} ${display.total === 1 ? unit : `${unit}s`} total`);
+  }
+  if (display.isPartial) {
+    details.push("partial results");
+  }
+  if (poll.status && !(display.isPartial && /^final results$/i.test(poll.status.trim()))) {
+    details.push(poll.status);
+  }
+  const suffix = details.length ? `; ${details.join(", ")}` : "";
+  return `${label}: ${choices.join(", ")}${suffix}.`;
+};
+
 // Lowercase words joined by hyphens: letters and digits of any script, Latin
 // accents dropped, nothing a file system or a share target would trip on.
 export const slugify = (text: string, max = SLUG_MAX) => {
@@ -195,7 +222,7 @@ const xBodyHtml = (post: XPost, options: AltOptions, isMain: boolean) => {
 
 const xText = (html: string, options: AltOptions) =>
   htmlToText(
-    applyCensoring(html, {
+    applyCensoring(sanitizeHtml(html), {
       usernames: false,
       subreddits: false,
       handles: options.isCensorUsernames,
@@ -233,7 +260,7 @@ export const xAltText = (
   const media = xMedia(post.media, options.hiddenMedia);
   const shown = mediaWords(media);
   const card = !post.media.length ? post.card : undefined;
-  const attached = shown || (card ? `a link to ${card.domain}` : "");
+  const attached = shown || (card ? `a link to ${card.domain}` : post.poll ? "a poll" : "");
   const who = xWho(post, options);
   let lead: string;
   if (parent) {
@@ -250,18 +277,33 @@ export const xAltText = (
   if (card && !shown) {
     sentences.push(`The link preview reads ${said(card.title, SIDE_TEXT_MAX)}`);
   }
+  if (post.poll) {
+    sentences.push(pollSummary(post.poll, "vote"));
+  }
 
   if (options.showQuotedPost && post.quoted) {
     const quotedMedia = xMedia(post.quoted.media, options.hiddenMedia);
     const quotedShown = mediaWords(quotedMedia);
+    const quotedCard = !post.quoted.media.length ? post.quoted.card : undefined;
+    const quotedDomain = quotedCard?.domain.trim();
+    const quotedAttached =
+      quotedShown ||
+      (quotedCard ? (quotedDomain ? `a link to ${quotedDomain}` : "a link") : "");
     sentences.push(
       withWords(
-        `It quotes ${xWho(post.quoted, options)}${quotedShown ? `, who posted ${quotedShown}` : ""}`,
+        `It quotes ${xWho(post.quoted, options)}${quotedAttached ? `, who posted ${quotedAttached}` : ""}`,
         xText(xBodyHtml(post.quoted, options, false), options),
         SIDE_TEXT_MAX,
       ),
     );
     sentences.push(...mediaAlts(quotedMedia, SIDE_TEXT_MAX));
+    if (post.quoted.poll) {
+      sentences.push(pollSummary(post.quoted.poll, "vote", "Quoted poll"));
+    }
+
+    if (quotedCard && !quotedShown && quotedCard.title.trim()) {
+      sentences.push(`The link preview reads ${said(quotedCard.title, SIDE_TEXT_MAX)}`);
+    }
   }
 
   if (options.showCommunityNote && post.communityNote) {
@@ -292,7 +334,7 @@ export const xAltText = (
 
 const redditText = (html: string, options: AltOptions) =>
   htmlToText(
-    applyCensoring(html, {
+    applyCensoring(sanitizeHtml(html), {
       usernames: options.isCensorUsernames,
       subreddits: options.isCensorSubreddits,
       style: "box",
@@ -378,11 +420,12 @@ export const redditAltText = (
   return { text: fit(sentences), slug: slugify(slugText) };
 };
 
-const hnText = (html: string, options: AltOptions) =>
+const hnText = (text: string, options: AltOptions, plain = false) =>
   htmlToText(
-    applyCensoring(html, {
+    applyCensoring(plain ? escapeHtml(text) : sanitizeHtml(text), {
       usernames: options.isCensorUsernames,
       subreddits: false,
+      handles: options.isCensorUsernames,
       style: "box",
     }),
   );
@@ -413,7 +456,8 @@ export const hnAltText = (
       : story.type === "poll"
         ? `${capitalize(who)} posted a poll on Hacker News`
         : `${capitalize(who)} posted ${site ? `a link to ${site} ` : ""}on Hacker News`;
-  sentences.push(withWords(lead, story.title, SIDE_TEXT_MAX));
+  const title = hnText(story.title, options, true);
+  sentences.push(withWords(lead, title, SIDE_TEXT_MAX));
 
   const bodyHtml =
     options.postBody === "off"
@@ -424,6 +468,9 @@ export const hnAltText = (
   const body = bodyHtml ? hnText(bodyHtml, options) : "";
   if (body) {
     sentences.push(withWords("The post reads", body, MAIN_TEXT_MAX));
+  }
+  if (story.poll) {
+    sentences.push(pollSummary(story.poll, "point"));
   }
 
   for (const comment of comments) {
@@ -440,7 +487,7 @@ export const hnAltText = (
     sentences.push(withWords(capitalize(`${commenter} commented`), text, SIDE_TEXT_MAX));
   }
 
-  return { text: fit(sentences), slug: slugify(story.title) };
+  return { text: fit(sentences), slug: slugify(title) };
 };
 
 // Whole sentences while they fit; the last one is clipped if it would not.

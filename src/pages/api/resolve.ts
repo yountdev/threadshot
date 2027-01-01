@@ -1,5 +1,5 @@
-import { reply, redditRoute } from "../../server/redditRoute";
-import { resolveShareLink } from "../../server/resolveShare";
+import { reply, redditRoute } from "../../server/redditRoute.ts";
+import { resolveShareLink } from "../../server/resolveShare.ts";
 
 const SAFE = /^[\w-]+$/;
 

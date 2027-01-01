@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CaretDown from "phosphor-svelte/lib/CaretDown";
+  import CaretDown from "../icons/CaretDown.svelte";
 
   import { editor } from "../../lib/editor.svelte";
   import { FRAME_SWATCHES, isFrameSwatch, presetById, RATIO_PRESETS, SOCIAL_PRESETS } from "../../lib/frame";
@@ -55,7 +55,7 @@
         <span
           class="pointer-events-none absolute inset-y-0 right-1.5 flex items-center"
         >
-          <CaretDown size={14} weight="bold" aria-hidden="true" />
+          <CaretDown size={14} aria-hidden="true" />
         </span>
       </span>
     </label>
@@ -81,33 +81,35 @@
         bind:value={editor.frameDim}
       />
     {:else}
-      <div
-        class="flex flex-wrap gap-2 py-2"
-        aria-label="Frame color"
-        {@attach radioGroupKeys}
-        role="radiogroup"
-      >
-        {#each FRAME_SWATCHES as swatch, index (swatch.value)}
-          <button
-            class={[
-              "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
-              editor.frameColor === swatch.value ? "border-accent" : "border-line hover:border-ink-2",
-            ]}
-            style:background={swatch.value}
-            aria-checked={editor.frameColor === swatch.value}
-            aria-label={swatch.name}
-            onclick={() => (editor.frameColor = swatch.value)}
-            role="radio"
-            tabindex={radioTabIndex(index, swatchIndex)}
-            title={swatch.name}
-            type="button"
-          ></button>
-        {/each}
+      <div class="flex flex-wrap items-center gap-2 py-2">
+        <div
+          class="flex flex-wrap gap-2"
+          aria-label="Frame color"
+          {@attach radioGroupKeys}
+          role="radiogroup"
+        >
+          {#each FRAME_SWATCHES as swatch, index (swatch.value)}
+            <button
+              class={[
+                "size-7 cursor-pointer rounded-full border-2 pointer-coarse:size-9 transition-colors duration-150",
+                editor.frameColor === swatch.value ? "border-accent" : "border-control-border hover:border-ink-2",
+              ]}
+              style:background={swatch.value}
+              aria-checked={editor.frameColor === swatch.value}
+              aria-label={swatch.name}
+              onclick={() => (editor.frameColor = swatch.value)}
+              role="radio"
+              tabindex={radioTabIndex(index, swatchIndex)}
+              title={swatch.name}
+              type="button"
+            ></button>
+          {/each}
+        </div>
         <label
           class={[
             "relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition-colors duration-150 pointer-coarse:size-9 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
             isFrameSwatch(editor.frameColor)
-              ? "border-line hover:border-ink-2"
+              ? "border-control-border hover:border-ink-2"
               : "border-accent",
           ]}
           style:background="conic-gradient(#ff4f4f, #f4c542, #2f9e6e, #1d9bf0, #7c4dff, #ff4f81, #ff4f4f)"

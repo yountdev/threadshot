@@ -1,9 +1,37 @@
+export const THREAD_FRAGMENT = "#t=";
+
 // A #t= fragment is base64, sometimes gzip. A few hundred kilobytes of gzip
 // can expand without bound, so stop once the thread is larger than the editor
 // can render. The shortcut already refuses a URL past about 1.9 MB of base64.
 const MAX_THREAD_BYTES = 16 * 1024 * 1024;
 
 const GZIP_MAGIC_BYTE = 0x1f;
+
+export interface FragmentWindow {
+  location: Pick<Location, "hash" | "pathname" | "search">;
+  history: Pick<History, "state" | "replaceState">;
+}
+
+// Removes a decoded #t= fragment from the URL and browser history without
+// disturbing query parameters, history state, or unrelated hashes.
+export const clearThreadFragment = (
+  expectedHash: string,
+  win: FragmentWindow = window
+): boolean => {
+  if (!expectedHash.startsWith(THREAD_FRAGMENT) || win.location.hash !== expectedHash) {
+    return false;
+  }
+  try {
+    win.history.replaceState(
+      win.history.state,
+      "",
+      win.location.pathname + win.location.search
+    );
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const readLimited = async (
   stream: ReadableStream<Uint8Array>,

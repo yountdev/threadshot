@@ -38,10 +38,12 @@
 </script>
 
 <script lang="ts">
-  import Close from "phosphor-svelte/lib/X";
+  import Close from "../icons/Close.svelte";
 
   import { account, errorMessage } from "../../lib/account.svelte";
+  import { modalDialog, restoreFocus } from "../../lib/focus";
   import { readStoredDefaults } from "../../lib/savedOptions";
+  import FormField from "../ui/FormField.svelte";
   import Spinner from "../ui/Spinner.svelte";
   import Switch from "../ui/Switch.svelte";
   import RecoveryCodes from "./RecoveryCodes.svelte";
@@ -65,6 +67,9 @@
   let turnstileWidget: string | null = null;
   let turnstileFailed = $state(false);
   let turnstileAttempt = $state(0);
+  let dialogEl = $state<HTMLDialogElement>();
+  let titleEl = $state<HTMLHeadingElement>();
+  let shouldReloadOnClose = false;
 
   const retryTurnstile = () => {
     turnstileFailed = false;
@@ -80,6 +85,7 @@
       turnstileToken = null;
       turnstileAttempt += 1;
     }
+    void restoreFocus([() => titleEl]);
   };
 
   const run = async (task: () => Promise<void>) => {
@@ -94,12 +100,18 @@
     }
   };
 
+  const requestClose = () => {
+    if (dialogEl?.open) {
+      dialogEl.close();
+    } else {
+      onClose();
+    }
+  };
+
   // The home page has a signed-in version, so it reloads into that.
   const finish = () => {
-    account.closeSheet();
-    if (location.pathname === "/") {
-      location.reload();
-    }
+    shouldReloadOnClose = location.pathname === "/";
+    requestClose();
   };
 
   const signIn = () =>
@@ -141,13 +153,20 @@
     }
   };
 
-  const onClose = () => (view === "codes" ? finish() : account.closeSheet());
+  const onClose = () => {
+    const reload = shouldReloadOnClose || (view === "codes" && location.pathname === "/");
+    shouldReloadOnClose = false;
+    account.closeSheet();
+    if (reload) {
+      location.reload();
+    }
+  };
 
   const recover = (event: SubmitEvent) => {
     event.preventDefault();
     return run(async () => {
       await account.recover(recoveryCode);
-      account.closeSheet();
+      requestClose();
       location.assign("/account");
     });
   };
@@ -187,10 +206,20 @@
       turnstileWidget = null;
     };
   };
+  const fallback = (): HTMLElement | null => {
+    for (const selector of ['nav a[href="/history"]', 'button[aria-controls="site-menu"]', "#main"]) {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (element && element.getClientRects().length > 0) {
+        return element;
+      }
+    }
+    return null;
+  };
 </script>
 
 <dialog
-  {@attach (dialog) => dialog.showModal()}
+  bind:this={dialogEl}
+  {@attach modalDialog({ fallback })}
   class="panel m-auto w-[calc(100%-2rem)] max-w-md overscroll-contain p-0 backdrop:bg-black/60"
   aria-labelledby="sign-in-title"
   oncancel={onCancel}
@@ -198,9 +227,11 @@
 >
   <div class="flex flex-col gap-5 p-5 sm:p-6">
     <div class="flex items-center justify-between gap-3">
-      <h2 id="sign-in-title" class="heading text-xl">{TITLES[view]}</h2>
+      <h2 id="sign-in-title" bind:this={titleEl} tabindex="-1" class="heading text-xl focus:outline-none">
+        {TITLES[view]}
+      </h2>
       {#if view !== "codes"}
-        <button class="btn-icon -my-2 -mr-2" aria-label="Close" onclick={account.closeSheet} type="button">
+        <button class="btn-icon -my-2 -mr-2" aria-label="Close" onclick={requestClose} type="button">
           <Close size={22} aria-hidden="true" />
         </button>
       {/if}
@@ -286,17 +317,28 @@
         <p class="-mt-2 text-ink-2">
           The code signs you in once. Then add a new passkey from your account page.
         </p>
-        <input
-          class="field font-mono uppercase"
-          name="recovery-code"
-          autocomplete="one-time-code"
-          autocapitalize="characters"
-          spellcheck="false"
-          aria-label="Recovery code"
-          placeholder="ABCDE-23456"
-          required
-          bind:value={recoveryCode}
-        />
+        <FormField
+          label="Recovery code"
+          hint="Format: ABCDE-23456"
+          error={error || undefined}
+          class="flex flex-col gap-1.5"
+        >
+          {#snippet children({ id, describedBy, invalid })}
+            <input
+              {id}
+              class="field font-mono uppercase"
+              name="recovery-code"
+              autocomplete="one-time-code"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="ABCDE-23456"
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              required
+              bind:value={recoveryCode}
+            />
+          {/snippet}
+        </FormField>
         <button class="btn btn-primary" disabled={isBusy} type="submit">
           {#if isBusy}
             <Spinner />
@@ -308,7 +350,7 @@
         <button class="btn-text -my-2 self-start" onclick={() => show("start")} type="button">Back</button>
       </form>
     {/if}
-    {#if error}
+    {#if error && view !== "recover"}
       <p class="border-t border-line pt-4 font-semibold text-accent" role="alert">{error}</p>
     {/if}
   </div>

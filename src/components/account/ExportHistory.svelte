@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
 
   import { account, errorMessage, type HistoryEntry, type HistoryTag } from "../../lib/account.svelte";
+  import { focusOnMount, restoreFocus } from "../../lib/focus";
   import { appendEntries, hasTag, orderEntries, retally } from "../../lib/historyList";
   import { HistoryRemoval } from "../../lib/historyRemoval.svelte";
   import Spinner from "../ui/Spinner.svelte";
@@ -18,6 +19,9 @@
   let historyEnabled = $state(true);
   let isLoadingOlder = $state(false);
   let clearButton = $state<HTMLButtonElement>();
+  let searchInput = $state<HTMLInputElement>();
+  let allTagButton = $state<HTMLButtonElement>();
+  let historyHeading = $state<HTMLHeadingElement>();
   let tags = $state<HistoryTag[]>([]);
   // The tag the list is filtered by, kept in the address as ?tag=.
   let activeTag = $state<string | null>(new URLSearchParams(location.search).get("tag"));
@@ -27,14 +31,9 @@
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let pageRequest = 0;
 
-  const focusOnMount = (node: HTMLElement) => {
-    node.focus();
-  };
-
-  const cancelClear = async () => {
+  const cancelClear = () => {
     isConfirmingClear = false;
-    await tick();
-    clearButton?.focus();
+    void restoreFocus([() => clearButton, () => historyHeading]);
   };
 
   let pendingRuns = 0;
@@ -116,6 +115,7 @@
     if (shownSearch) {
       loadPage(null);
     }
+    void restoreFocus([() => searchInput, () => historyHeading]);
   };
 
   onMount(() => {
@@ -172,6 +172,11 @@
     loadPage(null);
   };
 
+  const showEverything = () => {
+    filterBy(null);
+    void restoreFocus([() => allTagButton, () => searchInput, () => historyHeading]);
+  };
+
   const knownTags = $derived(tags.map((tag) => tag.name));
   const pinned = $derived(entries.filter((entry) => entry.pinnedAt !== null));
 
@@ -186,6 +191,7 @@
       search = "";
       shownSearch = "";
       isConfirmingClear = false;
+      void restoreFocus([() => historyHeading]);
     });
 
   const dayLabel = (ms: number) => {
@@ -224,7 +230,9 @@
 </script>
 
 <div class="account-page">
-  <h1 class="heading text-4xl leading-[1.02] sm:text-5xl">History</h1>
+  <h1 bind:this={historyHeading} tabindex="-1" class="heading text-4xl leading-[1.02] focus:outline-none sm:text-5xl">
+    History
+  </h1>
 
   {#if account.isAvailable === null}
     <p class="flex items-center gap-3 text-ink-2" role="status"><Spinner />Loading…</p>
@@ -258,6 +266,7 @@
           <label class="font-semibold" for="history-search">Search history</label>
           <div class="flex gap-2">
             <input
+              bind:this={searchInput}
               class="field min-w-0 flex-1 [&::-webkit-search-cancel-button]:appearance-none"
               id="history-search"
               type="search"
@@ -280,7 +289,13 @@
 
       {#if tags.length > 0}
         <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Show entries tagged">
-          <button class="tag-chip cursor-pointer" aria-pressed={activeTag === null} onclick={() => filterBy(null)} type="button">
+          <button
+            bind:this={allTagButton}
+            class="tag-chip cursor-pointer"
+            aria-pressed={activeTag === null}
+            onclick={() => filterBy(null)}
+            type="button"
+          >
             All
           </button>
           {#each tags as tag (tag.name)}
@@ -291,11 +306,13 @@
               type="button"
             >
               <span class="truncate">{tag.name}</span>
-              <span class="font-normal tabular-nums opacity-75">{tag.count}</span>
+              <span class="font-normal tabular-nums">{tag.count}</span>
             </button>
           {/each}
         </div>
       {/if}
+
+      <UndoToast {removal} />
 
       {#if entries.length === 0 && shownSearch && !activeTag}
         <p class="panel p-4 sm:p-5" role="status">Nothing in your history matches “{shownSearch}”.</p>
@@ -308,7 +325,7 @@
               Nothing tagged “{activeTag}” yet.
             {/if}
           </p>
-          <button class="btn btn-secondary btn-sm" onclick={() => filterBy(null)} type="button">Show everything</button>
+          <button class="btn btn-secondary btn-sm" onclick={showEverything} type="button">Show everything</button>
         </div>
       {:else if entries.length === 0}
         {#if historyEnabled}
@@ -373,8 +390,6 @@
       {/if}
     {/if}
   {/if}
-
-  <UndoToast {removal} />
 
   {#if error && !loadFailed}
     <p class="panel sticky bottom-4 border-accent p-4 font-semibold" role="alert">{error}</p>

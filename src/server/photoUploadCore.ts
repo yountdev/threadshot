@@ -40,8 +40,14 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 export type UrlCheck = { ok: true; url: string } | { ok: false; error: string };
 
-// https to a public host, or http to this machine for local development.
-export const validateUploadUrl = (raw: unknown): UrlCheck => {
+export interface UploadUrlOptions {
+  allowLocal?: boolean;
+  ownHost?: string;
+}
+
+// https to a public host on the default port, or http to this machine when
+// local development is explicitly allowed.
+export const validateUploadUrl = (raw: unknown, options: UploadUrlOptions = {}): UrlCheck => {
   if (typeof raw !== "string" || !raw.trim() || raw.trim().length > PHOTO_URL_MAX) {
     return { ok: false, error: "Enter an upload URL of up to 500 characters." };
   }
@@ -51,14 +57,17 @@ export const validateUploadUrl = (raw: unknown): UrlCheck => {
   } catch {
     return { ok: false, error: "That isn't a valid URL." };
   }
-  const isLocal = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
+  const isLocal = Boolean(options.allowLocal) && url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
   if (url.protocol !== "https:" && !isLocal) {
     return { ok: false, error: "The upload URL must start with https://." };
   }
   if (url.username || url.password) {
     return { ok: false, error: "The upload URL can't contain a username or password." };
   }
-  if (!isLocal && !isPublicHost(url.hostname)) {
+  if (!isLocal && url.port !== "") {
+    return { ok: false, error: "The upload URL must use the default HTTPS port." };
+  }
+  if (!isLocal && !isPublicHost(url.hostname, options.ownHost)) {
     return { ok: false, error: "The upload URL must be a public host name." };
   }
   url.hash = "";
@@ -121,11 +130,12 @@ export interface PhotoUploadEnv {
 export const resolveConfig = (
   user: PhotoUploadSettings | null,
   serverEnv: PhotoUploadEnv,
-  allowDefault = true
+  allowDefault = true,
+  options: UploadUrlOptions = {}
 ) => {
   const env = allowDefault ? serverEnv : {};
-  const own = user?.url ? validateUploadUrl(user.url) : null;
-  const fallback = env.PHOTO_UPLOAD_URL ? validateUploadUrl(env.PHOTO_UPLOAD_URL) : null;
+  const own = user?.url ? validateUploadUrl(user.url, options) : null;
+  const fallback = env.PHOTO_UPLOAD_URL ? validateUploadUrl(env.PHOTO_UPLOAD_URL, options) : null;
   const url = own?.ok ? own.url : fallback?.ok ? fallback.url : null;
   const usingDefaultKey = !user?.key && !own?.ok;
   const key = user?.key || (usingDefaultKey ? env.PHOTO_UPLOAD_KEY : null) || null;

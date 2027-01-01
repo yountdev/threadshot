@@ -1,5 +1,5 @@
 <script lang="ts">
-  import SealCheck from "phosphor-svelte/lib/SealCheck";
+  import SealCheck from "../../icons/SealCheck.svelte";
 
   import type { XVerified } from "../../../types/x";
 
@@ -14,6 +14,6 @@
 
 {#if kind}
   <span class="inline-flex shrink-0" style:color={COLORS[kind]} aria-label="Verified">
-    <SealCheck {size} weight="fill" />
+    <SealCheck {size} aria-hidden="true" />
   </span>
 {/if}

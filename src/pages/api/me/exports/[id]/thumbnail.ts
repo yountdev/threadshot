@@ -1,5 +1,7 @@
 import type { APIRoute } from "astro";
 
+import { readLimitedBody } from "../../../../../server/img";
+
 import { requireUser, unavailable } from "../../../../../server/accounts";
 import { limitVisitor } from "../../../../../server/edge";
 import { saveThumbnail } from "../../../../../server/history";
@@ -64,7 +66,11 @@ export const PUT: APIRoute = async (context) => {
     return fail(413, "That thumbnail is too large.");
   }
   try {
-    const bytes = new Uint8Array(await context.request.arrayBuffer());
+    const buffer = await readLimitedBody(context.request, THUMBNAIL_MAX_BYTES);
+    if (buffer === null) {
+      return fail(413, "That thumbnail is too large.");
+    }
+    const bytes = new Uint8Array(buffer);
     if (!isThumbnail(bytes)) {
       return fail(400, "That thumbnail can't be saved.");
     }

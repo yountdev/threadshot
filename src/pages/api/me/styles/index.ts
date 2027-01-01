@@ -51,6 +51,9 @@ export const POST: APIRoute = async (context) => {
     return fail(429, "Too many saves at once. Try again in a minute.");
   }
   const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
   const name = cleanStyleName(body.name);
   if (!name) {
     return fail(400, "Give the style a name of up to 40 characters.");

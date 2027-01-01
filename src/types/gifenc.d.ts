@@ -21,7 +21,8 @@ declare module "gifenc" {
       options?: { palette?: Palette; delay?: number; repeat?: number }
     ): void;
     finish(): void;
-    bytes(): Uint8Array;
+    bytes(): Uint8Array<ArrayBuffer>;
+    bytesView(): Uint8Array<ArrayBuffer>;
   }
 
   export function GIFEncoder(): Encoder;

@@ -1,9 +1,10 @@
 import type { APIRoute } from "astro";
 
-import { limitVisitor } from "./edge";
-import { readLimitedBody } from "./img";
-import { CredentialsError, parseCredentials, type RedditCredentials } from "./reddit";
-import { isSameOrigin } from "./sameOrigin";
+import { limitVisitor } from "./edge.ts";
+import { readLimitedBody } from "./img.ts";
+import { CredentialsError, explainStatus, parseCredentials, type RedditCredentials } from "./reddit.ts";
+import { isSameOrigin } from "./sameOrigin.ts";
+import { UpstreamError } from "./upstream.ts";
 
 export const reply = (body: unknown, status = 200, headers?: HeadersInit) => {
   const merged = new Headers(headers);
@@ -61,6 +62,10 @@ export const redditRoute =
     } catch (error) {
       if (error instanceof CredentialsError) {
         return reply({ error: error.message, code: "credentials" }, 401);
+      }
+      if (error instanceof UpstreamError) {
+        const status = error.status === 429 ? 429 : error.status === 404 ? 404 : 502;
+        return reply({ error: explainStatus(error.status) }, status);
       }
       return reply({ error: (error as Error).message }, 502);
     }

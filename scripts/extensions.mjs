@@ -1,95 +1,28 @@
-// The Chrome, Edge and Firefox extensions, and the zips that carry them and the
-// Safari extension. scripts/build-extensions.mjs writes them; this module only
-// describes them, so the tests can check it.
+// The Chrome, Edge, Firefox and Safari extensions, and the zips that carry them.
+// scripts/build-extensions.mjs writes them; this module only describes them, so
+// the tests can check it.
 
 import { crc32, deflateRawSync } from "node:zlib";
 
-import { bookmarkSource } from "../src/lib/bookmarklet.ts";
-
-export const SITE_ORIGIN = "https://threadshot.app";
-export const BROWSERS = ["chrome", "edge", "firefox"];
-export const ICON_SIZES = [16, 32, 48, 128];
-export const FIREFOX_ID = "extension@threadshot.app";
-
-const DESCRIPTION = "Sends the Reddit, X, Hacker News or Bluesky post you are reading to Threadshot.";
-
-const icons = () =>
-  Object.fromEntries(ICON_SIZES.map((size) => [String(size), `icons/icon-${size}.png`]));
-
-/**
- * @param {string} browser one of BROWSERS
- * @param {string} version dotted numbers, such as 3.2.0
- */
-export const manifestFor = (browser, version) => {
-  if (!BROWSERS.includes(browser)) {
-    throw new Error(`Unknown browser "${browser}".`);
-  }
-  const manifest = {
-    manifest_version: 3,
-    name: "Threadshot",
-    version,
-    description: DESCRIPTION,
-    homepage_url: SITE_ORIGIN,
-    icons: icons(),
-    action: { default_title: "Send to Threadshot", default_icon: icons() },
-    permissions: ["activeTab", "scripting"],
-  };
-  if (browser === "firefox") {
-    // Firefox runs MV3 background pages as event pages, not service workers.
-    // scripting's MAIN world arrived in Firefox 128.
-    return {
-      ...manifest,
-      background: { scripts: ["background.js"] },
-      browser_specific_settings: {
-        gecko: {
-          id: FIREFOX_ID,
-          strict_min_version: "128.0",
-          data_collection_permissions: { required: ["none"] },
-        },
-      },
-    };
-  }
-  return {
-    ...manifest,
-    background: { service_worker: "background.js" },
-    minimum_chrome_version: "102",
-  };
-};
-
-// The toolbar button runs the bookmark's own script in the page, so the request
-// for a Reddit post's JSON is an ordinary same-origin load, as with the bookmark.
-// Clicking the button lets the script open the editor window.
-export const backgroundScript = (origin = SITE_ORIGIN) => `// Built by scripts/build-extensions.mjs from src/lib/bookmarklet.ts. Edit those, not this.
-const api = globalThis.browser ?? globalThis.chrome;
-
-api.action.onClicked.addListener(async (tab) => {
-  if (!tab?.id) return;
-  try {
-    await api.scripting.executeScript({
-      target: { tabId: tab.id },
-      world: "MAIN",
-      func: () => {
-        ${bookmarkSource(origin, "the Threadshot button")}
-      },
-    });
-  } catch (error) {
-    console.error("Threadshot could not run on this page: " + error);
-  }
-});
-`;
+export {
+  BADGE_CLEAR_MS,
+  BROWSERS,
+  DEFAULT_TITLE,
+  ERROR_TITLE,
+  FIREFOX_ID,
+  ICON_SIZES,
+  SITE_ORIGIN,
+  backgroundScript,
+  extensionFiles,
+  manifestFor,
+  safariExtensionFiles,
+  safariInstallerScript,
+} from "../src/lib/extensionSpec.ts";
 
 /**
- * The files of one browser's extension, as zip entries.
  * @param {string} browser
  * @param {string} version
- * @param {Record<number, Uint8Array>} iconFiles PNG bytes by size
  */
-export const extensionFiles = (browser, version, iconFiles) => [
-  { name: "manifest.json", data: JSON.stringify(manifestFor(browser, version), null, 2) + "\n" },
-  { name: "background.js", data: backgroundScript() },
-  ...ICON_SIZES.map((size) => ({ name: `icons/icon-${size}.png`, data: iconFiles[size] })),
-];
-
 export const zipName = (browser, version) => `threadshot-${browser}-extension-v${version}.zip`;
 
 /**

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import ArrowUp from "phosphor-svelte/lib/ArrowUp";
-  import ChatCircle from "phosphor-svelte/lib/ChatCircle";
-  import Clock from "phosphor-svelte/lib/Clock";
-  import Medal from "phosphor-svelte/lib/Medal";
+  import ArrowUp from "../icons/ArrowUp.svelte";
+  import ChatCircle from "../icons/ChatCircle.svelte";
+  import Clock from "../icons/Clock.svelte";
+  import Medal from "../icons/Medal.svelte";
 
   import { applyCensoring } from "../../lib/censorText";
   import { formatCount } from "../../lib/format";
@@ -45,14 +45,17 @@
   class={["border-ap-line px-4 pt-5 pb-4", isPostLast ? "" : "border-b"]}
 >
   <!-- Room for the logo in the corner, when it is shown. -->
-  <h1 class={["text-[22px] leading-[1.2] font-bold", editor.showLogo && "pr-9"]}>
+  <h2
+    dir="auto"
+    class={["text-[22px] leading-[1.2] font-bold wrap-anywhere", editor.showLogo && "pr-9"]}
+  >
     {#if titleHtml}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped and redacted -->
       {@html titleHtml}
     {:else}
       {submission.title}
     {/if}
-  </h1>
+  </h2>
 
   <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
     <!-- "r/" (or "u/" for a post on a profile) stays when the name is covered, and
@@ -87,22 +90,22 @@
     class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium text-ap-muted"
   >
     <span class="inline-flex items-center gap-1">
-      <span class="text-ap-up"><ArrowUp size={15} weight="bold" /></span>
+      <span class="text-ap-up"><ArrowUp size={15} aria-hidden="true" /></span>
       {formatCount(submission.score)}
     </span>
     <span class="inline-flex items-center gap-1">
-      <ChatCircle size={15} weight="bold" />
+      <ChatCircle size={15} aria-hidden="true" />
       {formatCount(submission.num_comments ?? 0)}
     </span>
     {#if timestamp}
       <span class="inline-flex items-center gap-1 whitespace-nowrap">
-        <Clock size={15} weight="bold" />
+        <Clock size={15} aria-hidden="true" />
         {timestamp}
       </span>
     {/if}
     {#if submission.awardCount}
       <span class="inline-flex items-center gap-1">
-        <Medal size={15} weight="bold" />
+        <Medal size={15} aria-hidden="true" />
         {submission.awardCount}
       </span>
     {/if}

@@ -10,12 +10,12 @@ export interface AlbumItem {
 const sourceUrl = (
   source: { u?: string; gif?: string; mp4?: string } | undefined
 ): string | undefined => {
-  const url = source?.u || source?.gif || source?.mp4;
+  const url = source?.u || source?.gif;
   return typeof url === "string" && url ? url : undefined;
 };
 
 // Gallery order comes from gallery_data. Items Reddit marked invalid have no
-// `s`, and animated ones point at gif or mp4 rather than u.
+// `s`, and animated ones use `gif` for the image slot (with optional `mp4` for video).
 export const albumItems = (
   submission: Pick<RawSubmission, "media_metadata" | "gallery_data">
 ): AlbumItem[] => {
@@ -59,6 +59,6 @@ export const gifVideo = (
   } catch {
     return undefined;
   }
-  const mp4 = submission.preview?.images[0]?.variants?.mp4?.source?.url;
+  const mp4 = submission.preview?.images?.[0]?.variants?.mp4?.source?.url;
   return isGif && isRedditMp4(mp4) ? mp4 : undefined;
 };

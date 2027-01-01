@@ -6,88 +6,62 @@ import { DelayedDeletes } from "../src/lib/delayedDeletes.ts";
 const setup = (fail = false) => {
   const sent: [string, boolean][] = [];
   const errors: string[] = [];
-  const timers = new Map<number, () => void>();
-  let next = 0;
   const deletes = new DelayedDeletes(
     async (id, keepalive) => {
       sent.push([id, keepalive]);
       if (fail) throw new Error("nope");
     },
-    (id) => errors.push(id),
-    6000,
-    {
-      set: (run) => {
-        timers.set(++next, run);
-        return next;
-      },
-      clear: (handle) => timers.delete(handle as number),
-    }
+    (id) => errors.push(id)
   );
-  const fire = () => {
-    for (const [handle, run] of [...timers]) {
-      timers.delete(handle);
-      run();
-    }
-  };
-  return { deletes, sent, errors, timers, fire };
+  return { deletes, sent, errors };
 };
 
-test("a delete waits for the timer, then sends", () => {
-  const { deletes, sent, fire } = setup();
+test("a scheduled delete stays pending until explicitly flushed", async () => {
+  const { deletes, sent } = setup();
   deletes.schedule("a");
   assert.equal(deletes.pendingId, "a");
   assert.deepEqual(sent, []);
-  fire();
+
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(deletes.pendingId, "a");
+  assert.deepEqual(sent, []);
+
+  deletes.flush();
   assert.deepEqual(sent, [["a", false]]);
   assert.equal(deletes.pendingId, null);
 });
 
-test("undo cancels the delete and the timer", () => {
-  const { deletes, sent, timers, fire } = setup();
+test("undo cancels the pending delete", () => {
+  const { deletes, sent } = setup();
   deletes.schedule("a");
   assert.equal(deletes.cancel(), "a");
-  assert.equal(timers.size, 0);
-  fire();
+  assert.equal(deletes.pendingId, null);
+  deletes.flush();
   assert.deepEqual(sent, []);
 });
 
 test("a second delete sends the first one right away", () => {
-  const { deletes, sent, timers } = setup();
+  const { deletes, sent } = setup();
   deletes.schedule("a");
   deletes.schedule("b");
   assert.deepEqual(sent, [["a", false]]);
   assert.equal(deletes.pendingId, "b");
-  assert.equal(timers.size, 1);
 });
 
 test("leaving the page sends the pending delete with keepalive", () => {
-  const { deletes, sent, timers } = setup();
+  const { deletes, sent } = setup();
   deletes.schedule("a");
   deletes.flush(true);
   assert.deepEqual(sent, [["a", true]]);
-  assert.equal(timers.size, 0);
+  assert.equal(deletes.pendingId, null);
   deletes.flush(true);
   assert.equal(sent.length, 1);
 });
 
-test("holding stops the clock until released", () => {
-  const { deletes, sent, timers, fire } = setup();
-  deletes.schedule("a");
-  deletes.hold();
-  assert.equal(timers.size, 0);
-  fire();
-  assert.deepEqual(sent, []);
-  deletes.release();
-  deletes.release();
-  assert.equal(timers.size, 1);
-  fire();
-  assert.deepEqual(sent, [["a", false]]);
-});
-
 test("a failed delete is reported", async () => {
-  const { deletes, errors, fire } = setup(true);
+  const { deletes, errors } = setup(true);
   deletes.schedule("a");
-  fire();
+  deletes.flush();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(errors, ["a"]);
 });

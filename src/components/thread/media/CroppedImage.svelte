@@ -10,12 +10,18 @@
     alt,
     mediaKey,
     video,
+    videoDash,
+    videoHasAudio,
+    videoIsGif,
     class: className = "",
   }: {
     src: string;
     alt: string;
     mediaKey?: string;
     video?: string;
+    videoDash?: string;
+    videoHasAudio?: boolean;
+    videoIsGif?: boolean;
     class?: string;
   } = $props();
 
@@ -47,6 +53,11 @@
     };
   });
 
+  const cropAction = $derived(
+    playsInExport ? "Crop or pick a frame" : "Crop this picture"
+  );
+  const cropLabel = $derived(alt ? `${cropAction}: ${alt}` : cropAction);
+
   const openCrop = () => {
     if (mediaKey) {
       editor.openCrop(mediaKey, src, video);
@@ -57,11 +68,15 @@
 {#if mediaKey}
   <div
     class={["relative cursor-pointer overflow-hidden", className]}
+    aria-label={cropLabel}
     bind:clientWidth={frameWidth}
     bind:clientHeight={frameHeight}
     data-keep-size
     data-video={playsInExport ? video : undefined}
     data-video-crop={playsInExport ? mediaKey : undefined}
+    data-video-dash={playsInExport ? videoDash : undefined}
+    data-video-gif={playsInExport && videoIsGif ? "true" : undefined}
+    data-video-has-audio={playsInExport && videoHasAudio !== undefined ? String(videoHasAudio) : undefined}
     onclick={openCrop}
     onkeydown={(event) => {
       if (event.key === "Enter" || event.key === " ") {
@@ -71,17 +86,17 @@
     }}
     role="button"
     tabindex="0"
-    title={playsInExport ? "Crop or pick a frame" : "Crop this picture"}
+    title={cropAction}
   >
-    {@render picture()}
+    {@render picture("")}
   </div>
 {:else}
   <div class={["relative overflow-hidden", className]} data-keep-size>
-    {@render picture()}
+    {@render picture(alt)}
   </div>
 {/if}
 
-{#snippet picture()}
+{#snippet picture(imgAlt: string)}
   {#if placement}
     <img
       class="absolute max-w-none"
@@ -89,11 +104,11 @@
       style:height={placement.height}
       style:left={placement.left}
       style:top={placement.top}
-      {alt}
+      alt={imgAlt}
       draggable="false"
       src={shownSrc}
     />
   {:else}
-    <img class="size-full object-cover" {alt} draggable="false" src={shownSrc} />
+    <img class="size-full object-cover" alt={imgAlt} draggable="false" src={shownSrc} />
   {/if}
 {/snippet}

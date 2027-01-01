@@ -1,9 +1,9 @@
-import { proxiedImageSrc } from "./proxy.ts";
+import { isSignedProxyUrl, proxiedImageSrc } from "./proxy.ts";
 
 // Reddit's thumbnail is a video's first frame, so a video that opens on black
 // gets a black thumbnail. The browser can take a better frame from the video
-// itself, or let a frame be picked by hand. X's videos and Reddit's GIF MP4s
-// load through the same-origin media proxy, which keeps a copy
+// itself, or let a frame be picked by hand. X's videos, Reddit's GIF MP4s, and
+// Mastodon's videos load through the same-origin media proxy, which keeps a copy
 // (src/server/mediaCache.ts). v.redd.it allows cross-origin reads, so it
 // loads directly.
 
@@ -12,13 +12,14 @@ const BLACK_LUMA = 12;
 const TIMEOUT_MS = 10000;
 
 // Thread data can come from a crafted link, so only Reddit's and X's video
-// hosts load.
+// hosts, plus HMAC-signed Mastodon video proxy URLs, load.
 const VIDEO_URL = /^https:\/\/(v\.redd\.it|video\.twimg\.com)\//;
 // The MP4 copies of Reddit GIFs sit on its image hosts.
 const PROXIED_VIDEO_URL = /^https:\/\/(i|preview|external-preview)\.redd\.it\//;
 
 export const isVideoUrl = (url: string | undefined): url is string =>
-  url !== undefined && (VIDEO_URL.test(url) || PROXIED_VIDEO_URL.test(url));
+  url !== undefined &&
+  (VIDEO_URL.test(url) || PROXIED_VIDEO_URL.test(url) || isSignedProxyUrl(url, "video"));
 
 export const videoFetchUrl = (url: string) =>
   (!url.startsWith("https://v.redd.it/") && proxiedImageSrc(url)) || url;
@@ -28,7 +29,7 @@ let lastVideo: { url: string; blob: Promise<Blob> } | undefined;
 
 export const fetchVideo = async (url: string) => {
   if (!isVideoUrl(url)) {
-    throw new Error("That video is not from Reddit or X.");
+    throw new Error("That video is not from Reddit, X, or Mastodon.");
   }
   if (lastVideo?.url !== url) {
     const blob = fetch(videoFetchUrl(url)).then((res) => {
@@ -107,16 +108,26 @@ export const capture = (video: HTMLVideoElement) => {
   return canvas.toDataURL("image/jpeg", 0.92);
 };
 
-const firstLitFrame = async (video: HTMLVideoElement) => {
-  await once(video, "loadeddata");
+export const firstLitFrame = async (video: HTMLVideoElement): Promise<string | null> => {
+  if (video.readyState < 2) {
+    await once(video, "loadeddata");
+  }
+  const fallback = capture(video);
   const { duration } = video;
-  for (const time of [1, duration * 0.25, duration * 0.5, duration * 0.75]) {
-    await seek(video, Math.min(time, duration));
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return fallback;
+  }
+  const maxSeek = Math.max(0, duration - Math.min(0.1, duration * 0.1));
+  const candidates = new Set(
+    [1, duration * 0.25, duration * 0.5, duration * 0.75].map((time) => Math.min(time, maxSeek))
+  );
+  for (const time of candidates) {
+    await seek(video, time);
     if (!isBlack(video)) {
       return capture(video);
     }
   }
-  return null;
+  return fallback;
 };
 
 // The first frame worth showing as a data URL, or null if there isn't one, such

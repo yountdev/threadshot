@@ -1,8 +1,8 @@
 <script lang="ts">
-  import ChatCircle from "phosphor-svelte/lib/ChatCircle";
-  import Heart from "phosphor-svelte/lib/Heart";
-  import Repeat from "phosphor-svelte/lib/Repeat";
-  import Star from "phosphor-svelte/lib/Star";
+  import ChatCircle from "../../icons/ChatCircle.svelte";
+  import Heart from "../../icons/HeartFill.svelte";
+  import Repeat from "../../icons/Repeat.svelte";
+  import Star from "../../icons/StarFill.svelte";
 
   import { formatCount } from "../../../lib/format";
   import { editor } from "../../../lib/editor.svelte";
@@ -58,6 +58,9 @@
   });
   const parent = $derived(ancestors.at(-1));
   const timestamp = $derived(editor.timestamp(post.createdUtc));
+  const isAuthorHidden = $derived(
+    editor.isCensorUsernames && editor.redactStyle === "hide"
+  );
 </script>
 
 {#snippet avatar(author: XPost["author"])}
@@ -66,13 +69,14 @@
     size={40}
     src={author.avatar}
     isSquare={author.isSquare}
+    variant="neutral"
   />
 {/snippet}
 
 <!-- The same share card as a Reddit thread, laid out like a post on X. -->
 <div
   {id}
-  class="ap relative bg-ap-bg font-export text-left text-[15px] text-ap-text"
+  class="ap relative bg-ap-bg font-export text-start text-[15px] text-ap-text"
   style:width="{CARD_WIDTH}px"
   data-theme={editor.theme}
 >
@@ -92,7 +96,9 @@
         <div class={["flex items-center gap-1", index === 0 && editor.showLogo && "pr-7"]}>
           <XName author={above.author} inline />
           {#if aboveTimestamp}
-            <span class="shrink-0 text-ap-muted">· {aboveTimestamp}</span>
+            <span class="shrink-0 text-ap-muted">
+              {isAuthorHidden ? aboveTimestamp : `· ${aboveTimestamp}`}
+            </span>
           {/if}
         </div>
         <XBody post={above} />
@@ -125,20 +131,20 @@
       class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-ap-line pt-3 text-[13px] font-medium text-ap-muted"
     >
       <span class="inline-flex items-center gap-1">
-        <ChatCircle size={16} weight="bold" />
+        <ChatCircle size={16} aria-hidden="true" />
         {formatCount(post.replies)}
       </span>
       {#if post.reposts !== undefined}
         <span class="inline-flex items-center gap-1">
-          <Repeat size={16} weight="bold" />
+          <Repeat size={16} aria-hidden="true" />
           {formatCount(post.reposts)}
         </span>
       {/if}
       <span class="inline-flex items-center gap-1">
         {#if site === "mastodon"}
-          <span class="text-[#ca8f04]"><Star size={16} weight="fill" /></span>
+          <span class="text-[#ca8f04]"><Star size={16} aria-hidden="true" /></span>
         {:else}
-          <span class="text-[#f91880]"><Heart size={16} weight="fill" /></span>
+          <span class="text-[#f91880]"><Heart size={16} aria-hidden="true" /></span>
         {/if}
         {formatCount(post.likes)}
       </span>

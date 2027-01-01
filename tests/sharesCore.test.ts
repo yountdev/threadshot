@@ -1,36 +1,51 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   ALT_TEXT_MAX,
   cleanReportDetails,
   cleanShareEntry,
+  heldIdFromKey,
+  heldKey,
   holdsAtOnce,
   imageInfo,
+  INSERT_SHARE_SQL,
   isReportReason,
   isShareId,
   newShareId,
   partCount,
   partParam,
-  SHARE_MAX_PARTS,
-  shareIdFromKey,
-  shareKey,
-  shareKeys,
+  preservedIdFromKey,
   preservedKey,
   quotaRefusal,
+  READ_SITE_STATS_SQL,
+  RECONCILE_SITE_STATS_SQL,
+  releaseShareBytesSql,
   REPORT_DETAILS_MAX,
+  RESERVE_SITE_STATS_SQL,
   SHARE_DAILY_CAP,
   SHARE_LIVE_MAX,
   SHARE_MAX_BYTES,
   SHARE_MAX_HEIGHT,
+  SHARE_MAX_PARTS,
   SHARE_MAX_WIDTH,
   SHARE_MIN_SIDE,
   SHARE_SITE_DAILY_CAP,
   SHARE_STORAGE_BUDGET,
+  SHARE_TTL_MS,
+  shareIdFromKey,
+  shareKey,
+  shareKeys,
   shareView,
+  SITE_STATS_SQL,
   toShare,
   type ShareQuota,
+  type SiteStatsRow,
+  USER_QUOTA_SQL,
 } from "../src/server/sharesCore.ts";
+import { DAY_MS, startOfUtcDay } from "../src/lib/time.ts";
 
 const ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 
@@ -39,7 +54,7 @@ const png = (width: number, height: number, chunk = "IHDR") => {
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const view = new DataView(bytes.buffer);
   view.setUint32(8, 13);
-  bytes.set([...chunk].map((c) => c.charCodeAt(0)), 12);
+  bytes.set([...chunk].map((char) => char.charCodeAt(0)), 12);
   view.setUint32(16, width);
   view.setUint32(20, height);
   return bytes;
@@ -216,6 +231,17 @@ test("quotaRefusal picks the right refusal in order", () => {
   assert.equal(quotaRefusal({ ...fine, site_today: SHARE_SITE_DAILY_CAP })?.status, 503);
   assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }), null);
   assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES + 1 })?.status, 503);
+  // Multi-part shares reserve SHARE_MAX_BYTES * parts against the storage budget.
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }, 1), null);
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }, 2)?.status, 503);
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }, SHARE_MAX_PARTS)?.status, 503);
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES * SHARE_MAX_PARTS }, SHARE_MAX_PARTS), null);
+  assert.equal(
+    quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES * SHARE_MAX_PARTS + 1 }, SHARE_MAX_PARTS)?.status,
+    503
+  );
+  // Out-of-range parts normalize to 1 via partCount.
+  assert.equal(quotaRefusal({ ...fine, stored: SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES }, 0), null);
 });
 
 test("toShare maps held to held and everything else to live", () => {
@@ -258,6 +284,7 @@ test("a link's images are keyed by part, the first at the plain key", () => {
   assert.equal(shareKey("abcdefgh", 3), "shares/abcdefgh/3");
   assert.deepEqual(shareKeys("abcdefgh", 3), ["shares/abcdefgh", "shares/abcdefgh/2", "shares/abcdefgh/3"]);
   assert.deepEqual(shareKeys("abcdefgh", undefined), ["shares/abcdefgh"]);
+  assert.deepEqual(shareKeys("abcdefgh", 2, heldKey), ["held/abcdefgh", "held/abcdefgh/2"]);
   assert.deepEqual(shareKeys("abcdefgh", 2, preservedKey), ["preserved/abcdefgh", "preserved/abcdefgh/2"]);
 });
 
@@ -280,6 +307,14 @@ test("image keys map back to their link", () => {
   assert.equal(shareIdFromKey("shares/abcdefgh/1"), "abcdefgh");
   assert.equal(shareIdFromKey("shares/AAAAAAAA"), null);
   assert.equal(shareIdFromKey("other/abcdefgh"), null);
+  assert.equal(preservedIdFromKey("preserved/abcdefgh"), "abcdefgh");
+  assert.equal(preservedIdFromKey("preserved/abcdefgh/2"), "abcdefgh");
+  assert.equal(preservedIdFromKey(`preserved/abcdefgh/${SHARE_MAX_PARTS + 1}`), null);
+  assert.equal(preservedIdFromKey("shares/abcdefgh"), null);
+  assert.equal(heldIdFromKey("held/abcdefgh"), "abcdefgh");
+  assert.equal(heldIdFromKey("held/abcdefgh/3"), "abcdefgh");
+  assert.equal(heldIdFromKey(`held/abcdefgh/${SHARE_MAX_PARTS + 1}`), null);
+  assert.equal(heldIdFromKey("shares/abcdefgh"), null);
 });
 
 test("a new link asks for a sane number of images", () => {
@@ -288,4 +323,185 @@ test("a new link asks for a sane number of images", () => {
   assert.equal(cleanShareEntry({ ...body, parts: 9 })?.parts, 9);
   assert.equal(cleanShareEntry({ ...body, parts: 0 }), null);
   assert.equal(cleanShareEntry({ ...body, parts: SHARE_MAX_PARTS + 1 }), null);
+});
+
+const SHARE_SCHEMA = ["0001_accounts.sql", "0002_export_history.sql", "0007_share_pages.sql", "0012_share_parts.sql", "0014_share_site_stats.sql"]
+  .map((name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"))
+  .join("\n");
+
+const openShareDb = () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(SHARE_SCHEMA);
+  return db;
+};
+
+const insertShareAtomic = (db: DatabaseSync, id: string, userId: string, now: number, parts = 1) => {
+  const dayStart = startOfUtcDay(now);
+  const expiresAt = now + SHARE_TTL_MS;
+  const result = db
+    .prepare(INSERT_SHARE_SQL)
+    .run(id, userId, null, now, expiresAt, "x", "https://x.com/a/status/1", "t", "alt", dayStart, parts);
+  db.prepare(RESERVE_SITE_STATS_SQL).run(id, dayStart, SHARE_MAX_BYTES * parts);
+  return Number(result.changes);
+};
+
+test("INSERT_SHARE_SQL and RESERVE_SITE_STATS_SQL enforce multi-part budget and UTC day rollover", () => {
+  const db = openShareDb();
+  const day1 = Date.UTC(2026, 11, 1, 12, 0);
+  const day1Start = startOfUtcDay(day1);
+
+  // Near the 8 GiB budget: 5 MiB left allows a 1-part share, but refuses a 2-part share.
+  db.prepare("UPDATE share_site_stats SET day_start = ?, site_today = 0, stored_bytes = ? WHERE id = 1").run(
+    day1Start,
+    SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES
+  );
+  assert.equal(insertShareAtomic(db, "aaaaaaaa", "u1", day1, 2), 0);
+  let stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.site_today, 0);
+  assert.equal(stats.stored_bytes, SHARE_STORAGE_BUDGET - SHARE_MAX_BYTES);
+
+  // 1-part share fits exactly.
+  assert.equal(insertShareAtomic(db, "bbbbbbbb", "u1", day1, 1), 1);
+  stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.site_today, 1);
+  assert.equal(stats.stored_bytes, SHARE_STORAGE_BUDGET);
+
+  // Next share is refused because budget is full.
+  assert.equal(insertShareAtomic(db, "cccccccc", "u2", day1, 1), 0);
+
+  // Site daily cap blocks more creates on day1, then resets on day2.
+  db.prepare("UPDATE share_site_stats SET day_start = ?, site_today = ?, stored_bytes = 0 WHERE id = 1").run(
+    day1Start,
+    SHARE_SITE_DAILY_CAP
+  );
+  assert.equal(insertShareAtomic(db, "dddddddd", "u2", day1, 1), 0);
+  const day2 = day1 + DAY_MS;
+  assert.equal(insertShareAtomic(db, "eeeeeeee", "u2", day2, 3), 1);
+  stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.day_start, startOfUtcDay(day2));
+  assert.equal(stats.site_today, 1);
+  assert.equal(stats.stored_bytes, SHARE_MAX_BYTES * 3);
+});
+
+test("a stale quota check cannot reserve the last multipart slot twice", () => {
+  const db = openShareDb();
+  const now = Date.UTC(2026, 11, 1, 12);
+  const dayStart = startOfUtcDay(now);
+  const slots = SHARE_SITE_DAILY_CAP - 1;
+  const bytes = SHARE_STORAGE_BUDGET - 2 * SHARE_MAX_BYTES;
+  db.prepare("UPDATE share_site_stats SET day_start = ?, site_today = ?, stored_bytes = ? WHERE id = 1").run(
+    dayStart,
+    slots,
+    bytes
+  );
+  const snapshot = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  const quota = { today: 0, up: 0, blocked: 0, site_today: snapshot.site_today, stored: snapshot.stored_bytes };
+  assert.equal(quotaRefusal(quota, 2), null);
+  assert.equal(insertShareAtomic(db, "aaaaaaaa", "u1", now, 2), 1);
+  assert.equal(quotaRefusal(quota, 2), null);
+  assert.equal(insertShareAtomic(db, "bbbbbbbb", "u2", now, 2), 0);
+  const stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.site_today, SHARE_SITE_DAILY_CAP);
+  assert.equal(stats.stored_bytes, SHARE_STORAGE_BUDGET);
+});
+
+test("INSERT_SHARE_SQL enforces per-user daily cap, live max, and user blocklist", () => {
+  const db = openShareDb();
+  const now = Date.UTC(2026, 11, 2, 12, 0);
+  const dayStart = startOfUtcDay(now);
+
+  // Per-user daily cap.
+  for (let i = 0; i < SHARE_DAILY_CAP; i++) {
+    const id = `aaa2222${"abcdefghij"[i]}`;
+    assert.equal(insertShareAtomic(db, id, "u1", now, 1), 1);
+  }
+  assert.equal(insertShareAtomic(db, "aaa2222z", "u1", now, 1), 0);
+  const userQuota = db.prepare(USER_QUOTA_SQL).get("u1", dayStart, now) as { today: number; up: number; blocked: number };
+  assert.equal(userQuota.today, SHARE_DAILY_CAP);
+  assert.equal(userQuota.up, SHARE_DAILY_CAP);
+  assert.equal(userQuota.blocked, 0);
+
+  // Blocked user cannot create links.
+  db.prepare("INSERT INTO share_blocks (kind, value, created_at, reason) VALUES ('user', 'u2', ?, 'rules')").run(now);
+  assert.equal(insertShareAtomic(db, "bbb2222a", "u2", now, 1), 0);
+
+  // Per-user live max (across prior days so daily cap is not hit).
+  const old = now - 2 * DAY_MS;
+  const seed = db.prepare(
+    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, bytes, parts)
+     VALUES (?, 'u3', ?, ?, 'live', 'x', 'https://x.com/a/status/1', 't', 'alt', 1000, 1)`
+  );
+  for (let i = 0; i < SHARE_LIVE_MAX; i++) {
+    const id = `ccc22${String(i).padStart(3, "a").replace(/0/g, "x").replace(/1/g, "y")}`;
+    seed.run(id, old, now + SHARE_TTL_MS);
+  }
+  assert.equal(insertShareAtomic(db, "ccc22zzz", "u3", now, 1), 0);
+});
+
+test("82 small 20-part shares record actual bytes on upload and allow the 83rd share", () => {
+  const db = openShareDb();
+  const now = Date.UTC(2026, 11, 3, 12, 0);
+  const actualBytes = 100_000;
+  const reserved = SHARE_MAX_BYTES * SHARE_MAX_PARTS;
+  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+
+  for (let i = 0; i < 82; i++) {
+    const id = `share${alphabet[Math.floor(i / 32)]}${alphabet[i % 32]}a`;
+    const userId = `u${Math.floor(i / SHARE_DAILY_CAP)}`;
+    assert.equal(insertShareAtomic(db, id, userId, now, SHARE_MAX_PARTS), 1);
+    // Simulate upload completion replacing reserved 100 MiB with actual 100 KB.
+    db.prepare("UPDATE share_site_stats SET stored_bytes = MAX(0, stored_bytes + ?) WHERE id = 1").run(
+      actualBytes - reserved
+    );
+    db.prepare("UPDATE shares SET status = 'live', bytes = ? WHERE id = ?").run(actualBytes, id);
+  }
+
+  const stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.stored_bytes, 82 * actualBytes);
+  assert.equal(stats.site_today, 82);
+
+  // 83rd 20-part share succeeds.
+  assert.equal(insertShareAtomic(db, "sharezzb", "u99", now, SHARE_MAX_PARTS), 1);
+  const after = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(after.stored_bytes, 82 * actualBytes + reserved);
+});
+
+test("releaseShareBytesSql subtracts actual or reserved bytes, clamps at zero, and keeps preserved shares counted", () => {
+  const db = openShareDb();
+  const now = Date.UTC(2026, 11, 4, 12, 0);
+  const dayStart = startOfUtcDay(now);
+
+  // Pending 4-part share (20 MiB reserved) + live share (250 KB) + preserved removed share (500 KB).
+  assert.equal(insertShareAtomic(db, "aaaaaaaa", "u1", now, 4), 1);
+  assert.equal(insertShareAtomic(db, "bbbbbbbb", "u1", now, 1), 1);
+  db.prepare("UPDATE share_site_stats SET stored_bytes = MAX(0, stored_bytes + ?) WHERE id = 1").run(
+    250_000 - SHARE_MAX_BYTES
+  );
+  db.prepare("UPDATE shares SET status = 'live', bytes = 250000 WHERE id = 'bbbbbbbb'").run();
+  db.prepare(
+    `INSERT INTO shares (id, user_id, created_at, expires_at, status, platform, source_url, title, alt_text, bytes, preserved, removed_at, parts)
+     VALUES ('cccccccc', 'u1', ?, ?, 'removed', 'x', 'https://x.com/a/status/1', 't', 'alt', 500000, 1, ?, 1)`
+  ).run(now, now + SHARE_TTL_MS, now);
+  db.prepare(RECONCILE_SITE_STATS_SQL).run(dayStart);
+
+  let stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.stored_bytes, SHARE_MAX_BYTES * 4 + 250_000 + 500_000);
+
+  // Deleting u1's shares releases pending (20 MiB) + live (250 KB), leaving preserved (500 KB).
+  db.prepare(releaseShareBytesSql("user_id = ?")).run("u1");
+  db.prepare("UPDATE shares SET status = 'deleted' WHERE user_id = ? AND status IN ('pending', 'uploading', 'live', 'held')").run("u1");
+
+  stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.stored_bytes, 500_000);
+
+  const computed = db.prepare(SITE_STATS_SQL).get(dayStart) as { site_today: number; stored: number };
+  assert.equal(computed.stored, 500_000);
+
+  // Decrementing below zero clamps at 0.
+  db.prepare("UPDATE share_site_stats SET stored_bytes = 100 WHERE id = 1").run();
+  assert.equal(insertShareAtomic(db, "dddddddd", "u2", now, 1), 1);
+  db.prepare("UPDATE share_site_stats SET stored_bytes = 100 WHERE id = 1").run();
+  db.prepare(releaseShareBytesSql("id = ?")).run("dddddddd");
+  stats = db.prepare(READ_SITE_STATS_SQL).get() as unknown as SiteStatsRow;
+  assert.equal(stats.stored_bytes, 0);
 });

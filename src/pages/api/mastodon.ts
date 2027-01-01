@@ -1,7 +1,9 @@
 import type { APIContext } from "astro";
 
+import { env } from "cloudflare:workers";
+
 import { isKnownMastodonHost, parseMastodonParam, type MastodonRef } from "../../lib/mastodon";
-import { fetchMastodonThread, rememberMediaUrls, type Verdicts } from "../../server/mastodon";
+import { fetchMastodonThread, signMastodonMedia, type Verdicts } from "../../server/mastodon";
 import { NOT_FOUND_CACHE, sourceRoute, THREAD_CACHED } from "../../server/sourceRoute";
 
 // "Not a Mastodon server" is kept as long as the verdict behind it.
@@ -15,9 +17,10 @@ const verdictsFor = (context: APIContext): Verdicts => ({
 const load = async (ref: MastodonRef, context: APIContext) => {
   const verdicts = verdictsFor(context);
   const thread = await fetchMastodonThread(ref, verdicts);
-  // Before answering, so the pictures it asks for next are allowed.
-  await rememberMediaUrls(thread, verdicts);
-  return thread;
+  return signMastodonMedia(thread, {
+    key: env.MEDIA_SIGNING_KEY,
+    ownHost: context.url.hostname,
+  });
 };
 
 // Hosts off the known list have a tighter limit.

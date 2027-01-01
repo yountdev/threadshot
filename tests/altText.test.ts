@@ -285,6 +285,26 @@ test("hnAltText leaves out redacted names and a hidden body", () => {
   assert.ok(!alt.text.includes("dang"));
 });
 
+test("hnAltText censors @ handles in story titles, bodies, comments, and slug", () => {
+  const story = hnStory({
+    title: "Ask HN: What happened to @pg and @foo-bar@mastodon.social?",
+    html: "<p>Ping @dang for details</p>",
+  });
+  const alt = hnAltText(
+    story,
+    [hnComment({ html: "<p>CC @tptacek</p>" })],
+    {
+      ...options,
+      isCensorUsernames: true,
+    },
+  );
+  for (const leaked of ["pg", "foo-bar", "mastodon.social", "dang", "tptacek"]) {
+    assert.ok(!alt.text.includes(leaked), `${leaked} leaked into alt text: ${alt.text}`);
+    assert.ok(!alt.slug.includes(leaked), `${leaked} leaked into slug: ${alt.slug}`);
+  }
+  assert.match(alt.text, /\[redacted\]/);
+});
+
 test("a post that is one quotation reads naturally, with a quoted post named in full", () => {
   const { text } = xAltText(
     xPost({
@@ -310,13 +330,98 @@ test("a hidden quoted post is left out", () => {
   const { text } = xAltText(
     xPost({
       html: "<p>Look at this</p>",
-      quoted: xPost({ id: "q", html: "<p>Quoted words</p>" }),
+      quoted: xPost({
+        id: "q",
+        html: "<p>Quoted words</p>",
+        card: { title: "Hidden Preview", domain: "example.com" },
+      }),
     }),
     [],
     { ...options, showQuotedPost: false },
   );
   assert.ok(!text.includes("quotes"));
   assert.ok(!text.includes("Quoted words"));
+  assert.ok(!text.includes("example.com"));
+  assert.ok(!text.includes("Hidden Preview"));
+});
+
+test("a quoted post with a link card mentions its domain and preview title", () => {
+  const { text } = xAltText(
+    xPost({
+      html: "<p>Worth a read</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "<p>Mission update</p>",
+        card: { title: "Artemis II Crew Announcement", domain: "nasa.gov" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    text,
+    "Elon Musk (@elonmusk) posted on X: “Worth a read.” It quotes NASA (@nasa), who posted a link to nasa.gov: “Mission update.” The link preview reads “Artemis II Crew Announcement.”",
+  );
+});
+
+test("a quoted link card without a domain falls back to a link and omits empty titles", () => {
+  const withTitle = xAltText(
+    xPost({
+      html: "<p>Check this out</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "",
+        card: { title: "Launch Schedule", domain: "" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    withTitle.text,
+    "Elon Musk (@elonmusk) posted on X: “Check this out.” It quotes NASA (@nasa), who posted a link. The link preview reads “Launch Schedule.”",
+  );
+
+  const withoutTitle = xAltText(
+    xPost({
+      html: "<p>Check this out</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "",
+        card: { title: "   ", domain: "" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    withoutTitle.text,
+    "Elon Musk (@elonmusk) posted on X: “Check this out.” It quotes NASA (@nasa), who posted a link.",
+  );
+});
+
+test("a quoted post with both media and a link card prefers media", () => {
+  const { text } = xAltText(
+    xPost({
+      html: "<p>Look</p>",
+      quoted: xPost({
+        id: "q",
+        author: { name: "NASA", handle: "nasa", isSquare: false, verified: null },
+        html: "<p>Lift off</p>",
+        media: [{ type: "photo", url: "p", width: 1, height: 1 }],
+        card: { title: "Ignored Preview", domain: "nasa.gov" },
+      }),
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    text,
+    "Elon Musk (@elonmusk) posted on X: “Look.” It quotes NASA (@nasa), who posted a photo: “Lift off.”",
+  );
 });
 
 test("replies, parents, notes and the author's own picture descriptions", () => {
@@ -333,5 +438,59 @@ test("replies, parents, notes and the author's own picture descriptions", () => 
   assert.equal(
     text,
     "Sharp Chisel (@sharp) posted on X: “Show us.” Elon Musk (@elonmusk) replied with a photo: “Fourth try.” Photo description: A dovetailed drawer on a bench. A Community Note adds: “Not the first try.” Fan (@fan99) replied: “Nice!”",
+  );
+});
+
+test("poll alt text handles choices, vote counts, zero votes, and hidden post bodies", () => {
+  const xZero = xAltText(
+    xPost({
+      html: "<p>Pick one</p>",
+      poll: {
+        choices: [{ label: "Alpha", votes: 0 }, { label: "Beta", votes: 0 }],
+        totalVotes: 0,
+      },
+    }),
+    [],
+    { ...options, postBody: "off" },
+  );
+  assert.equal(
+    xZero.text,
+    "Elon Musk (@elonmusk) posted a poll on X. Poll: Alpha (0 votes), Beta (0 votes).",
+  );
+
+  const hnPoll = hnAltText(
+    hnStory({
+      type: "poll",
+      url: undefined,
+      title: "Poll: Best language?",
+      html: "<p>Context</p>",
+      poll: {
+        choices: [{ label: "Rust", votes: 12 }, { label: "Go" }],
+        totalVotes: 12,
+      },
+    }),
+    [],
+    { ...options, postBody: "off" },
+  );
+  assert.equal(
+    hnPoll.text,
+    "pg posted a poll on Hacker News: “Poll: Best language?” Poll: Rust (12 points), Go; 12 points total.",
+  );
+
+  const partialPoll = xAltText(
+    xPost({
+      html: "<p>Partial poll</p>",
+      poll: {
+        choices: [{ label: "A", votes: 60 }, { label: "B", votes: 40 }],
+        status: "Final results",
+        isPartial: true,
+      },
+    }),
+    [],
+    options,
+  );
+  assert.equal(
+    partialPoll.text,
+    "Elon Musk (@elonmusk) posted a poll on X: “Partial poll.” Poll: A (60 votes), B (40 votes); partial results.",
   );
 });

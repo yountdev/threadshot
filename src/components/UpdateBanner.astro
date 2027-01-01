@@ -52,6 +52,15 @@ const KEY = `whatsnew-dismissed-${VERSION}`;
     banner.hidden = false;
     banner.querySelector("[data-dismiss]").addEventListener("click", () => {
       banner.hidden = true;
+      const target =
+        document.getElementById("main") ||
+        document.querySelector("header a, header button, main a, main button");
+      if (target instanceof HTMLElement) {
+        if (!target.hasAttribute("tabindex") && target.id === "main") {
+          target.tabIndex = -1;
+        }
+        target.focus();
+      }
       try {
         localStorage.setItem(key, "1");
       } catch {

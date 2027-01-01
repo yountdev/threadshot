@@ -1,5 +1,7 @@
+import { htmlToText } from "../lib/altText.ts";
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { JSON_HEADERS, UpstreamError } from "./upstream.ts";
+import type { Poll, PollChoice } from "../types/poll";
+import { JSON_HEADERS, readUpstreamJson, UpstreamError } from "./upstream.ts";
 
 // Hacker News's own API has every item in its ranked order, one item per
 // request. Workers Free allows 50 requests out per visit, so a big thread's
@@ -12,6 +14,8 @@ const TIMEOUT_MS = 5000;
 export const HN_ITEM_ID = /^\d{1,10}$/;
 // Items read from HN's API for one thread, leaving room under the 50.
 export const MAX_FIREBASE_ITEMS = 40;
+// Cap poll option fetches so comment loading keeps room to fall back cleanly.
+export const MAX_POLL_OPTIONS = 20;
 // The editor shows at most 50 top-level comments with 50 replies each.
 const MAX_COMMENTS = 1500;
 // How far up a comment link walks to find its story without Algolia.
@@ -28,6 +32,8 @@ interface FirebaseItem {
   score?: number;
   descendants?: number;
   kids?: number[];
+  parts?: number[];
+  poll?: number;
   parent?: number;
   deleted?: boolean;
   dead?: boolean;
@@ -45,24 +51,30 @@ interface AlgoliaItem {
   children?: AlgoliaItem[];
 }
 
-const getJson = async <T>(url: string): Promise<T | null> => {
+const MAX_FIREBASE_ITEM_BYTES = 1 * 1024 * 1024;
+const MAX_ALGOLIA_TREE_BYTES = 8 * 1024 * 1024;
+const NO_ANSWER = "Hacker News did not answer. Try again in a moment.";
+
+const getJson = async <T>(url: string, maxBytes: number): Promise<T | null> => {
   let res: Response;
   try {
     res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
+    throw new UpstreamError(502, NO_ANSWER);
   }
   if (res.status === 404) {
+    await res.body?.cancel().catch(() => {});
     return null;
   }
   if (!res.ok) {
-    throw new UpstreamError(502, "Hacker News did not answer. Try again in a moment.");
+    await res.body?.cancel().catch(() => {});
+    throw new UpstreamError(502, NO_ANSWER);
   }
-  return (await res.json()) as T | null;
+  return readUpstreamJson<T | null>(res, { maxBytes, message: NO_ANSWER });
 };
 
 const algoliaItem = (id: number) =>
-  getJson<AlgoliaItem>(`${ALGOLIA_URL}${id}`).catch(() => null);
+  getJson<AlgoliaItem>(`${ALGOLIA_URL}${id}`, MAX_ALGOLIA_TREE_BYTES).catch(() => null);
 
 // HN separates paragraphs with a bare <p> and leaves the first unwrapped. Its
 // italics are <i>, which the browser's cleaner doesn't keep.
@@ -91,7 +103,10 @@ class ItemReader {
       return null;
     }
     this.left -= 1;
-    const item = await getJson<FirebaseItem>(`${FIREBASE_URL}${id}.json`);
+    const item = await getJson<FirebaseItem>(
+      `${FIREBASE_URL}${id}.json`,
+      MAX_FIREBASE_ITEM_BYTES
+    );
     if (item && typeof item.id === "number") {
       this.items.set(id, item);
       return item;
@@ -99,20 +114,28 @@ class ItemReader {
     return null;
   };
 
-  // Reads comments level by level in HN's order until the budget runs out.
-  // True when every comment under `kids` was read.
-  readTree = async (kids: number[]): Promise<boolean> => {
+  // Reads comments level by level in HN's order until the budget (minus any
+  // reserved slots) runs out. Returns whether the whole subtree was read and
+  // any unfinished frontier IDs so the caller can resume later.
+  readTree = async (
+    kids: number[],
+    reserved = 0
+  ): Promise<{ isWholeTree: boolean; remaining: number[] }> => {
     let level = kids;
     while (level.length) {
-      const batch = level.slice(0, this.left);
+      const available = Math.max(0, this.left - reserved);
+      if (available === 0) {
+        return { isWholeTree: false, remaining: level };
+      }
+      const batch = level.slice(0, available);
       const read = await Promise.all(batch.map(this.read));
       const next = read.flatMap((item) => item?.kids ?? []);
       if (batch.length < level.length) {
-        return false;
+        return { isWholeTree: false, remaining: [...level.slice(batch.length), ...next] };
       }
       level = next;
     }
-    return true;
+    return { isWholeTree: true, remaining: [] };
   };
 }
 
@@ -145,6 +168,27 @@ const commentOf = (
 
 const MAX_DEPTH = 100;
 
+interface DraftComment {
+  id: number;
+  by: string | null | undefined;
+  time: number | undefined;
+  text: string | null | undefined;
+  isGone: boolean;
+  children: DraftComment[];
+}
+
+const prune = (nodes: DraftComment[]): HnComment[] => {
+  const out: HnComment[] = [];
+  for (const node of nodes) {
+    const replies = prune(node.children);
+    const comment = commentOf(node.id, node.by, node.time, node.text, node.isGone, replies);
+    if (comment) {
+      out.push(comment);
+    }
+  }
+  return out;
+};
+
 class TreeBuilder {
   private count = 0;
   private readonly items: Map<number, FirebaseItem>;
@@ -157,61 +201,95 @@ class TreeBuilder {
     return this.count >= MAX_COMMENTS;
   }
 
-  fromFirebase = (ids: number[], depth = 0): HnComment[] => {
-    if (depth >= MAX_DEPTH) {
+  fromFirebase = (ids: number[], startDepth = 0): HnComment[] => {
+    if (startDepth >= MAX_DEPTH) {
       return [];
     }
-    const out: HnComment[] = [];
-    for (const id of ids) {
-      const item = this.items.get(id);
-      if (this.isFull || !item || (item.type && item.type !== "comment")) {
-        continue;
+    const roots: DraftComment[] = [];
+    let level: { target: DraftComment[]; ids: number[] }[] = [{ target: roots, ids }];
+    for (let depth = startDepth; depth < MAX_DEPTH && level.length && !this.isFull; depth += 1) {
+      const nextLevel: { target: DraftComment[]; ids: number[] }[] = [];
+      for (const group of level) {
+        if (this.isFull) {
+          break;
+        }
+        for (const id of group.ids) {
+          if (this.isFull) {
+            break;
+          }
+          const item = this.items.get(id);
+          if (!item || (item.type && item.type !== "comment")) {
+            continue;
+          }
+          this.count += 1;
+          const draft: DraftComment = {
+            id: item.id,
+            by: item.by,
+            time: item.time,
+            text: item.text,
+            isGone: Boolean(item.deleted || item.dead),
+            children: [],
+          };
+          group.target.push(draft);
+          if (depth + 1 < MAX_DEPTH && item.kids?.length) {
+            nextLevel.push({ target: draft.children, ids: item.kids });
+          }
+        }
       }
-      this.count += 1;
-      const comment = commentOf(
-        item.id,
-        item.by,
-        item.time,
-        item.text,
-        Boolean(item.deleted || item.dead),
-        this.fromFirebase(item.kids ?? [], depth + 1)
-      );
-      if (comment) {
-        out.push(comment);
-      }
+      level = nextLevel;
     }
-    return out;
+    return prune(roots);
   };
 
-  fromAlgolia = (nodes: AlgoliaItem[], kids?: number[], depth = 0): HnComment[] => {
-    if (depth >= MAX_DEPTH) {
+  fromAlgolia = (nodes: AlgoliaItem[], kids?: number[], startDepth = 0): HnComment[] => {
+    if (startDepth >= MAX_DEPTH) {
       return [];
     }
-    const out: HnComment[] = [];
-    for (const node of ranked(nodes, kids)) {
-      if (this.isFull || typeof node.id !== "number" || node.type !== "comment") {
-        continue;
+    const roots: DraftComment[] = [];
+    let level: { target: DraftComment[]; nodes: AlgoliaItem[]; kids?: number[] }[] = [
+      { target: roots, nodes, kids },
+    ];
+    for (let depth = startDepth; depth < MAX_DEPTH && level.length && !this.isFull; depth += 1) {
+      const nextLevel: { target: DraftComment[]; nodes: AlgoliaItem[]; kids?: number[] }[] = [];
+      for (const group of level) {
+        if (this.isFull) {
+          break;
+        }
+        for (const node of ranked(group.nodes, group.kids)) {
+          if (this.isFull) {
+            break;
+          }
+          if (typeof node.id !== "number" || node.type !== "comment") {
+            continue;
+          }
+          this.count += 1;
+          const draft: DraftComment = {
+            id: node.id,
+            by: node.author,
+            time: node.created_at_i,
+            text: node.text,
+            isGone: Boolean(node.deleted || node.dead),
+            children: [],
+          };
+          group.target.push(draft);
+          if (depth + 1 < MAX_DEPTH && node.children?.length) {
+            nextLevel.push({
+              target: draft.children,
+              nodes: node.children,
+              kids: this.items.get(node.id)?.kids,
+            });
+          }
+        }
       }
-      this.count += 1;
-      const comment = commentOf(
-        node.id,
-        node.author,
-        node.created_at_i,
-        node.text,
-        Boolean(node.deleted || node.dead),
-        this.fromAlgolia(node.children ?? [], this.items.get(node.id)?.kids, depth + 1)
-      );
-      if (comment) {
-        out.push(comment);
-      }
+      level = nextLevel;
     }
-    return out;
+    return prune(roots);
   };
 }
 
 const STORY_TYPES = new Set(["story", "job", "poll"]);
 
-const storyOf = (item: FirebaseItem): HnStory => ({
+const storyOf = (item: FirebaseItem, poll?: Poll): HnStory => ({
   id: item.id,
   type: item.type as HnStory["type"],
   title: item.title ?? "",
@@ -221,7 +299,53 @@ const storyOf = (item: FirebaseItem): HnStory => ({
   comments: item.descendants ?? 0,
   url: item.url?.startsWith("http") ? item.url : undefined,
   html: hnHtml(item.text) || undefined,
+  ...(poll ? { poll } : {}),
 });
+
+const pollOfParts = async (story: FirebaseItem, reader: ItemReader): Promise<Poll | undefined> => {
+  if (story.type !== "poll" || !Array.isArray(story.parts) || !story.parts.length) {
+    return undefined;
+  }
+  const uniquePartIds = [...new Set(story.parts.filter((id) => typeof id === "number"))];
+  const isCapped = uniquePartIds.length > MAX_POLL_OPTIONS;
+  const partIds = uniquePartIds.slice(0, MAX_POLL_OPTIONS);
+  const items = await Promise.all(partIds.map((id) => reader.read(id).catch(() => null)));
+  const choices: PollChoice[] = [];
+  let hasFailedRead = false;
+  for (const part of items) {
+    if (!part) {
+      hasFailedRead = true;
+      continue;
+    }
+    if (part.deleted || part.dead || part.type !== "pollopt") {
+      continue;
+    }
+    const label = part.text ? htmlToText(part.text) : "";
+    if (!label) {
+      continue;
+    }
+    const votes =
+      typeof part.score === "number" && Number.isFinite(part.score)
+        ? Math.max(0, part.score)
+        : undefined;
+    choices.push(votes !== undefined ? { label, votes } : { label });
+  }
+  if (!choices.length) {
+    return undefined;
+  }
+  const hasVotes = choices.some((choice) => choice.votes !== undefined);
+  const hasAllVotes = choices.every((choice) => choice.votes !== undefined);
+  const isPartial = isCapped || hasFailedRead || (hasVotes && !hasAllVotes);
+  const totalVotes =
+    !isPartial && hasVotes
+      ? choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0)
+      : undefined;
+  return {
+    choices,
+    ...(totalVotes !== undefined ? { totalVotes } : {}),
+    ...(isPartial ? { isPartial: true } : {}),
+  };
+};
 
 const NOT_FOUND = "That Hacker News post doesn't exist or was deleted.";
 
@@ -237,7 +361,13 @@ const storyIdFor = async (
   }
   let item: FirebaseItem | null = comment;
   for (let hop = 0; hop < MAX_PARENT_HOPS && item?.type === "comment" && item.parent; hop += 1) {
+    if (!reader.hasBudget && !reader.items.has(item.parent)) {
+      throw new UpstreamError(502, NO_ANSWER);
+    }
     item = await reader.read(item.parent);
+  }
+  if (item?.type === "comment" && item.parent) {
+    throw new UpstreamError(502, NO_ANSWER);
   }
   return item && STORY_TYPES.has(item.type ?? "") ? item.id : null;
 };
@@ -253,36 +383,77 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
   let root = item;
   let algolia: AlgoliaItem | null = null;
   let isAlgoliaRead = false;
+  let isWholeTree: boolean;
 
+  const poll = item.type === "poll" ? await pollOfParts(item, reader) : undefined;
   if (item.type === "comment") {
-    algolia = await algoliaItem(id);
-    isAlgoliaRead = true;
-    const storyId = await storyIdFor(item, algolia, reader);
-    story = storyId === null ? null : await reader.read(storyId);
     root = item;
+    isAlgoliaRead = true;
+    const resolveStory = async (): Promise<{
+      algolia: AlgoliaItem | null;
+      story: FirebaseItem | null;
+    }> => {
+      const fetchedAlgolia = await algoliaItem(id);
+      const storyId = await storyIdFor(item, fetchedAlgolia, reader);
+      const resolvedStory = storyId === null ? null : await reader.read(storyId);
+      return { algolia: fetchedAlgolia, story: resolvedStory };
+    };
+    const [resolved, treeResult] = await Promise.all([
+      resolveStory(),
+      reader.readTree(item.kids ?? [], MAX_PARENT_HOPS),
+    ]);
+    algolia = resolved.algolia;
+    story = resolved.story;
+    if (!story || story.deleted || !STORY_TYPES.has(story.type ?? "")) {
+      throw new UpstreamError(404, NOT_FOUND);
+    }
+    if (!treeResult.isWholeTree && treeResult.remaining.length && reader.hasBudget) {
+      ({ isWholeTree } = await reader.readTree(treeResult.remaining));
+    } else {
+      isWholeTree = treeResult.isWholeTree;
+    }
+  } else if (item.type === "pollopt") {
+    if (typeof item.poll !== "number") throw new UpstreamError(404, NOT_FOUND);
+    story = await reader.read(item.poll);
+    if (!story || story.type !== "poll" || story.deleted || story.dead) throw new UpstreamError(404, NOT_FOUND);
+    root = story;
+    ({ isWholeTree } = await reader.readTree(root.kids ?? []));
   } else if (!STORY_TYPES.has(item.type)) {
     throw new UpstreamError(404, NOT_FOUND);
-  }
-  if (!story || story.deleted || !STORY_TYPES.has(story.type ?? "")) {
-    throw new UpstreamError(404, NOT_FOUND);
+  } else {
+    const needsAlgolia =
+      (root.descendants ?? 0) >= MAX_FIREBASE_ITEMS ||
+      (root.kids?.length ?? 0) >= MAX_FIREBASE_ITEMS;
+    if (needsAlgolia) {
+      isAlgoliaRead = true;
+      const [treeResult, algoliaResult] = await Promise.all([
+        reader.readTree(root.kids ?? []),
+        algoliaItem(root.id),
+      ]);
+      isWholeTree = treeResult.isWholeTree;
+      algolia = algoliaResult;
+    } else {
+      ({ isWholeTree } = await reader.readTree(root.kids ?? []));
+    }
   }
 
-  const isWholeTree = await reader.readTree(root.kids ?? []);
+  const resolvedPoll = poll ?? (story === item ? undefined : await pollOfParts(story, reader));
+  const startDepth = root === story ? 0 : 1;
   const builder = new TreeBuilder(reader.items);
   let replies: HnComment[];
   if (isWholeTree) {
-    replies = builder.fromFirebase(root.kids ?? []);
+    replies = builder.fromFirebase(root.kids ?? [], startDepth);
   } else {
     if (!isAlgoliaRead) {
       algolia = await algoliaItem(root.id);
     }
     replies = algolia?.children
-      ? builder.fromAlgolia(algolia.children, root.kids)
-      : builder.fromFirebase(root.kids ?? []);
+      ? builder.fromAlgolia(algolia.children, root.kids, startDepth)
+      : builder.fromFirebase(root.kids ?? [], startDepth);
   }
 
   if (root === story) {
-    return { story: storyOf(story), comments: replies };
+    return { story: storyOf(story, resolvedPoll), comments: replies };
   }
   const focused = commentOf(
     root.id,
@@ -293,7 +464,7 @@ export const fetchHnThread = async (id: number): Promise<HnThread> => {
     replies
   );
   return {
-    story: storyOf(story),
+    story: storyOf(story, resolvedPoll),
     comments: focused ? [focused] : [],
     focus: root.id,
   };

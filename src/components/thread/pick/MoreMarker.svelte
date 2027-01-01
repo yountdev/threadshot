@@ -16,9 +16,9 @@
       ? "border-t border-ap-line px-4 py-2"
       : level === 0
         ? "border-b border-ap-line px-4 py-2"
-        : "mt-3 border-l-[3px] pl-3",
+        : "mt-3 border-s-[3px] ps-3",
   ]}
-  style:border-left-color={layout === "thread" && level > 0
+  style:border-inline-start-color={layout === "thread" && level > 0
     ? `var(--ap-t${((level - 1) % 6) + 1})`
     : undefined}
   data-more-marker

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Play from "phosphor-svelte/lib/Play";
+  import Play from "../../icons/Play.svelte";
 
   import { editor } from "../../../lib/editor.svelte";
   import { xVideoOf } from "../../../lib/xVideo";
@@ -54,7 +54,7 @@
       >
     {#each shown as item, index (item.url)}
       {@const hasFrame = isEditable && Boolean(editor.mediaFrames[item.url])}
-      {@const src = xImageSrc(item.url)}
+      {@const src = item.url !== item.video ? xImageSrc(item.url) : undefined}
       <div
         class={[
           "relative min-h-0 overflow-hidden bg-ap-line",
@@ -76,7 +76,7 @@
               class="flex size-12 items-center justify-center rounded-full bg-black/60 text-white"
               data-keep-size
             >
-              <Play size={22} weight="fill" />
+              <Play size={22} aria-hidden="true" />
             </span>
           </span>
         {/if}

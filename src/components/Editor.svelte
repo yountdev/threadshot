@@ -1,50 +1,50 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
-  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
-  import CaretRight from "phosphor-svelte/lib/CaretRight";
+  import CaretLeft from "./icons/CaretLeft.svelte";
+  import CaretRight from "./icons/CaretRight.svelte";
   import { SvelteMap } from "svelte/reactivity";
 
-  import {
-    BOOKMARK_ACK,
-    BOOKMARK_MESSAGE,
-    REDDIT_ORIGINS,
-  } from "../lib/bookmarklet";
+  import { BOOKMARK_HANDOFF_TIMEOUT_MS, createBookmarkMessageHandler } from "../lib/bookmarklet";
   import { countBotComments } from "../lib/bots";
   import { credentials } from "../lib/credentials.svelte";
   import { exportFileName, hnAltText, redditAltText, xAltText } from "../lib/altText";
   import { bskyPostUrl, fetchBskyThread } from "../lib/bskyData";
-  import { sampleBskyThread } from "../lib/sampleBskyThread";
-  import { editor, PREVIEW_ID } from "../lib/editor.svelte";
+  import { editor, PREVIEW_CONTAINER_ID, PREVIEW_ID } from "../lib/editor.svelte";
   import { keptTopLevel } from "../lib/pickComments";
   import {
     hnPickTree,
     redditPickTree,
     shownComments,
     shownXReplies,
+    visibleRedditAuthorIds,
     xPickTree,
   } from "../lib/shownThread";
   import {
+    applyUserIcons,
     fetchRedditData,
+    fetchUserIcons,
     isRawThread,
-    isUserIcons,
-    loadSampleData,
-    parseThread,
+    parseRawThread,
     RedditRequestError,
+    sortComments,
+    sanitizeUserIcons,
     type RawThread,
     type RedditData,
     type UserIcons,
   } from "../lib/redditData";
   import { decodeStyle } from "../lib/styleCode";
+  import { sanitizeHtml } from "../lib/sanitizeHtml";
   import { thumbnailFromBlob } from "../lib/thumbnail";
-  import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
-  import { sampleXPost } from "../lib/sampleXPost";
+  import {
+    clearThreadFragment,
+    decodeThread,
+    THREAD_FRAGMENT,
+  } from "../lib/threadLink";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
-  import { sampleHnThread } from "../lib/sampleHnThread";
   import type { HnThread } from "../types/hn";
   import { parseMastodonParam } from "../lib/mastodon";
   import { fetchMastodonThread } from "../lib/mastodonData";
   import { CARD_WIDTH } from "../lib/frame";
-  import { sampleMastodonThread } from "../lib/sampleMastodonThread";
   import { fetchXPost, fetchXReplies, fetchXTranslation } from "../lib/xData";
   import {
     allXPosts,
@@ -105,9 +105,14 @@
   if (renderStyle) {
     editor.applyOptions(renderStyle);
   }
+  if (isRender) {
+    editor.splitPhotos = false;
+    editor.splitText = false;
+    editor.showTranslation = false;
+  }
   let mastodonSourceUrl = $state("");
 
-  const hasTarget = Boolean(subreddit && (postId || shareCode));
+  const hasTarget = Boolean(postId || (subreddit && shareCode));
   // A post to load from Reddit needs the visitor's own credentials.
   const needsCredentials = $derived(
     hasTarget && !isSample && !isFromBookmark && credentials.value === null
@@ -135,8 +140,14 @@
   let errorMessage = $state("");
   let isCredentialError = $state(false);
   let received = $state<RawThread>();
+  let parsedLocalReddit = $state<RedditData>();
 
-  const media = $derived(xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0]));
+  const media = $derived(
+    (xPost ? xMedia(xPost, editor.showQuotedPost) : redditMedia(data?.[0])).map((item) => ({
+      ...item,
+      src: editor.mediaThumbnails[item.key] || item.src,
+    }))
+  );
   // The frame's blurred background is the first picture still shown, or the
   // frame picked from it when it is a video.
   const blurSrc = $derived.by(() => {
@@ -168,50 +179,72 @@
       return;
     }
     decodeThread(hash.slice(THREAD_FRAGMENT.length))
-      .then((thread) => {
+      .then(({ data: thread, users }) => {
+        receivedIcons = users;
         received = thread;
       })
       .catch(() => {
         errorMessage = "That link did not contain a Reddit thread this app can read.";
         isLoading = false;
+      })
+      .finally(() => {
+        clearThreadFragment(hash);
       });
   });
 
   // Only pages on reddit.com may send data, and only a well-formed thread is used.
   $effect(() => {
-    if (!isFromBookmark) {
+    if (!isFromBookmark || window.location.hash.startsWith(THREAD_FRAGMENT)) {
       return;
     }
-    const onMessage = (event: MessageEvent) => {
-      if (
-        !REDDIT_ORIGINS.has(event.origin) ||
-        event.data?.type !== BOOKMARK_MESSAGE ||
-        !bookmarkNonce ||
-        event.data.nonce !== bookmarkNonce ||
-        !isRawThread(event.data.data)
-      ) {
-        return;
-      }
-      // Older bookmarks send no pictures, which is fine.
-      receivedIcons = isUserIcons(event.data.users) ? event.data.users : {};
-      received = event.data.data;
-      event.source?.postMessage(BOOKMARK_ACK, { targetOrigin: event.origin });
-    };
+    if (!bookmarkNonce) {
+      errorMessage = "Did not receive a thread from Reddit. Try sending it again.";
+      isLoading = false;
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      errorMessage = "Timed out waiting for the thread from Reddit. Try sending it again.";
+      isLoading = false;
+    }, BOOKMARK_HANDOFF_TIMEOUT_MS);
+    const onMessage = createBookmarkMessageHandler({
+      nonce: bookmarkNonce,
+      isThread: isRawThread,
+      parseIcons: sanitizeUserIcons,
+      onThread: (thread, icons) => {
+        // Older bookmarks send no pictures, which is fine.
+        window.clearTimeout(timeout);
+        receivedIcons = icons;
+        received = thread;
+      },
+    });
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("message", onMessage);
+    };
   });
 
+  // Parse bookmarklet/fragment Reddit threads once; sort changes only re-sort the cached tree.
   $effect(() => {
     if (!received) {
       return;
     }
     try {
-      data = parseThread(received, editor.commentSort, receivedIcons);
+      parsedLocalReddit = parseRawThread(received, receivedIcons);
       errorMessage = "";
     } catch {
+      parsedLocalReddit = undefined;
       errorMessage = "That page did not contain a Reddit thread this app can read.";
     }
     isLoading = false;
+  });
+
+  $effect(() => {
+    if (!parsedLocalReddit) {
+      return;
+    }
+    const [submission, comments] = parsedLocalReddit;
+    data = [submission, sortComments(comments, editor.commentSort)];
   });
 
   // Returns the effect's cleanup, which drops an answer that comes too late.
@@ -238,8 +271,10 @@
 
   $effect(() => {
     if (isXSample) {
-      xPost = sampleXPost();
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleXPost")).sampleXPost(),
+        (post) => (xPost = post)
+      );
     } else if (xPostId) {
       return load((signal) => fetchXPost(xPostId, signal), (post) => (xPost = post));
     }
@@ -247,8 +282,10 @@
 
   $effect(() => {
     if (isBskySample) {
-      showThread(sampleBskyThread());
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleBskyThread")).sampleBskyThread(),
+        showThread
+      );
     } else if (bskyRef) {
       return load((signal) => fetchBskyThread(bskyRef, signal), showThread);
     }
@@ -256,8 +293,10 @@
 
   $effect(() => {
     if (isMastodonSample) {
-      showThread(sampleMastodonThread());
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleMastodonThread")).sampleMastodonThread(),
+        showThread
+      );
     } else if (isMastodon && !mastodonRef) {
       errorMessage = "That isn't a link to a Mastodon post.";
       isLoading = false;
@@ -274,8 +313,10 @@
 
   $effect(() => {
     if (isHnSample) {
-      hnThread = sampleHnThread();
-      isLoading = false;
+      return load(
+        async () => (await import("../lib/sampleHnThread")).sampleHnThread(),
+        (thread) => (hnThread = thread)
+      );
     } else if (hnId) {
       return load((signal) => fetchHnThread(hnId, signal), (thread) => (hnThread = thread));
     }
@@ -289,7 +330,7 @@
 
   $effect(() => {
     if (xPost && !isXSample && !isBskySample && !isMastodonSample) {
-      const text = textOf(xPost.html).trim();
+      const text = textOf(sanitizeHtml(xPost.html)).trim();
       editor.post = {
         sourceUrl: isBsky
           ? bskyPostUrl(xPost.author.handle, xPost.id)
@@ -361,6 +402,7 @@
   // is turned on. Each post is asked for once; one X can't translate keeps its
   // own text.
   const translateTo = translateTarget(navigator.languages);
+  editor.translationTarget = translateTo;
   const toTranslate = $derived(
     isX && !isXSample
       ? allXPosts(xPost, shownReplies, editor.showParentPost).filter((post) =>
@@ -455,18 +497,63 @@
     return () => controller.abort();
   });
 
+  // Cached profile pictures for the loaded live Reddit thread (null = fetched, no avatar).
+  const avatarCache = new SvelteMap<string, string | null>();
+  let avatarRequestsInFlight = $state(0);
+
+  const cachedIconsRecord = (): UserIcons => {
+    const icons: UserIcons = {};
+    for (const [id, url] of avatarCache) {
+      if (url) {
+        icons[id] = url;
+      }
+    }
+    return icons;
+  };
+
+  const visibleAvatarIds = $derived(
+    data && !isSample && !isFromBookmark
+      ? visibleRedditAuthorIds(data[1], {
+          showComments: editor.showComments,
+          hideBots: editor.hideBots,
+          topLevelComments: editor.topLevelComments,
+          commentReplies: editor.commentReplies,
+          replyDepth: editor.replyDepth,
+          pickedIds: editor.pickedIds,
+          isChoosing: editor.isChoosing,
+        })
+      : []
+  );
+
+  const missingAvatarIds = $derived(
+    editor.showProfileIcons && !editor.isCensorUsernames && credentials.value
+      ? visibleAvatarIds.filter((id) => !avatarCache.has(id))
+      : []
+  );
+
   $effect(() => {
-    if (isFromBookmark || isXCard || isHn) {
+    if (!isSample || isFromBookmark || isXCard || isHn) {
       return;
     }
-    if (isSample) {
-      data = loadSampleData(editor.commentSort);
-      isLoading = false;
+    return load(
+      async () => {
+        const { sampleRedditResponse } = await import("../lib/sampleThread");
+        const [submission, comments] = parseRawThread(sampleRedditResponse());
+        return [{ ...submission, subredditIcon: "/sample/woodworking.svg" }, comments] as RedditData;
+      },
+      (parsed) => {
+        parsedLocalReddit = parsed;
+      }
+    );
+  });
+
+  $effect(() => {
+    if (isFromBookmark || isSample || isXCard || isHn) {
       return;
     }
 
     const ownCredentials = credentials.value;
-    if (!subreddit || !(postId || shareCode) || !ownCredentials) {
+    if (!hasTarget || !ownCredentials) {
       return;
     }
 
@@ -482,7 +569,10 @@
       controller.signal
     )
       .then((result) => {
-        data = result;
+        const cached = cachedIconsRecord();
+        data = Object.keys(cached).length
+          ? [result[0], applyUserIcons(result[1], cached)]
+          : result;
         isLoading = false;
       })
       .catch((error: Error) => {
@@ -492,6 +582,55 @@
             error instanceof RedditRequestError && error.code === "credentials";
           isLoading = false;
         }
+      });
+
+    return () => controller.abort();
+  });
+
+  // Lazily fetch avatars only for currently visible Reddit comment authors when
+  // profile icons are enabled and usernames are not redacted.
+  $effect(() => {
+    const ownCredentials = credentials.value;
+    if (
+      !data ||
+      isSample ||
+      isFromBookmark ||
+      !editor.showProfileIcons ||
+      editor.isCensorUsernames ||
+      !ownCredentials ||
+      !missingAvatarIds.length
+    ) {
+      return;
+    }
+    const toFetch = [...missingAvatarIds];
+    const controller = new AbortController();
+    avatarRequestsInFlight += 1;
+
+    fetchUserIcons(toFetch, ownCredentials, controller.signal)
+      .then((icons) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        for (const id of toFetch) {
+          avatarCache.set(id, icons[id] ?? null);
+        }
+        if (Object.keys(icons).length) {
+          untrack(() => {
+            if (data) {
+              data = [data[0], applyUserIcons(data[1], icons)];
+            }
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          for (const id of toFetch) {
+            avatarCache.set(id, null);
+          }
+        }
+      })
+      .finally(() => {
+        avatarRequestsInFlight -= 1;
       });
 
     return () => controller.abort();
@@ -529,6 +668,8 @@
       if (node) {
         await imagesLoaded(node);
       }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await tick();
       const blob = await editor.renderPng();
       const thumbnail = editor.post ? await thumbnailFromBlob(blob).catch(() => null) : null;
       finishRender({
@@ -557,7 +698,15 @@
     }
     const isWaitingForReplies = Boolean(xPost) && editor.showXReplies && replyStatus === "loading";
     const isWaitingForTranslation = Boolean(xPost) && editor.showTranslation && translateStatus === "loading";
-    if (card && !isLoading && !isWaitingForReplies && !isWaitingForTranslation) {
+    const isWaitingForAvatars =
+      Boolean(data) &&
+      !isSample &&
+      !isFromBookmark &&
+      editor.showProfileIcons &&
+      !editor.isCensorUsernames &&
+      Boolean(credentials.value) &&
+      (avatarRequestsInFlight > 0 || missingAvatarIds.length > 0);
+    if (card && !isLoading && !isWaitingForReplies && !isWaitingForTranslation && !isWaitingForAvatars) {
       isRendering = true;
       untrack(renderCard);
     }
@@ -630,14 +779,103 @@
     </div>
   </div>
 {:else}
+  {#if !isRender}
+    <h1 class="sr-only">Threadshot editor</h1>
+  {/if}
   <div
     class={[
       "mx-auto grid w-full max-w-[1280px] gap-6 px-4 py-6 lg:items-start lg:px-8",
       !isRender && "lg:grid-cols-[320px_minmax(0,1fr)]",
     ]}
   >
+    <section
+      aria-label="Thread preview"
+      class={[
+        "min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6",
+        !isRender && "lg:col-start-2 lg:row-start-1",
+      ]}
+    >
+      <div id={PREVIEW_CONTAINER_ID}>
+        {#if card}
+          <div bind:clientWidth={frameWidth}>
+            <!-- Only a Reddit thread reloads in place, when the sort changes. -->
+            <div
+              class="mx-auto"
+              style:width="{imageWidth * zoom}px"
+              style:height={zoom < 1 ? `${imageHeight * zoom}px` : undefined}
+            >
+              <div
+                class="w-fit origin-top-left"
+                class:opacity-60={card === redditCard && isLoading}
+                style:transform={zoom < 1 ? `scale(${zoom})` : undefined}
+                bind:offsetHeight={imageHeight}
+              >
+                {@render framed(card)}
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
+      {#if card}
+        {#if !isRender && editor.isImageFormat && editor.exportParts > 1}
+          <!-- Steps through the images a split export makes. -->
+          <div class="mt-2 flex items-center justify-center gap-1">
+            <button
+              class="btn-icon"
+              aria-label="Previous image"
+              disabled={editor.shownPart === 0 || editor.isCapturingParts}
+              onclick={() => (editor.previewPart = editor.shownPart - 1)}
+              type="button"
+            >
+              <CaretLeft size={18} aria-hidden="true" />
+            </button>
+            <span class="min-w-24 text-center text-sm text-ink-2 tabular-nums" aria-live="polite">
+              Image {editor.shownPart + 1} of {editor.exportParts}
+            </span>
+            <button
+              class="btn-icon"
+              aria-label="Next image"
+              disabled={editor.shownPart === editor.exportParts - 1 || editor.isCapturingParts}
+              onclick={() => (editor.previewPart = editor.shownPart + 1)}
+              type="button"
+            >
+              <CaretRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+        {/if}
+      {:else if isLoading}
+        <div class="flex min-h-52 items-center justify-center gap-3 text-center text-ink-2" role="status">
+          <Spinner />
+          {isFromBookmark
+            ? "Waiting for the thread from Reddit. If nothing arrives, send it again."
+            : isXCard
+              ? "Loading post…"
+              : "Loading thread…"}
+        </div>
+      {/if}
+
+      {#if errorMessage}
+        <div class="mx-auto max-w-lg py-10" role="alert">
+          <h2 class="heading text-2xl">
+            Could not load this {isXCard ? "post" : "thread"}
+          </h2>
+          <p class="mt-3 text-ink-2">{errorMessage}</p>
+          {#if isCredentialError}
+            <div class="mt-6"><Connect editing /></div>
+          {/if}
+          <p class="mt-4">
+            {#if isXCard || isHn}
+              <a class="link" href="/">Try another link</a>
+            {:else}
+              <a class="link" href="/#no-key">Send the post from Reddit instead</a>
+            {/if}
+          </p>
+        </div>
+      {/if}
+    </section>
+
     {#if !isRender}
-      <aside class="order-2 lg:sticky lg:top-6 lg:order-1">
+      <aside aria-label="Editor controls" class="lg:col-start-1 lg:row-start-1 lg:sticky lg:top-6">
         <Controls
           canDownload={Boolean(data ?? xPost ?? hnThread) && !errorMessage}
           {platform}
@@ -658,83 +896,5 @@
         />
       </aside>
     {/if}
-
-    <section
-      class="order-1 min-h-64 min-w-0 border border-line bg-canvas p-3 sm:p-6 lg:order-2"
-    >
-      {#if card}
-        <div bind:clientWidth={frameWidth}>
-          <!-- Only a Reddit thread reloads in place, when the sort changes. -->
-          <div
-            class="mx-auto"
-            style:width="{imageWidth * zoom}px"
-            style:height={zoom < 1 ? `${imageHeight * zoom}px` : undefined}
-          >
-            <div
-              class="w-fit origin-top-left"
-              class:opacity-60={card === redditCard && isLoading}
-              style:transform={zoom < 1 ? `scale(${zoom})` : undefined}
-              bind:offsetHeight={imageHeight}
-            >
-              {@render framed(card)}
-            </div>
-          </div>
-        </div>
-        {#if !isRender && editor.isImageFormat && editor.exportParts > 1}
-          <!-- Steps through the images a split export makes. -->
-          <div class="mt-2 flex items-center justify-center gap-1">
-            <button
-              class="btn-icon"
-              aria-label="Previous image"
-              disabled={editor.shownPart === 0 || editor.isCapturingParts}
-              onclick={() => (editor.previewPart = editor.shownPart - 1)}
-              type="button"
-            >
-              <CaretLeft size={18} weight="bold" aria-hidden="true" />
-            </button>
-            <span class="min-w-24 text-center text-sm text-ink-2 tabular-nums" aria-live="polite">
-              Image {editor.shownPart + 1} of {editor.exportParts}
-            </span>
-            <button
-              class="btn-icon"
-              aria-label="Next image"
-              disabled={editor.shownPart === editor.exportParts - 1 || editor.isCapturingParts}
-              onclick={() => (editor.previewPart = editor.shownPart + 1)}
-              type="button"
-            >
-              <CaretRight size={18} weight="bold" aria-hidden="true" />
-            </button>
-          </div>
-        {/if}
-      {:else if isLoading}
-        <div class="flex min-h-52 items-center justify-center gap-3 text-center text-ink-2" role="status">
-          <Spinner />
-          {isFromBookmark
-            ? "Waiting for the thread from Reddit. If nothing arrives, send it again."
-            : isXCard
-              ? "Loading post…"
-              : "Loading thread…"}
-        </div>
-      {/if}
-
-      {#if errorMessage}
-        <div class="mx-auto max-w-lg py-10" role="alert">
-          <h1 class="heading text-2xl">
-            Could not load this {isXCard ? "post" : "thread"}
-          </h1>
-          <p class="mt-3 text-ink-2">{errorMessage}</p>
-          {#if isCredentialError}
-            <div class="mt-6"><Connect editing /></div>
-          {/if}
-          <p class="mt-4">
-            {#if isXCard || isHn}
-              <a class="link" href="/">Try another link</a>
-            {:else}
-              <a class="link" href="/#no-key">Send the post from Reddit instead</a>
-            {/if}
-          </p>
-        </div>
-      {/if}
-    </section>
   </div>
 {/if}

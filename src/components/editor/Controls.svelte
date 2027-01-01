@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Check from "phosphor-svelte/lib/Check";
+  import Check from "../icons/Check.svelte";
 
   import { account } from "../../lib/account.svelte";
   import { snippetFromSelection } from "../../lib/bodySnippet";
@@ -319,7 +319,7 @@
                 class={[
                   "relative aspect-square overflow-hidden rounded-ui border-2 bg-canvas transition-colors duration-150",
                   isFull ? "cursor-not-allowed" : "cursor-pointer",
-                  isShown ? "border-accent hover:border-accent-hover" : "border-line",
+                  isShown ? "border-accent hover:border-accent-hover" : "border-control-border",
                   !isShown && !isFull && "hover:border-ink-2",
                   isFull && "opacity-50",
                 ]}
@@ -330,16 +330,18 @@
                 onclick={() => editor.toggleMedia(item.key)}
                 type="button"
               >
-                <img
-                  class={["size-full object-cover", !isShown && "opacity-40 grayscale"]}
-                  alt=""
-                  src={item.src}
-                />
+                {#if item.src}
+                  <img
+                    class={["size-full object-cover", !isShown && "opacity-40 grayscale"]}
+                    alt=""
+                    src={item.src}
+                  />
+                {/if}
                 {#if isShown}
                   <span
                     class="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-accent text-white"
                   >
-                    <Check size={12} weight="bold" aria-hidden="true" />
+                    <Check size={12} aria-hidden="true" />
                   </span>
                 {/if}
               </button>

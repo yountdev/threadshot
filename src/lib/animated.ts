@@ -154,3 +154,37 @@ export const maskBounds = (
     ? null
     : { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 };
+
+// Rebases a media sample timestamp onto a shared timeline origin, returning
+// null when the sample falls before the origin or is non-finite.
+export const rebaseTimestamp = (timestamp: number, origin: number): number | null => {
+  const rebased = timestamp - origin;
+  return Number.isFinite(rebased) && rebased >= 0 ? rebased : null;
+};
+
+// Clamps a rectangle to [0, width] x [0, height].
+export const clampRect = (rect: Rect, width: number, height: number): Rect => {
+  const x = Math.max(0, Math.min(width, Math.floor(rect.x)));
+  const y = Math.max(0, Math.min(height, Math.floor(rect.y)));
+  const right = Math.max(x, Math.min(width, Math.ceil(rect.x + rect.width)));
+  const bottom = Math.max(y, Math.min(height, Math.ceil(rect.y + rect.height)));
+  return { x, y, width: right - x, height: bottom - y };
+};
+
+// Copies quantized palette indices for a dirty region into a full-frame index buffer.
+export const blitRegionIndices = (
+  frame: Uint8Array,
+  frameWidth: number,
+  region: Uint8Array,
+  bounds: Rect
+) => {
+  const { x, y, width, height } = bounds;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  for (let row = 0; row < height; row++) {
+    const srcStart = row * width;
+    const dstStart = (y + row) * frameWidth + x;
+    frame.set(region.subarray(srcStart, srcStart + width), dstStart);
+  }
+};

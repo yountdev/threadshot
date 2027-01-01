@@ -5,22 +5,24 @@
 
   const INSTALL_COMMANDS = {
     curl: "curl -fsSL https://threadshot.app/extension.sh | sh",
-    git: `git clone ${__REPOSITORY__.cloneUrl} && threadshot/extension/install.sh`,
+    git: `git clone ${__REPOSITORY__.cloneUrl} && cd threadshot && npm run build:extensions && build/extensions/safari/install.sh`,
   };
 </script>
 
 <script lang="ts">
-  import BookmarkSimple from "phosphor-svelte/lib/BookmarkSimple";
-  import Check from "phosphor-svelte/lib/Check";
-  import Copy from "phosphor-svelte/lib/Copy";
-  import DownloadSimple from "phosphor-svelte/lib/DownloadSimple";
-  import Export from "phosphor-svelte/lib/Export";
+  import BookmarkSimple from "./icons/BookmarkSimple.svelte";
+  import Check from "./icons/Check.svelte";
+  import Copy from "./icons/Copy.svelte";
+  import DownloadSimple from "./icons/DownloadSimple.svelte";
+  import Export from "./icons/Export.svelte";
 
   import type { Snippet } from "svelte";
 
+  import { createAnnouncer } from "../lib/announcer.svelte";
   import { bookmarkletHref } from "../lib/bookmarklet";
   import type { Device, SendMethod } from "../lib/device";
   import { PLATFORM_NAMES, type Platform } from "../lib/platforms";
+  import LiveRegion from "./ui/LiveRegion.svelte";
   import Segmented from "./ui/Segmented.svelte";
 
   interface BetaExtension {
@@ -58,7 +60,14 @@
   const installCommand = $derived(INSTALL_COMMANDS[installTool]);
   const bookmark = bookmarkletHref(window.location.origin);
 
+  const announcer = createAnnouncer();
   const copyResult = (what: CopyTarget) => (copyState?.what === what ? copyState.result : null);
+
+  $effect(() => {
+    if (copyState) {
+      announcer.announce(copyState.result === "copied" ? "Copied" : "Couldn't copy");
+    }
+  });
 </script>
 
 {#snippet step(number: number, content: Snippet)}
@@ -71,7 +80,7 @@
 {#snippet shortcutSteps()}
   {#if device === "ios"}
     <a class="btn btn-primary self-start" href="/threadshot.shortcut">
-      <Export size={20} weight="bold" aria-hidden="true" />
+      <Export size={20} aria-hidden="true" />
       Add the Shortcut
     </a>
   {:else}
@@ -120,7 +129,7 @@
 
 {#snippet betaExtensionSteps(browser: BetaExtension)}
   <a class="btn btn-primary self-start" href={__REPOSITORY__.releasesUrl} rel="noopener">
-    <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+    <DownloadSimple size={20} aria-hidden="true" />
     Download for {browser.name}
   </a>
   <ol class="flex flex-col gap-3">
@@ -167,18 +176,14 @@
       </code>
       <button
         class="btn-icon"
-        aria-label={copyResult("command") === "copied"
-          ? "Copied"
-          : copyResult("command") === "failed"
-            ? "Couldn't copy"
-            : "Copy command"}
+        aria-label="Copy command"
         onclick={() => oncopy("command", installCommand)}
         type="button"
       >
         {#if copyResult("command") === "copied"}
-          <Check size={18} weight="bold" aria-hidden="true" />
+          <Check size={18} aria-hidden="true" />
         {:else}
-          <Copy size={18} weight="bold" aria-hidden="true" />
+          <Copy size={18} aria-hidden="true" />
         {/if}
       </button>
     </div>
@@ -201,23 +206,27 @@
 {/snippet}
 
 {#snippet bookmarkSteps()}
-  {#if device === "android"}
+  {#snippet copyBookmarkButton(variant: "primary" | "secondary")}
     <button
-      class="btn btn-primary self-start"
+      class={["btn self-start", variant === "primary" ? "btn-primary" : "btn-secondary"]}
       onclick={() => oncopy("bookmark", bookmark)}
       type="button"
     >
       {#if copyResult("bookmark") === "copied"}
-        <Check size={20} weight="bold" aria-hidden="true" />
+        <Check size={20} aria-hidden="true" />
         Copied
       {:else if copyResult("bookmark") === "failed"}
-        <Copy size={20} weight="bold" aria-hidden="true" />
+        <Copy size={20} aria-hidden="true" />
         Couldn't copy
       {:else}
-        <Copy size={20} weight="bold" aria-hidden="true" />
+        <Copy size={20} aria-hidden="true" />
         Copy bookmark code
       {/if}
     </button>
+  {/snippet}
+
+  {#if device === "android"}
+    {@render copyBookmarkButton("primary")}
     <ol class="flex flex-col gap-3">
       {#snippet paste()}
         Save any page as a bookmark named Threadshot, with this code as its URL.
@@ -235,14 +244,17 @@
       </p>
     {/if}
   {:else}
-    <a
-      class="btn btn-primary cursor-grab self-start active:cursor-grabbing"
-      draggable="true"
-      href={bookmark}
-    >
-      <BookmarkSimple size={20} weight="bold" aria-hidden="true" />
-      Send to Threadshot
-    </a>
+    <div class="flex flex-wrap items-center gap-2">
+      <a
+        class="btn btn-primary cursor-grab self-start active:cursor-grabbing"
+        draggable="true"
+        href={bookmark}
+      >
+        <BookmarkSimple size={20} aria-hidden="true" />
+        Send to Threadshot
+      </a>
+      {@render copyBookmarkButton("secondary")}
+    </div>
     <ol class="flex flex-col gap-3">
       {#snippet drag()}
         Drag this button to your bookmarks bar.
@@ -253,6 +265,9 @@
       {@render step(1, drag)}
       {@render step(2, click)}
     </ol>
+    <p class="text-sm text-ink-2">
+      Prefer not to drag? Copy the bookmark code and paste it as the URL of a new bookmark.
+    </p>
     {#if device === "ios"}
       <p class="text-sm text-ink-2">For computers. Not compatible with mobile.</p>
     {/if}
@@ -266,3 +281,4 @@
 {:else}
   {@render bookmarkSteps()}
 {/if}
+<LiveRegion message={announcer.message} />

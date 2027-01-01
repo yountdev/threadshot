@@ -1,6 +1,6 @@
 <script lang="ts">
-  import CaretDown from "phosphor-svelte/lib/CaretDown";
-  import ClipboardText from "phosphor-svelte/lib/ClipboardText";
+  import CaretDown from "./icons/CaretDown.svelte";
+  import ClipboardText from "./icons/ClipboardText.svelte";
 
   import type { Snippet } from "svelte";
 
@@ -212,18 +212,6 @@
     window.location.href = path;
   };
 
-  // Pasting a link is enough; there is nothing else to fill in.
-  const goOnPaste = (event: ClipboardEvent) => {
-    const text = event.clipboardData?.getData("text") ?? "";
-    const path = postPathIn(text);
-    if (path) {
-      event.preventDefault();
-      window.location.href = path;
-    } else if (offerMastodon(text)) {
-      postLinkError = "Threadshot doesn't know that site.";
-    }
-  };
-
   // One tap where the browser allows reading the clipboard.
   const canReadClipboard = Boolean(navigator.clipboard?.readText);
   const pasteFromClipboard = async () => {
@@ -345,12 +333,11 @@
     <form class="flex flex-col gap-3" onsubmit={goToPost} novalidate>
       <label class="heading text-2xl" for="x-url-input">Paste a link from {site}</label>
       <p class="-mt-1 text-sm text-ink-2">
-        Any public post works, with no key or account. Pasting a link opens it.
+        Any public post works, with no key or account.
       </p>
       <div class="flex flex-col gap-3 @sm:flex-row">
         <input
           id="x-url-input"
-          onpaste={goOnPaste}
           class="field min-w-0 @sm:flex-1"
           aria-describedby={postLinkError ? "x-url-error" : undefined}
           aria-invalid={postLinkError ? true : undefined}
@@ -375,7 +362,7 @@
             onclick={pasteFromClipboard}
             type="button"
           >
-            <ClipboardText size={20} weight="bold" aria-hidden="true" />
+            <ClipboardText size={20} aria-hidden="true" />
             Paste
           </button>
         {/if}
@@ -435,7 +422,7 @@
       >
         I have a Reddit key
         <span class={["accordion-caret", isUsingKey && "rotate-180"]}>
-          <CaretDown size={18} weight="bold" aria-hidden="true" />
+          <CaretDown size={18} aria-hidden="true" />
         </span>
       </button>
       {#snippet keyContent()}
@@ -475,7 +462,7 @@
         >
           Send posts from {site} in one tap
           <span class={["accordion-caret", isOneTapOpen && "rotate-180"]}>
-            <CaretDown size={18} weight="bold" aria-hidden="true" />
+            <CaretDown size={18} aria-hidden="true" />
           </span>
         </button>
         {#snippet oneTapContent()}

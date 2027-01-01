@@ -1,13 +1,21 @@
 <script lang="ts">
   import { account, errorMessage } from "../../lib/account.svelte";
+  import { createAnnouncer } from "../../lib/announcer.svelte";
+  import { restoreFocus } from "../../lib/focus";
+  import LiveRegion from "../ui/LiveRegion.svelte";
 
   let { day }: { day: (ms: number) => string } = $props();
+
+  const announcer = createAnnouncer();
 
   let newKey = $state<string | null>(null);
   let isBusy = $state(false);
   let isConfirmingRemove = $state(false);
   let error = $state("");
   let copyState = $state<"idle" | "copied" | "failed">("idle");
+  let makeButton = $state<HTMLButtonElement>();
+  let removeButton = $state<HTMLButtonElement>();
+  let keepButton = $state<HTMLButtonElement>();
 
   const info = $derived(account.user?.shortcutKey ?? null);
 
@@ -27,21 +35,35 @@
     run(async () => {
       newKey = await account.newShortcutKey();
       copyState = "idle";
+      announcer.clear();
     });
+
+  const startRemove = () => {
+    isConfirmingRemove = true;
+    void restoreFocus([() => keepButton]);
+  };
+
+  const cancelRemove = () => {
+    isConfirmingRemove = false;
+    void restoreFocus([() => removeButton, () => makeButton]);
+  };
 
   const remove = () =>
     run(async () => {
       await account.removeShortcutKey();
       newKey = null;
       isConfirmingRemove = false;
+      void restoreFocus([() => makeButton]);
     });
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(newKey ?? "");
       copyState = "copied";
+      announcer.announce("Copied");
     } catch {
       copyState = "failed";
+      announcer.announce("Couldn't copy");
     }
   };
 </script>
@@ -67,18 +89,30 @@
           <button class="btn btn-primary btn-sm" disabled={isBusy} onclick={remove} type="button">
             Yes, remove it
           </button>
-          <button class="btn btn-secondary btn-sm" onclick={() => (isConfirmingRemove = false)} type="button">
+          <button
+            bind:this={keepButton}
+            class="btn btn-secondary btn-sm"
+            onclick={cancelRemove}
+            type="button"
+          >
             Keep it
           </button>
         {:else}
-          <button class="btn btn-secondary btn-sm" disabled={isBusy} onclick={make} type="button">
+          <button
+            bind:this={makeButton}
+            class="btn btn-secondary btn-sm"
+            disabled={isBusy}
+            onclick={make}
+            type="button"
+          >
             {info ? "Make a new key" : "Make a key"}
           </button>
           {#if info}
             <button
+              bind:this={removeButton}
               class="btn btn-secondary btn-sm"
               disabled={isBusy}
-              onclick={() => (isConfirmingRemove = true)}
+              onclick={startRemove}
               type="button"
             >
               Remove
@@ -94,12 +128,11 @@
           {newKey}
         </code>
         <button class="btn btn-secondary btn-sm self-start" onclick={copy} type="button">
-          <span aria-live="polite">
-            {copyState === "copied" ? "Copied" : copyState === "failed" ? "Couldn't copy" : "Copy key"}
-          </span>
+          {copyState === "copied" ? "Copied" : copyState === "failed" ? "Couldn't copy" : "Copy key"}
         </button>
       </div>
     {/if}
+    <LiveRegion message={announcer.message} />
     {#if error}
       <p class="setting-row font-semibold text-accent" role="alert">{error}</p>
     {/if}

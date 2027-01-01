@@ -22,6 +22,7 @@
   --color-ink: #0f1419;
   --color-ink-2: #3a444d;
   --color-line: #d3d9df;
+  --color-control-border: #76828d;
   --color-canvas: #e9edf0;
   --color-accent: #bf3b0f;
   --color-accent-hover: #a2310c;
@@ -41,7 +42,13 @@
 
 @layer base {
   html {
-    scroll-padding-top: 1rem;
+    scroll-padding-top: 3.5rem;
+  }
+
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-top: 1rem;
+    }
   }
 
   body {
@@ -181,7 +188,7 @@
 
   /* A tag on a history entry, and the tag filters above the list. */
   .tag-chip {
-    @apply inline-flex h-7 max-w-48 items-center gap-1 rounded-ui border border-line bg-canvas px-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:border-ink hover:text-ink pointer-coarse:h-9;
+    @apply inline-flex h-7 max-w-48 items-center gap-1 rounded-ui border border-control-border bg-canvas px-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:border-ink hover:text-ink pointer-coarse:h-9;
   }
 
   /* A row in a small dropdown, like a history entry's link menu. */
@@ -226,7 +233,7 @@
   }
 
   .field {
-    @apply h-11 rounded-ui border border-line bg-white px-3 text-base text-ink transition-colors duration-150;
+    @apply h-11 rounded-ui border border-control-border bg-white px-3 text-base text-ink transition-colors duration-150;
     @apply hover:border-ink-2 focus-visible:border-ink focus-visible:outline-offset-0;
   }
 
@@ -294,10 +301,11 @@
 
   .guide :where(:not(pre) > code) {
     @apply rounded-ui bg-canvas px-1;
+    overflow-wrap: anywhere;
   }
 
   .guide :where(pre) {
-    @apply mt-3 overflow-x-auto rounded-ui border border-line p-3 text-sm;
+    @apply mt-3 max-w-full overflow-x-auto rounded-ui border border-line p-3 text-sm;
   }
 
   .guide :where(li > pre) {
@@ -314,11 +322,11 @@
 
   /* Docs: guide list beside the guide on wide screens, under it on phones. */
   .docs-page {
-    @apply mx-auto grid max-w-[1280px] gap-4 px-4 py-6 md:grid-cols-[13rem_minmax(0,42rem)] md:gap-16 md:py-16 lg:px-8;
+    @apply mx-auto grid max-w-[1280px] grid-cols-1 gap-4 px-4 py-6 md:grid-cols-[13rem_minmax(0,42rem)] md:gap-16 md:py-16 lg:px-8;
   }
 
   .docs-nav {
-    @apply flex flex-col gap-3 md:sticky md:top-8 md:self-start;
+    @apply flex min-w-0 flex-col gap-3 md:sticky md:top-8 md:self-start;
   }
 
   .docs-back {
@@ -342,7 +350,7 @@
   }
 
   .docs-guide {
-    @apply mx-0 max-w-none p-0 lg:p-0;
+    @apply mx-0 min-w-0 max-w-none p-0 lg:p-0;
     counter-reset: step;
   }
 
@@ -444,7 +452,7 @@
   margin-top: 0;
 }
 
-.ap .md p + p,
+.ap .md * + p,
 .ap .md * + ul,
 .ap .md * + ol,
 .ap .md * + blockquote,
@@ -504,6 +512,10 @@
   color: var(--ap-muted);
 }
 
+.ap .md {
+  overflow-wrap: anywhere;
+}
+
 .ap .md a {
   color: var(--ap-link);
   overflow-wrap: anywhere;
@@ -511,17 +523,17 @@
 
 .ap .md ul {
   list-style: disc;
-  padding-left: 1.5rem;
+  padding-inline-start: 1.5rem;
 }
 
 .ap .md ol {
   list-style: decimal;
-  padding-left: 1.5rem;
+  padding-inline-start: 1.5rem;
 }
 
 .ap .md blockquote {
-  border-left: 4px solid var(--ap-line);
-  padding-left: 0.75rem;
+  border-inline-start: 4px solid var(--ap-line);
+  padding-inline-start: 0.75rem;
   color: var(--ap-muted);
 }
 
@@ -537,7 +549,9 @@
   background: var(--ap-pill);
   border-radius: 8px;
   padding: 0.5rem 0.75rem;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
 }
 
 .ap .md pre code {
@@ -555,6 +569,12 @@
 .ap .md hr {
   border-color: var(--ap-line);
   margin: 0.75rem 0;
+}
+
+.ap .md table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
 }
 
 .ap .md th,

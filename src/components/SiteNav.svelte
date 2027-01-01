@@ -1,17 +1,17 @@
 <script lang="ts">
-  import ClockCounterClockwise from "phosphor-svelte/lib/ClockCounterClockwise";
-  import GearSix from "phosphor-svelte/lib/GearSix";
-  import List from "phosphor-svelte/lib/List";
-  import SignIn from "phosphor-svelte/lib/SignIn";
-  import Close from "phosphor-svelte/lib/X";
+  import ClockCounterClockwise from "./icons/ClockCounterClockwise.svelte";
+  import GearSix from "./icons/GearSix.svelte";
+  import List from "./icons/List.svelte";
+  import SignIn from "./icons/SignIn.svelte";
+  import Close from "./icons/Close.svelte";
   import { onMount } from "svelte";
 
   import { account } from "../lib/account.svelte";
-  import SignInSheet from "./account/SignInSheet.svelte";
 
   let isMenuOpen = $state(false);
   let menuButton = $state<HTMLButtonElement>();
   let path = $state("");
+  let sheetAttempt = $state(0);
 
   onMount(() => {
     path = location.pathname;
@@ -57,11 +57,11 @@
 {#snippet links(className: string, withIcons: boolean)}
   {#if account.isAvailable && account.user}
     <a class={className} aria-current={current("/history")} href="/history">
-      {#if withIcons}<ClockCounterClockwise class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
+      {#if withIcons}<ClockCounterClockwise class="shrink-0" size={22} aria-hidden="true" />{/if}
       History
     </a>
     <a class={className} aria-current={current("/account")} href="/account">
-      {#if withIcons}<GearSix class="shrink-0" size={22} weight="bold" aria-hidden="true" />{/if}
+      {#if withIcons}<GearSix class="shrink-0" size={22} aria-hidden="true" />{/if}
       Settings
     </a>
   {/if}
@@ -73,7 +73,7 @@
   </div>
   {#if account.isAvailable && !account.user}
     <button class="btn btn-secondary btn-sm whitespace-nowrap sm:ml-2" onclick={signIn} type="button">
-      <SignIn class="shrink-0 max-sm:hidden" size={18} weight="bold" aria-hidden="true" />
+      <SignIn class="shrink-0 max-sm:hidden" size={18} aria-hidden="true" />
       Sign in
     </button>
   {/if}
@@ -102,5 +102,40 @@
 </nav>
 
 {#if account.isSheetOpen}
-  <SignInSheet />
+  {#key sheetAttempt}
+    {#await import("./account/SignInSheet.svelte") then { default: SignInSheet }}
+      <SignInSheet />
+    {:catch}
+      <dialog
+        {@attach (dialog) => dialog.showModal()}
+        class="panel m-auto w-[calc(100%-2rem)] max-w-md overscroll-contain p-0 backdrop:bg-black/60"
+        aria-labelledby="sign-in-error-title"
+        oncancel={(event) => {
+          event.preventDefault();
+          account.closeSheet();
+        }}
+        onclose={account.closeSheet}
+      >
+        <div class="flex flex-col gap-5 p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 id="sign-in-error-title" class="heading text-xl">Sign in</h2>
+            <button class="btn-icon -my-2 -mr-2" aria-label="Close" onclick={account.closeSheet} type="button">
+              <Close size={22} aria-hidden="true" />
+            </button>
+          </div>
+          <p class="-mt-2 text-ink-2">
+            Couldn't load the sign-in dialog. Check your connection and try again.
+          </p>
+          <div class="flex flex-wrap gap-3">
+            <button class="btn btn-primary" onclick={() => (sheetAttempt += 1)} type="button">
+              Try again
+            </button>
+            <button class="btn btn-secondary" onclick={account.closeSheet} type="button">
+              Close
+            </button>
+          </div>
+        </div>
+      </dialog>
+    {/await}
+  {/key}
 {/if}

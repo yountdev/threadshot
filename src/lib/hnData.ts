@@ -1,6 +1,6 @@
 import type { HnComment, HnStory, HnThread } from "../types/hn";
-import { fetchChecked } from "./apiFetch";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { fetchChecked } from "./apiFetch.ts";
+import { isPoll } from "./pollData.ts";
 
 const MAX_DEPTH = 100;
 
@@ -32,7 +32,8 @@ const isStory = (value: unknown): value is HnStory => {
     typeof story.comments === "number" &&
     (story.url === undefined ||
       (typeof story.url === "string" && /^https?:\/\//.test(story.url))) &&
-    (story.html === undefined || typeof story.html === "string")
+    (story.html === undefined || typeof story.html === "string") &&
+    (story.poll === undefined || isPoll(story.poll))
   );
 };
 
@@ -48,29 +49,12 @@ const isHnThread = (value: unknown): value is HnThread => {
   );
 };
 
-const cleanedComment = (comment: HnComment): HnComment => ({
-  ...comment,
-  html: sanitizeHtml(comment.html),
-  replies: comment.replies.map(cleanedComment),
-});
-
-const cleanedThread = (thread: HnThread): HnThread => ({
-  ...thread,
-  story: {
-    ...thread.story,
-    html: thread.story.html && sanitizeHtml(thread.story.html),
-  },
-  comments: thread.comments.map(cleanedComment),
-});
-
 export const fetchHnThread = async (id: string, signal?: AbortSignal): Promise<HnThread> =>
-  cleanedThread(
-    await fetchChecked(
-      `/api/hn?${new URLSearchParams({ id })}`,
-      isHnThread,
-      "Hacker News sent a post this app can't read.",
-      signal
-    )
+  fetchChecked(
+    `/api/hn?${new URLSearchParams({ id })}`,
+    isHnThread,
+    "Hacker News sent a post this app can't read.",
+    signal
   );
 
 // "example.com" for a story's link, as HN shows it beside the title.

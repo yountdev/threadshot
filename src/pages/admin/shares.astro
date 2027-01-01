@@ -95,7 +95,8 @@ try {
         `SELECT
            (SELECT COUNT(*) FROM shares WHERE status IN ${LIVE_STATUSES} AND expires_at > ?1) AS up,
            (SELECT COUNT(*) FROM shares WHERE created_at >= ?2) AS today,
-           (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE status IN ${UP_STATUSES} OR preserved = 1) AS stored,
+           (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE status IN ${UP_STATUSES})
+             + (SELECT COALESCE(SUM(bytes), 0) FROM shares WHERE preserved = 1 AND status NOT IN ${UP_STATUSES}) AS stored,
            (SELECT COUNT(*) FROM share_blocks WHERE kind = 'user') AS blocked`
       )
       .bind(now, startOfUtcDay(now)),
@@ -138,6 +139,7 @@ const hasImage = (row: ShareRow) => row.status === "live" || row.status === "hel
 const childSafety = (row: ShareRow) => childSafetyIds.has(row.id);
 const cards = [...(lookup ? [{ row: lookup, heading: "Lookup" }] : [])];
 
+const lookupMissing = Boolean(lookupInput && !lookup && !loadError);
 const tiles = [
   { label: "Links up", value: String(totals.up) },
   { label: "Made today (UTC)", value: String(totals.today) },
@@ -172,16 +174,29 @@ const tiles = [
       </section>
     )}
 
-    <Card class="max-w-none" title="Look up a link" note="Paste a threadshot.app/s/… link or its id.">
-      <form method="get" class="flex flex-wrap gap-3">
-        <label class="sr-only" for="lookup">Link or id</label>
-        <input id="lookup" name="id" value={lookupInput} class="field min-w-0 flex-1 px-3" autocomplete="off" />
-        <button class="btn btn-secondary" type="submit">Look up</button>
+    <Card class="max-w-none" title="Look up a link" note="Paste a threadshot.app/s/… link or its id." noteId="lookup-note">
+      <form method="get" class="flex flex-col gap-2">
+        <label class="text-sm font-semibold" for="lookup">Link or id</label>
+        <div class="flex flex-wrap gap-3">
+          <input
+            id="lookup"
+            name="id"
+            value={lookupInput}
+            class="field min-w-0 flex-1 px-3"
+            autocomplete="off"
+            aria-describedby={lookupMissing ? "lookup-note lookup-error" : "lookup-note"}
+            aria-invalid={lookupMissing ? "true" : undefined}
+          />
+          <button class="btn btn-secondary" type="submit">Look up</button>
+        </div>
       </form>
-      {lookupInput && !lookup && !loadError && <p class="mt-3 text-accent">No link with that id.</p>}
+      {lookupMissing && <p id="lookup-error" class="mt-3 text-accent" role="alert">No link with that id.</p>}
     </Card>
 
-    <p id="admin-status" class="text-sm font-medium text-accent" role="status" aria-live="polite"></p>
+    <div class="flex flex-wrap items-center gap-3">
+      <p id="admin-status" class="text-sm font-medium text-accent" role="status" aria-atomic="true"></p>
+      <button id="admin-refresh" class="btn btn-secondary btn-sm hidden" type="button">Refresh page</button>
+    </div>
 
     {review.length === 0 && !loadError && (
       <section class="panel max-w-none p-4 sm:p-5">
@@ -202,8 +217,11 @@ const tiles = [
             <button
               type="button"
               class="reveal max-h-96 w-full max-w-[240px] shrink-0 self-start overflow-hidden rounded-ui border border-line"
-              aria-label="Show the image"
+              aria-label="Load blurred image"
+              aria-pressed="false"
+              data-alt={row.alt_text}
               data-src={`/api/admin/shares/${row.id}/image`}
+              data-title={row.title}
             >
               <span class="flex h-24 items-center justify-center p-3 text-sm text-ink-2">Click to show the image</span>
             </button>
@@ -297,19 +315,27 @@ const tiles = [
 
 <script>
   const status = document.getElementById("admin-status");
+  const refresh = document.getElementById("admin-refresh") as HTMLButtonElement | null;
+  refresh?.addEventListener("click", () => window.location.reload());
   // Images load only when asked for, and start blurred.
   document.querySelectorAll<HTMLButtonElement>(".reveal").forEach((button) => {
     button.addEventListener("click", () => {
       const image = button.querySelector("img");
       if (image) {
-        image.classList.toggle("blur-xl");
+        const isBlurred = image.classList.toggle("blur-xl");
+        button.setAttribute("aria-pressed", String(!isBlurred));
+        button.setAttribute("aria-label", isBlurred ? "Unblur image" : "Blur image");
         return;
       }
       const img = document.createElement("img");
       img.className = "h-auto w-full blur-xl transition-[filter]";
-      img.alt = "";
+      const altText = (button.dataset.alt || "").trim();
+      const titleText = (button.dataset.title || "").trim();
+      img.alt = altText || titleText || "Reported share image";
       img.src = button.dataset.src ?? "";
       button.replaceChildren(img);
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", "Unblur image");
     });
   });
   document.querySelectorAll<HTMLButtonElement>("button[data-action]").forEach((button) => {
@@ -329,10 +355,14 @@ const tiles = [
         if (!res.ok) {
           throw new Error(body.error ?? "That didn't work.");
         }
+        const card = button.closest("[data-share-card]");
+        card?.querySelectorAll<HTMLButtonElement>("button[data-action]").forEach((actionButton) => {
+          actionButton.disabled = true;
+        });
         if (status) {
           status.textContent = body.message ?? "Done.";
         }
-        setTimeout(() => window.location.reload(), 800);
+        refresh?.classList.remove("hidden");
       } catch (error) {
         if (status) {
           status.textContent = error instanceof Error ? error.message : "That didn't work.";

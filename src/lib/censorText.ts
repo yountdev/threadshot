@@ -1,3 +1,5 @@
+import type { SanitizedHtml } from "./sanitizeHtml.ts";
+
 // Redaction swaps a name for text of the same length, covered by a solid box or
 // a pen scribble with the "u/" or "r/" kept in front, so the mark roughly matches
 // the name and the real name is never in the page. "hide" removes the name and
@@ -74,7 +76,7 @@ const MENTION = (prefix: string) =>
 
 // A handle: "@name" on X, "@name.bsky.social" on Bluesky, "@name" or
 // "@name@server" on Mastodon, but not the middle of an email address.
-const HANDLE = /(?<![\w@])(@)(\w{1,30}@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[a-z\d-]+)+|\w{1,30})/gi;
+const HANDLE = /(?<![\w@])(@)([\w][\w.-]*@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[a-z\d-]+)+|\w{1,30})/gi;
 
 const TAG = /(<(?:[^<>"']|"[^"]*"|'[^']*')*>)/;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -150,19 +152,98 @@ const censorDom = (html: string, patterns: RegExp[], style: RedactStyle) => {
   return template.innerHTML;
 };
 
-// Tags are left untouched so attributes cannot be broken out of.
-const censor = (html: string, mention: RegExp, style: RedactStyle) =>
-  html
+const PROTECTED_TAGS = new Set(["style", "script", "svg"]);
+const VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+const OPEN_TAG = /^<([a-zA-Z][\w:-]*)([\s\S]*?)\/?>$/;
+const CLOSE_TAG = /^<\/([a-zA-Z][\w:-]*)\s*>$/;
+const ATTR = /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+const hasRedactedClass = (attrs: string) => {
+  for (const match of attrs.matchAll(ATTR)) {
+    if (match[1]?.toLowerCase() === "class") {
+      const value = match[2] ?? match[3] ?? match[4] ?? "";
+      if (value.split(/\s+/).includes("redacted")) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+// Tags are left untouched so attributes cannot be broken out of, and text
+// inside protected elements (style, script, svg, .redacted) is skipped to match
+// the DOM walker.
+const censor = (html: string, mention: RegExp, style: RedactStyle) => {
+  const stack: Array<{ tag: string; isProtected: boolean }> = [];
+  let protectedDepth = 0;
+
+  return html
     .split(TAG)
     .map((part, index) => {
       if (index % 2) {
+        const closeMatch = CLOSE_TAG.exec(part);
+        if (closeMatch) {
+          if (protectedDepth > 0) {
+            const closingTag = closeMatch[1].toLowerCase();
+            for (let idx = stack.length - 1; idx >= 0; idx -= 1) {
+              if (stack[idx].tag === closingTag) {
+                for (let pop = stack.length - 1; pop >= idx; pop -= 1) {
+                  if (stack[pop].isProtected) {
+                    protectedDepth -= 1;
+                  }
+                }
+                stack.length = idx;
+                break;
+              }
+            }
+          }
+          return part;
+        }
+
+        const openMatch = OPEN_TAG.exec(part);
+        if (openMatch) {
+          const tag = openMatch[1].toLowerCase();
+          const attrs = openMatch[2] ?? "";
+          const selfClosing = /\/\s*>$/.test(part) || VOID_TAGS.has(tag);
+          if (!selfClosing) {
+            const isProtected =
+              PROTECTED_TAGS.has(tag) || hasRedactedClass(attrs);
+            if (isProtected || protectedDepth > 0) {
+              stack.push({ tag, isProtected });
+              if (isProtected) {
+                protectedDepth += 1;
+              }
+            }
+          }
+        }
         return part;
       }
+
+      if (protectedDepth > 0) {
+        return part;
+      }
+
       return part.replace(mention, (_, prefix: string, name: string) =>
         style === "hide" ? "" : prefix + redactedHtml(name, style)
       );
     })
     .join("");
+};
 
 export const applyCensoring = (
   html: string,
@@ -196,3 +277,13 @@ export const applyCensoring = (
   }
   return result;
 };
+
+export const censorSafeHtml = (
+  html: SanitizedHtml,
+  options: {
+    usernames: boolean;
+    subreddits: boolean;
+    style: RedactStyle;
+    handles?: boolean;
+  }
+): SanitizedHtml => applyCensoring(html, options) as SanitizedHtml;

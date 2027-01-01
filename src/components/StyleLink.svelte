@@ -69,26 +69,28 @@
   <div
     aria-hidden="true"
     class="flex aspect-[4/5] w-full max-w-md items-center justify-center self-center justify-self-center border-2 border-ink"
-    style:background={style.frameEnabled ? (isBlur ? "linear-gradient(160deg, #5b6670, #1d242b)" : String(style.frameColor)) : "var(--color-canvas)"}
+    style:background={style.frameEnabled ? (isBlur ? "linear-gradient(160deg, var(--color-ink-2), var(--color-ink))" : String(style.frameColor)) : "var(--color-canvas)"}
     style:padding="{style.frameEnabled ? Math.max(16, Number(style.framePadding)) : 32}px"
   >
     <div
-      class="flex w-full flex-col gap-3 p-5"
-      class:shadow-xl={style.frameEnabled && style.frameShadow}
-      style:background={isDark ? "#000000" : "#ffffff"}
+      class={[
+        "ap flex w-full flex-col gap-3 bg-ap-bg p-5",
+        style.frameEnabled && "border border-ap-line",
+      ]}
+      data-theme={isDark ? "dark" : undefined}
       style:border-radius="{style.frameEnabled ? Number(style.frameRadius) : 0}px"
     >
       <div class="flex items-center gap-3">
-        <div class="size-10 rounded-full" style:background={isDark ? "#333a40" : "#d3d9df"}></div>
+        <div class="size-10 rounded-full bg-ap-line"></div>
         <div class="flex flex-col gap-1.5">
-          <div class="h-2.5 w-24 rounded" style:background={isDark ? "#e7e9ea" : "#0f1419"}></div>
-          <div class="h-2 w-16 rounded" style:background={isDark ? "#71767b" : "#8b98a5"}></div>
+          <div class="h-2.5 w-24 rounded-ui bg-ap-text"></div>
+          <div class="h-2 w-16 rounded-ui bg-ap-muted"></div>
         </div>
       </div>
-      <div class="h-2.5 w-full rounded" style:background={isDark ? "#e7e9ea" : "#0f1419"}></div>
-      <div class="h-2.5 w-11/12 rounded" style:background={isDark ? "#e7e9ea" : "#0f1419"}></div>
-      <div class="h-2.5 w-2/3 rounded" style:background={isDark ? "#e7e9ea" : "#0f1419"}></div>
-      <div class="h-2 w-20 rounded" style:background={isDark ? "#71767b" : "#8b98a5"}></div>
+      <div class="h-2.5 w-full rounded-ui bg-ap-text"></div>
+      <div class="h-2.5 w-11/12 rounded-ui bg-ap-text"></div>
+      <div class="h-2.5 w-2/3 rounded-ui bg-ap-text"></div>
+      <div class="h-2 w-20 rounded-ui bg-ap-muted"></div>
     </div>
   </div>
 </div>

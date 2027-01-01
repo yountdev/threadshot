@@ -9,6 +9,8 @@ import {
   bskyHtml,
   fetchBskyThread,
   MAX_REPLIES,
+  parseBskyParams,
+  postOf,
   threadOf,
   type PostView,
   type ThreadNode,
@@ -154,6 +156,199 @@ test("threadOf turns a link embed into a card and a video into its thumbnail", (
   });
   assert.equal(thread.replies[0].media[0].type, "video");
   assert.equal(thread.replies[0].media[0].width, 16);
+});
+
+test("threadOf maps Starter Pack, Custom Feed, List, and Labeler embeds to text link cards", () => {
+  const thread = threadOf({
+    thread: node(
+      view("3pack", "alice.bsky.social", "Join this pack", {
+        embed: {
+          $type: "app.bsky.embed.record#view",
+          record: {
+            $type: "app.bsky.graph.defs#starterPackViewBasic",
+            uri: "at://did:plc:alice/app.bsky.graph.starterpack/3sp",
+            creator: author("alice.bsky.social"),
+            record: { name: " Web Dev Folks " },
+          },
+        },
+      }),
+      {
+        replies: [
+          node(
+            view("3feed", "bob.bsky.social", "Check this feed", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.feed.defs#generatorView",
+                  uri: "at://did:plc:bob/app.bsky.feed.generator/science",
+                  creator: author("bob.bsky.social"),
+                  displayName: "Science",
+                },
+              },
+            }),
+          ),
+          node(
+            view("3list", "carol.bsky.social", "Check this list", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.graph.defs#listView",
+                  uri: "at://did:plc:carol/app.bsky.graph.list/3lst",
+                  creator: author("carol.bsky.social"),
+                  name: "Favorite Photographers",
+                },
+              },
+            }),
+          ),
+          node(
+            view("3labeler", "dan.bsky.social", "Subscribe to this labeler", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.labeler.defs#labelerView",
+                  uri: "at://did:plc:mod/app.bsky.labeler.service/self",
+                  creator: author("mod.bsky.social", { displayName: "Bluesky Moderation" }),
+                },
+              },
+            }),
+          ),
+          node(
+            view("3hidden", "erin.bsky.social", "Hidden creator pack", {
+              embed: {
+                $type: "app.bsky.embed.record#view",
+                record: {
+                  $type: "app.bsky.graph.defs#starterPackViewBasic",
+                  uri: "at://did:plc:priv/app.bsky.graph.starterpack/3priv",
+                  creator: author("priv.bsky.social", {
+                    labels: [{ val: "!no-unauthenticated" }],
+                  }),
+                  record: { name: "Private Pack" },
+                },
+              },
+            }),
+          ),
+          node(
+            view("3rwm", "frank.bsky.social", "Pack with photo", {
+              embed: {
+                $type: "app.bsky.embed.recordWithMedia#view",
+                media: {
+                  $type: "app.bsky.embed.images#view",
+                  images: [
+                    {
+                      fullsize: "https://cdn.bsky.app/img/feed_fullsize/plain/p.jpg",
+                      aspectRatio: { width: 3, height: 2 },
+                    },
+                  ],
+                },
+                record: {
+                  record: {
+                    $type: "app.bsky.graph.defs#starterPackViewBasic",
+                    uri: "at://did:plc:alice/app.bsky.graph.starterpack/3sp",
+                    creator: author("alice.bsky.social"),
+                    record: { name: "Web Dev Folks" },
+                  },
+                },
+              },
+            }),
+          ),
+        ],
+      },
+    ),
+  });
+
+  assert.deepEqual(thread.post.card, {
+    title: "Web Dev Folks",
+    domain: "Starter pack by @alice.bsky.social",
+  });
+  assert.equal(thread.post.quoted, undefined);
+
+  assert.deepEqual(thread.replies[0].card, {
+    title: "Science",
+    domain: "Feed by @bob.bsky.social",
+  });
+  assert.deepEqual(thread.replies[1].card, {
+    title: "Favorite Photographers",
+    domain: "List by @carol.bsky.social",
+  });
+  assert.deepEqual(thread.replies[2].card, {
+    title: "Bluesky Moderation",
+    domain: "Labeler by @mod.bsky.social",
+  });
+  assert.equal(thread.replies[3].card, undefined);
+  assert.equal(thread.replies[4].media.length, 1);
+  assert.equal(thread.replies[4].card, undefined);
+});
+
+test("threadOf maps Tenor GIF external embeds to gif media with ww/hh dimensions and safe fallbacks", () => {
+  const thread = threadOf({
+    thread: node(
+      view("3gif", "alice.bsky.social", "Look at this", {
+        embed: {
+          $type: "app.bsky.embed.external#view",
+          external: {
+            uri: "https://media.tenor.com/abc123AAAAC/cat.gif?ww=480&hh=270",
+            title: " Dancing cat ",
+            thumb: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/cat@jpeg",
+          },
+        },
+      }),
+      {
+        replies: [
+          node(
+            view("3direct", "bob.bsky.social", "Direct fallback", {
+              embed: {
+                $type: "app.bsky.embed.external#view",
+                external: {
+                  uri: "https://media.tenor.com/def456/dog.webp",
+                  title: "Happy dog",
+                },
+              },
+            }),
+          ),
+          node(
+            view("3mp4", "carol.bsky.social", "MP4 without thumb", {
+              embed: {
+                $type: "app.bsky.embed.external#view",
+                external: {
+                  uri: "https://media.tenor.com/ghi789/clip.mp4?ww=320&hh=240",
+                  title: "Clip",
+                },
+              },
+            }),
+          ),
+        ],
+      },
+    ),
+  });
+
+  assert.deepEqual(thread.post.media, [
+    {
+      type: "gif",
+      url: "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/cat@jpeg",
+      width: 480,
+      height: 270,
+      alt: "Dancing cat",
+    },
+  ]);
+  assert.equal(thread.post.card, undefined);
+
+  assert.deepEqual(thread.replies[0].media, [
+    {
+      type: "gif",
+      url: "https://media.tenor.com/def456/dog.webp",
+      width: 1,
+      height: 1,
+      alt: "Happy dog",
+    },
+  ]);
+  assert.equal(thread.replies[0].card, undefined);
+
+  assert.deepEqual(thread.replies[1].media, []);
+  assert.deepEqual(thread.replies[1].card, {
+    title: "Clip",
+    domain: "media.tenor.com",
+    image: undefined,
+  });
 });
 
 test("threadOf drops hidden, blocked and signed-in-only replies, and caps the rest", () => {
@@ -311,4 +506,129 @@ test("quoted recordWithMedia preserves external link card and hidden parent supp
     domain: "example.com",
     image: undefined,
   });
+});
+
+test("bskyHtml handles null facets, mid-UTF-8 byte offsets, and cross-paragraph facets safely", () => {
+  assert.equal(bskyHtml("Hello world", null), "<p>Hello world</p>");
+
+  // 'é' is 2 bytes (0xc3 0xa9), '👋' is 4 bytes. Slicing at byte 1 or inside '👋' must skip the facet without U+FFFD.
+  const utf8Text = "é 👋 ok";
+  const midEmojiHtml = bskyHtml(utf8Text, [
+    { index: { byteStart: 1, byteEnd: 4 }, features: [{ $type: "app.bsky.richtext.facet#link" }] },
+    { index: { byteStart: 3, byteEnd: 5 }, features: [{ $type: "app.bsky.richtext.facet#link" }] },
+  ]);
+  assert.equal(midEmojiHtml, "<p>é 👋 ok</p>");
+  assert.equal(midEmojiHtml.includes("\uFFFD"), false);
+
+  // A facet spanning double newlines must close and reopen <a> inside each <p>.
+  const crossParagraph = "first\n\nsecond";
+  const crossBytes = new TextEncoder().encode(crossParagraph);
+  assert.equal(
+    bskyHtml(crossParagraph, [
+      {
+        index: { byteStart: 0, byteEnd: crossBytes.length },
+        features: [{ $type: "app.bsky.richtext.facet#link" }],
+      },
+    ]),
+    "<p><a>first</a></p><p><a>second</a></p>",
+  );
+});
+
+test("postOf handles missing view.record and threadOf maps blocked roots to 403", () => {
+  const noRecord = postOf({
+    uri: "at://did:plc:alice/app.bsky.feed.post/3empty",
+    author: author("alice.bsky.social"),
+    indexedAt: "2026-11-30T10:00:01.000Z",
+  });
+  assert.equal(noRecord.html, "");
+
+  assert.throws(
+    () => threadOf({ thread: { $type: "app.bsky.feed.defs#blockedPost" } }),
+    (error: unknown) => error instanceof UpstreamError && error.status === 403,
+  );
+  assert.throws(
+    () => threadOf({ thread: { blocked: true } }),
+    (error: unknown) => error instanceof UpstreamError && error.status === 403,
+  );
+});
+
+test("parseBskyParams lowercases mixed-case actor handles", () => {
+  assert.deepEqual(
+    parseBskyParams(new URLSearchParams({ actor: "Alice.Bsky.Social", rkey: "3abc" })),
+    { actor: "alice.bsky.social", rkey: "3abc" },
+  );
+  assert.equal(parseBskyParams(new URLSearchParams({ actor: "bad", rkey: "3abc" })), null);
+});
+
+test("fetchBskyThread rejects non-JSON HTML and oversized responses", async () => {
+  globalThis.fetch = (async () =>
+    new Response("<html>blocked</html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    })) as typeof fetch;
+  await assert.rejects(
+    fetchBskyThread("alice.bsky.social", "3a"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+
+  let cancelled = false;
+  globalThis.fetch = (async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{}"));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Length": String(10 * 1024 * 1024) },
+      },
+    )) as typeof fetch;
+  await assert.rejects(
+    fetchBskyThread("alice.bsky.social", "3a"),
+    (error: unknown) => error instanceof UpstreamError && error.status === 502,
+  );
+  assert.equal(cancelled, true);
+});
+
+test("bskyHtml trims leading/trailing newlines, drops blank newline paragraphs, and preserves internal line breaks", () => {
+  assert.equal(bskyHtml("\nhello"), "<p>hello</p>");
+  assert.equal(bskyHtml("hello\n"), "<p>hello</p>");
+  assert.equal(bskyHtml("\n\nhello\n\n"), "<p>hello</p>");
+  assert.equal(bskyHtml("first\n\n \n \n\nsecond"), "<p>first</p><p>second</p>");
+  assert.equal(bskyHtml("a\nb"), "<p>a<br>b</p>");
+
+  const linkedBreak = "a\nb";
+  const linkedBytes = new TextEncoder().encode(linkedBreak);
+  assert.equal(
+    bskyHtml(linkedBreak, [
+      {
+        index: { byteStart: 0, byteEnd: linkedBytes.length },
+        features: [{ $type: "app.bsky.richtext.facet#link" }],
+      },
+    ]),
+    "<p><a>a<br>b</a></p>",
+  );
+});
+
+test("ignores malformed external card URIs and wraps fetch network failures as 502", async () => {
+  const badCardPost = view("3bad", "alice.bsky.social", "Bad link", {
+    embed: {
+      $type: "app.bsky.embed.external#view",
+      external: { uri: "not a valid url", title: "Broken" },
+    },
+  });
+  const mapped = threadOf({ thread: node(badCardPost) });
+  assert.equal(mapped.post.card, undefined);
+
+  globalThis.fetch = async () => {
+    throw new Error("network down");
+  };
+  await assert.rejects(
+    () => fetchBskyThread("alice.bsky.social", "3bad"),
+    (err: unknown) => err instanceof UpstreamError && err.status === 502
+  );
 });

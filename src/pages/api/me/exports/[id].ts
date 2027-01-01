@@ -17,6 +17,7 @@ import {
 } from "../../../../server/historyCore";
 import { fail, json, readJson } from "../../../../server/http";
 import { deleteShareImages, deleteSharesSql, type ShareImages } from "../../../../server/shares";
+import { releaseShareBytesSql } from "../../../../server/sharesCore";
 import { deleteThumbnails } from "../../../../server/thumbnails";
 
 // Pins or unpins an entry, or replaces its tags.
@@ -30,6 +31,9 @@ export const PATCH: APIRoute = async (context) => {
   }
   const id = context.params.id ?? "";
   const body = await readJson(context.request);
+  if (body instanceof Response) {
+    return body;
+  }
   const pinned = typeof body.pinned === "boolean" ? body.pinned : undefined;
   const tags = "tags" in body ? cleanTagList(body.tags) : undefined;
   if (tags === null) {
@@ -151,7 +155,10 @@ export const DELETE: APIRoute = async (context) => {
   }
   try {
     // The entry's public link goes with it.
-    const [shares, deleted] = await auth.db.batch([
+    const [, shares, deleted] = await auth.db.batch([
+      auth.db
+        .prepare(releaseShareBytesSql("export_id = ? AND user_id = ?"))
+        .bind(id, auth.userId),
       auth.db
         .prepare(deleteSharesSql("export_id = ? AND user_id = ?"))
         .bind(id, auth.userId),

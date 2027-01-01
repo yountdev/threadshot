@@ -2,6 +2,12 @@
 // clash with the DOM types the editor needs, so `npm run types` only writes the
 // bindings (worker-configuration.d.ts) and these fill in the rest.
 
+interface KVNamespace {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
@@ -12,6 +18,13 @@ interface AnalyticsEngineDataset {
 
 interface Fetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+interface BrowserRun {
+  fetch: typeof fetch;
+  launch?: (...args: unknown[]) => unknown;
+  acquire?: (...args: unknown[]) => unknown;
+  connectSession?: (...args: unknown[]) => unknown;
 }
 
 interface ExecutionContext {
@@ -35,10 +48,12 @@ declare namespace Cloudflare {
     RECOVERY_CODE_KEY?: string;
     DEV_LOGIN_TOKEN?: string;
     ADMIN_USER_IDS?: string;
+    LONG_VIDEO_USER_IDS?: string;
     ANALYTICS_READ_TOKEN?: string;
     SHARE_REPORT_KEY?: string;
     PHOTO_UPLOAD_URL?: string;
     PHOTO_UPLOAD_KEY?: string;
+    MEDIA_SIGNING_KEY?: string;
   }
 }
 

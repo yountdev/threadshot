@@ -1,10 +1,20 @@
 <script lang="ts">
-  import CaretLeft from "phosphor-svelte/lib/CaretLeft";
-  import CaretRight from "phosphor-svelte/lib/CaretRight";
+  import CaretLeft from "../icons/CaretLeft.svelte";
+  import CaretRight from "../icons/CaretRight.svelte";
   import { untrack } from "svelte";
 
-  import { cropKeyRect, describeCrop } from "../../lib/cropKeys";
+  import {
+    cropKeyRect,
+    cropPercent,
+    cropPercentBounds,
+    describeCrop,
+    setCropPercent,
+    type CropAxis,
+  } from "../../lib/cropKeys";
   import { editor, type CropTarget } from "../../lib/editor.svelte";
+  import NumberField from "../ui/NumberField.svelte";
+
+  import { modalDialog } from "../../lib/focus";
   import {
     capture,
     isVideoUrl,
@@ -179,6 +189,13 @@
   // Filled only by key presses, so dragging doesn't flood a screen reader.
   let announcement = $state("");
 
+  const bounds = $derived(cropPercentBounds(rect, MIN_SIZE));
+
+  const setAxis = (axis: CropAxis, percent: number) => {
+    rect = setCropPercent(rect, axis, percent, MIN_SIZE);
+    announcement = describeCrop(rect, natural);
+  };
+
   const onCropKeydown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey) {
       return;
@@ -208,8 +225,18 @@
     { edges: ["right"], class: "top-1/2 left-full", cursor: "ew-resize" },
   ];
 
+  let dialogEl = $state<HTMLDialogElement>();
+
   const close = () => {
     editor.cropping = null;
+  };
+
+  const requestClose = () => {
+    if (dialogEl?.open) {
+      dialogEl.close();
+    } else {
+      close();
+    }
   };
 
   const pickFrame = async () => {
@@ -238,12 +265,13 @@
       ...$state.snapshot(rect),
       aspect: pixels.height ? pixels.width / pixels.height : 1,
     });
-    close();
+    requestClose();
   };
 </script>
 
 <dialog
-  {@attach (dialog) => dialog.showModal()}
+  bind:this={dialogEl}
+  {@attach modalDialog()}
   class="panel m-auto w-[min(100%-2rem,560px)] max-w-none overscroll-contain p-4 backdrop:bg-black/60"
   aria-labelledby={titleId}
   onclose={close}
@@ -368,7 +396,7 @@
             onclick={() => showFrame(time - FRAME_STEP)}
             type="button"
           >
-            <CaretLeft size={18} weight="bold" aria-hidden="true" />
+            <CaretLeft size={18} aria-hidden="true" />
           </button>
           <input
             class="min-w-0 flex-1 accent-accent"
@@ -388,7 +416,7 @@
             onclick={() => showFrame(time + FRAME_STEP)}
             type="button"
           >
-            <CaretRight size={18} weight="bold" aria-hidden="true" />
+            <CaretRight size={18} aria-hidden="true" />
           </button>
           <span class="w-12 shrink-0 text-right text-sm text-ink-2 tabular-nums">
             {formatTime(time)}
@@ -412,10 +440,36 @@
         </p>
       </div>
     {/if}
+    <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+      <NumberField
+        label="Left %"
+        min={0}
+        max={bounds.maxX}
+        bind:value={() => cropPercent(rect.x), (value) => setAxis("x", value)}
+      />
+      <NumberField
+        label="Top %"
+        min={0}
+        max={bounds.maxY}
+        bind:value={() => cropPercent(rect.y), (value) => setAxis("y", value)}
+      />
+      <NumberField
+        label="Width %"
+        min={bounds.minSize}
+        max={bounds.maxWidth}
+        bind:value={() => cropPercent(rect.width), (value) => setAxis("width", value)}
+      />
+      <NumberField
+        label="Height %"
+        min={bounds.minSize}
+        max={bounds.maxHeight}
+        bind:value={() => cropPercent(rect.height), (value) => setAxis("height", value)}
+      />
+    </div>
     <p class="flex justify-between gap-2 text-sm text-ink-2">
       <span id={keysId}>
-        Drag the corners or edges, or draw a new crop. With a keyboard, arrows move it,
-        Shift+arrows resize it, and Alt takes bigger steps.
+        Drag the corners or edges, draw a new crop, or use the percentage controls. With a
+        keyboard, arrows move it, Shift+arrows resize it, and Alt takes bigger steps.
       </span>
       {#if natural.width}
         <span class="shrink-0 tabular-nums">{pixels.width} × {pixels.height}</span>
@@ -430,7 +484,7 @@
       >
         Reset
       </button>
-      <button class="btn btn-secondary px-2" onclick={close} type="button">
+      <button class="btn btn-secondary px-2" onclick={requestClose} type="button">
         Cancel
       </button>
       <button class="btn btn-primary px-2" onclick={done} type="button">

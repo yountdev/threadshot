@@ -4,21 +4,23 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import {
+  cursorFor,
   historyListQuery,
   ownerHex,
+  parseCursor,
   searchTerms,
   TRIM_EXPORTS_SQL,
 } from "../src/server/historyCore.ts";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 
-// A database with every migration applied, optionally holding rows made
-// before the search migration so its backfill runs on them.
-const database = (before?: (db: DatabaseSync) => void) => {
+// A database with every migration applied, optionally running a hook right
+// before a named migration prefix (defaults to 0006) to test backfills.
+const database = (before?: (db: DatabaseSync) => void, beforePrefix = "0006") => {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   for (const file of readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort()) {
-    if (file.startsWith("0006") && before) {
+    if (file.startsWith(beforePrefix) && before) {
       before(db);
     }
     db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
@@ -30,11 +32,29 @@ const addUser = (db: DatabaseSync, id: string) =>
   db.prepare("INSERT INTO users (id, created_at) VALUES (?, 0)").run(id);
 
 let clock = 0;
-const addExport = (db: DatabaseSync, userId: string, id: string, sourceUrl: string, title: string) => {
-  const platform = sourceUrl.includes("x.com") ? "x" : sourceUrl.includes("reddit") ? "reddit" : "hn";
+const addExport = (
+  db: DatabaseSync,
+  userId: string,
+  id: string,
+  sourceUrl: string,
+  title: string,
+  platformOverride?: string,
+  createdAt?: number
+) => {
+  const platform =
+    platformOverride ??
+    (sourceUrl.includes("x.com")
+      ? "x"
+      : sourceUrl.includes("reddit")
+        ? "reddit"
+        : sourceUrl.includes("bsky.app")
+          ? "bsky"
+          : sourceUrl.includes("/@")
+            ? "mastodon"
+            : "hn");
   db.prepare(
     "INSERT INTO exports (id, user_id, created_at, platform, source_url, title, kind) VALUES (?, ?, ?, ?, ?, ?, 'png')"
-  ).run(id, userId, ++clock, platform, sourceUrl, title);
+  ).run(id, userId, createdAt ?? ++clock, platform, sourceUrl, title);
 };
 
 const list = (db: DatabaseSync, userId: string, query: string, options: { tag?: string; pinned?: boolean } = {}) => {
@@ -143,4 +163,126 @@ test("the trim keeps pinned entries and takes the rest out of the index", () => 
   assert.deepEqual(list(db, "Ab-c_1", "dovetail"), ["h1"]);
   const indexed = db.prepare("SELECT COUNT(*) AS n FROM exports_search").get() as { n: number };
   assert.equal(indexed.n, 3);
+});
+
+test("history search indexes Bluesky handles/DIDs and Mastodon hosts/handles on insert", () => {
+  const db = database();
+  addUser(db, "u1");
+  addUser(db, "u2");
+
+  addExport(db, "u1", "b1", "https://bsky.app/profile/jay.bsky.team/post/3abc", "Protocol update");
+  addExport(db, "u1", "b2", "https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3def", "DID post");
+  addExport(db, "u1", "m1", "https://mastodon.social/@Gargron/109350615091192634", "Release notes");
+  addExport(db, "u1", "m2", "https://hachyderm.io/@alice/statuses/01HABC", "Rust tips");
+  addExport(db, "u1", "m3", "https://fosstodon.org/@bob@infosec.exchange/123456", "Security post");
+  addExport(db, "u2", "b3", "https://bsky.app/profile/jay.bsky.team/post/3ghi", "Other account");
+
+  // Bluesky handle, domain, DID, and platform synonyms
+  assert.deepEqual(search(db, "u1", "@jay.bsky.team"), ["b1"]);
+  assert.deepEqual(search(db, "u1", "jay"), ["b1"]);
+  assert.deepEqual(search(db, "u1", "bluesky"), ["b2", "b1"]);
+  assert.deepEqual(search(db, "u1", "bsky"), ["b2", "b1"]);
+  assert.deepEqual(search(db, "u1", "z72i7hdynmk6r22z27h6tvur"), ["b2"]);
+
+  // Mastodon handle, host, /statuses/ URL, and federated remote handle
+  assert.deepEqual(search(db, "u1", "@gargron"), ["m1"]);
+  assert.deepEqual(search(db, "u1", "mastodon.social"), ["m1"]);
+  assert.deepEqual(search(db, "u1", "gargron@mastodon.social"), ["m1"]);
+  assert.deepEqual(search(db, "u1", "hachyderm"), ["m2"]);
+  assert.deepEqual(search(db, "u1", "@alice hachyderm.io"), ["m2"]);
+  assert.deepEqual(search(db, "u1", "infosec.exchange"), ["m3"]);
+  assert.deepEqual(search(db, "u1", "@bob fosstodon"), ["m3"]);
+  assert.deepEqual(search(db, "u1", "mastodon"), ["m3", "m2", "m1"]);
+
+  // Account isolation
+  assert.deepEqual(search(db, "u2", "jay.bsky.team"), ["b3"]);
+  assert.deepEqual(search(db, "u2", "hachyderm"), []);
+});
+
+test("migration 0016 backfills existing Bluesky and Mastodon rows without duplicating index entries", () => {
+  const db = database((beforeDb) => {
+    addUser(beforeDb, "u1");
+    addExport(beforeDb, "u1", "x1", "https://x.com/jack/status/20", "First tweet");
+    addExport(beforeDb, "u1", "b1", "https://bsky.app/profile/alice.bsky.social/post/3xyz", "Hello sky");
+    addExport(beforeDb, "u1", "m1", "https://hachyderm.io/@kris/999", "Hello fediverse");
+
+    // Before migration 0016 runs, 0006 only indexed the bare platform name.
+    assert.deepEqual(search(beforeDb, "u1", "alice.bsky.social"), []);
+    assert.deepEqual(search(beforeDb, "u1", "hachyderm.io"), []);
+    assert.deepEqual(search(beforeDb, "u1", "@kris"), []);
+  }, "0016");
+
+  // After migration 0016 runs, pre-existing Bluesky and Mastodon rows are searchable by handle/host.
+  assert.deepEqual(search(db, "u1", "@alice.bsky.social"), ["b1"]);
+  assert.deepEqual(search(db, "u1", "bluesky"), ["b1"]);
+  assert.deepEqual(search(db, "u1", "hachyderm.io"), ["m1"]);
+  assert.deepEqual(search(db, "u1", "@kris"), ["m1"]);
+  assert.deepEqual(search(db, "u1", "@jack"), ["x1"]);
+
+  // No duplicate FTS5 rows were created during backfill.
+  const counts = db.prepare("SELECT COUNT(*) AS n FROM exports_search").get() as { n: number };
+  assert.equal(counts.n, 3);
+});
+
+test("all D1 migrations apply cleanly and create expected tables and triggers", () => {
+  const db = database();
+  const tables = new Set(
+    (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name)
+  );
+  for (const name of [
+    "users",
+    "passkeys",
+    "sessions",
+    "recovery_codes",
+    "auth_challenges",
+    "user_settings",
+    "exports",
+    "exports_search",
+    "styles",
+    "tags",
+    "export_tags",
+    "shares",
+    "share_reports",
+    "share_blocks",
+    "shortcut_keys",
+  ]) {
+    assert.ok(tables.has(name), `expected table ${name} after running all migrations`);
+  }
+  const triggers = new Set(
+    (db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all() as { name: string }[]).map((row) => row.name)
+  );
+  assert.ok(triggers.has("exports_search_insert"));
+  assert.ok(triggers.has("exports_search_delete"));
+});
+
+test("historyListQuery paginates deterministically with cursors across created_at ties", () => {
+  const db = database();
+  addUser(db, "u1");
+  addExport(db, "u1", "e1", "https://bsky.app/profile/a.bsky.social/post/1", "Entry 1", "bsky", 100);
+  addExport(db, "u1", "e2", "https://bsky.app/profile/b.bsky.social/post/2", "Entry 2", "bsky", 200);
+  addExport(db, "u1", "e3", "https://bsky.app/profile/c.bsky.social/post/3", "Entry 3", "bsky", 200);
+  addExport(db, "u1", "e4", "https://bsky.app/profile/d.bsky.social/post/4", "Entry 4", "bsky", 300);
+
+  const page1Query = historyListQuery(
+    { userId: "u1", tag: null, terms: searchTerms("bluesky") },
+    { pinned: false, cursor: null, limit: 2 }
+  );
+  const page1 = db.prepare(page1Query.sql).all(...page1Query.binds) as { id: string; created_at: number }[];
+  assert.deepEqual(
+    page1.map((row) => row.id),
+    ["e4", "e3"]
+  );
+
+  const nextCursor = parseCursor(cursorFor(page1[1]));
+  assert.deepEqual(nextCursor, { createdAt: 200, id: "e3" });
+
+  const page2Query = historyListQuery(
+    { userId: "u1", tag: null, terms: searchTerms("bluesky") },
+    { pinned: false, cursor: nextCursor, limit: 2 }
+  );
+  const page2 = db.prepare(page2Query.sql).all(...page2Query.binds) as { id: string; created_at: number }[];
+  assert.deepEqual(
+    page2.map((row) => row.id),
+    ["e2", "e1"]
+  );
 });

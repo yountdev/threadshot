@@ -1,6 +1,6 @@
 import type { XPost } from "../types/x";
-import { fetchChecked } from "./apiFetch";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { fetchChecked } from "./apiFetch.ts";
+import { isPoll } from "./pollData.ts";
 
 const isHttpsUrl = (value: unknown) =>
   value === undefined || (typeof value === "string" && value.startsWith("https://"));
@@ -31,21 +31,13 @@ const isXPost = (value: unknown, depth = 0): value is XPost => {
         (item.alt === undefined || typeof item.alt === "string")
     ) &&
     isHttpsUrl(post.card?.image) &&
+    (post.poll === undefined || isPoll(post.poll)) &&
     // The main post, up to three posts above it and a quote of the top one.
     depth < 5 &&
     (post.quoted === undefined || isXPost(post.quoted, depth + 1)) &&
     (post.parent === undefined || isXPost(post.parent, depth + 1))
   );
 };
-
-export const cleanedXPost = (post: XPost): XPost => ({
-  ...post,
-  html: sanitizeHtml(post.html),
-  fullHtml: post.fullHtml && sanitizeHtml(post.fullHtml),
-  communityNote: post.communityNote && sanitizeHtml(post.communityNote),
-  quoted: post.quoted && cleanedXPost(post.quoted),
-  parent: post.parent && cleanedXPost(post.parent),
-});
 
 // A post and its replies, as the Bluesky and Mastodon routes send them.
 export const isXThread = (value: unknown): value is { post: XPost; replies: XPost[] } => {
@@ -60,13 +52,11 @@ export const isXThread = (value: unknown): value is { post: XPost; replies: XPos
 };
 
 export const fetchXPost = async (id: string, signal?: AbortSignal): Promise<XPost> =>
-  cleanedXPost(
-    await fetchChecked(
-      `/api/x?${new URLSearchParams({ id })}`,
-      isXPost,
-      "X sent a post this app can't read.",
-      signal
-    )
+  fetchChecked(
+    `/api/x?${new URLSearchParams({ id })}`,
+    isXPost,
+    "X sent a post this app can't read.",
+    signal
   );
 
 export const fetchXReplies = async (
@@ -78,7 +68,7 @@ export const fetchXReplies = async (
   if (!res.ok || !Array.isArray(body)) {
     throw new Error("Could not load the replies.");
   }
-  return body.filter((reply) => isXPost(reply)).map(cleanedXPost);
+  return body.filter((reply) => isXPost(reply));
 };
 
 // Null when X has no translation for the post.
@@ -95,5 +85,5 @@ export const fetchXTranslation = async (
   if (body.html === null) {
     return null;
   }
-  return { html: sanitizeHtml(body.html), from: typeof body.from === "string" ? body.from : "" };
+  return { html: body.html, from: typeof body.from === "string" ? body.from : "" };
 };

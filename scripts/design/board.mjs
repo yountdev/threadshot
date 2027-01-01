@@ -21,6 +21,7 @@ const TOKENS = [
   { name: "ink", hex: "#0f1419", note: "18.5:1 on white" },
   { name: "ink-2", hex: "#3a444d", note: "10.1:1 on white" },
   { name: "line", hex: "#d3d9df", note: "Hairline & dividers" },
+  { name: "control-border", hex: "#76828d", note: "3.9:1 on white" },
   { name: "canvas", hex: "#e9edf0", note: "Hover & backdrop", bordered: true },
   { name: "accent", hex: "#bf3b0f", note: "5.5:1 on white" },
   { name: "accent-hover", hex: "#a2310c", note: "Primary hover" },
@@ -35,11 +36,13 @@ for (const { name, hex, bordered } of TOKENS) {
   writeFileSync(join(swatchDir, `${name}.svg`), svg);
 }
 
+/** @param {string} rel */
 const fontUri = (rel) => {
   const full = join(root, "node_modules", rel);
   return `data:font/woff2;base64,${readFileSync(full).toString("base64")}`;
 };
 
+/** @param {string} name */
 const logoUri = (name) => {
   const svg = readFileSync(join(root, "design", "logo", "svg", name), "utf8");
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
@@ -67,7 +70,7 @@ h1{font:800 38px/1 Archivo,sans-serif;letter-spacing:-.02em}
 .sub{color:#3a444d;font-size:17px}
 .meta{font:600 13px/1.4 Plex,sans-serif;color:#3a444d;text-align:right;font-variant-numeric:tabular-nums}
 .section-label{font:800 13px/1 Archivo,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#3a444d;margin:28px 0 12px}
-.swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:12px}
+.swatches{display:grid;grid-template-columns:repeat(9,1fr);gap:12px}
 .swatch{border:1px solid #d3d9df;border-radius:6px;overflow:hidden;background:#fff}
 .swatch-fill{height:64px}
 .swatch-fill.bordered{border-bottom:1px solid #d3d9df}
@@ -115,16 +118,16 @@ h1{font:800 38px/1 Archivo,sans-serif;letter-spacing:-.02em}
 .btn-secondary{border:1px solid #0f1419;background:#fff;color:#0f1419}
 .btn-sm{height:34px;padding:0 12px;font-size:13px}
 .btn-text{display:inline-flex;align-items:center;font:600 14px/1 Plex,sans-serif;color:#3a444d;text-decoration:underline;text-underline-offset:3px;padding:0 4px}
-.btn-icon{display:inline-flex;width:40px;height:40px;align-items:center;justify-content:center;border-radius:6px;border:1px solid #d3d9df;background:#fff;color:#0f1419}
-.field{height:40px;border-radius:6px;border:1px solid #d3d9df;background:#fff;padding:0 12px;font:400 14px/40px Plex,sans-serif;color:#3a444d;min-width:240px}
+.btn-icon{display:inline-flex;width:40px;height:40px;align-items:center;justify-content:center;border-radius:6px;border:1px solid #76828d;background:#fff;color:#0f1419}
+.field{height:40px;border-radius:6px;border:1px solid #76828d;background:#fff;padding:0 12px;font:400 14px/40px Plex,sans-serif;color:#3a444d;min-width:240px}
 .link{font:500 14px/1 Plex,sans-serif;color:#bf3b0f;text-decoration:underline;text-underline-offset:3px}
 .chip{display:inline-flex;height:34px;align-items:center;border-radius:6px;border:1px solid #0f1419;padding:0 12px;font:600 13px/1 Plex,sans-serif;background:#fff;color:#0f1419}
 .chip.active{background:#0f1419;color:#fff}
-.tag{display:inline-flex;height:28px;align-items:center;border-radius:6px;border:1px solid #d3d9df;background:#e9edf0;padding:0 9px;font:600 13px/1 Plex,sans-serif;color:#3a444d}
+.tag{display:inline-flex;height:28px;align-items:center;border-radius:6px;border:1px solid #76828d;background:#e9edf0;padding:0 9px;font:600 13px/1 Plex,sans-serif;color:#3a444d}
 .tag.active{border-color:#0f1419;background:#0f1419;color:#fff}
 .switch{width:40px;height:24px;border-radius:999px;padding:3px;display:inline-flex;align-items:center}
 .switch.on{background:#bf3b0f;justify-content:flex-end}
-.switch.off{background:#d3d9df;justify-content:flex-start}
+.switch.off{background:#76828d;justify-content:flex-start}
 .switch i{display:block;width:18px;height:18px;border-radius:999px;background:#fff}
 
 /* Two systems: Export cards (.ap) */
@@ -156,12 +159,12 @@ h1{font:800 38px/1 Archivo,sans-serif;letter-spacing:-.02em}
 <div class="section-label">Color tokens</div>
 <div class="swatches">
   ${TOKENS.map(
-    (t) => `<div class="swatch">
-      <div class="swatch-fill${t.bordered ? " bordered" : ""}" style="background:${t.hex}"></div>
+    (token) => `<div class="swatch">
+      <div class="swatch-fill${token.bordered ? " bordered" : ""}" style="background:${token.hex}"></div>
       <div class="swatch-info">
-        <div class="swatch-name">${t.name}</div>
-        <div class="swatch-hex">${t.hex}</div>
-        <div class="swatch-note">${t.note}</div>
+        <div class="swatch-name">${token.name}</div>
+        <div class="swatch-hex">${token.hex}</div>
+        <div class="swatch-note">${token.note}</div>
       </div>
     </div>`
   ).join("")}
