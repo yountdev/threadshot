@@ -40,7 +40,11 @@
   import { decodeStyle } from "../lib/styleCode";
   import { sanitizeHtml } from "../lib/sanitizeHtml";
   import { thumbnailFromBlob } from "../lib/thumbnail";
-  import { decodeThread, THREAD_FRAGMENT } from "../lib/threadLink";
+  import {
+    clearThreadFragment,
+    decodeThread,
+    THREAD_FRAGMENT,
+  } from "../lib/threadLink";
   import { fetchHnThread, hnItemUrl, shownHnComments, sortedHnComments } from "../lib/hnData";
   import type { HnThread } from "../types/hn";
   import { parseMastodonParam } from "../lib/mastodon";
@@ -175,12 +179,16 @@
       return;
     }
     decodeThread(hash.slice(THREAD_FRAGMENT.length))
-      .then((thread) => {
+      .then(({ data: thread, users }) => {
+        receivedIcons = users;
         received = thread;
       })
       .catch(() => {
         errorMessage = "That link did not contain a Reddit thread this app can read.";
         isLoading = false;
+      })
+      .finally(() => {
+        clearThreadFragment(hash);
       });
   });
 
