@@ -46,6 +46,21 @@ export default defineConfig({
     shikiConfig: {
       // Matches the dark blocks that Shiki used by default before.
       theme: "github-dark",
+      transformers: [
+        {
+          pre(node) {
+            node.properties.tabindex = "0";
+            node.properties.role = "region";
+            node.properties["aria-label"] = "Code example";
+          },
+          span(node) {
+            // Lift github-dark comment tokens (#6a737d, 3.04:1 on #24292e) to 5.34:1 for WCAG AA.
+            if (typeof node.properties.style === "string") {
+              node.properties.style = node.properties.style.replace(/#6a737d/gi, "#959da5");
+            }
+          },
+        },
+      ],
     },
   },
   vite: {

@@ -22,6 +22,7 @@
   --color-ink: #0f1419;
   --color-ink-2: #3a444d;
   --color-line: #d3d9df;
+  --color-control-border: #76828d;
   --color-canvas: #e9edf0;
   --color-accent: #bf3b0f;
   --color-accent-hover: #a2310c;
@@ -181,7 +182,7 @@
 
   /* A tag on a history entry, and the tag filters above the list. */
   .tag-chip {
-    @apply inline-flex h-7 max-w-48 items-center gap-1 rounded-ui border border-line bg-canvas px-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:border-ink hover:text-ink pointer-coarse:h-9;
+    @apply inline-flex h-7 max-w-48 items-center gap-1 rounded-ui border border-control-border bg-canvas px-2 text-sm font-semibold text-ink-2 transition-colors duration-150 hover:border-ink hover:text-ink pointer-coarse:h-9;
   }
 
   /* A row in a small dropdown, like a history entry's link menu. */
@@ -226,7 +227,7 @@
   }
 
   .field {
-    @apply h-11 rounded-ui border border-line bg-white px-3 text-base text-ink transition-colors duration-150;
+    @apply h-11 rounded-ui border border-control-border bg-white px-3 text-base text-ink transition-colors duration-150;
     @apply hover:border-ink-2 focus-visible:border-ink focus-visible:outline-offset-0;
   }
 
@@ -294,10 +295,11 @@
 
   .guide :where(:not(pre) > code) {
     @apply rounded-ui bg-canvas px-1;
+    overflow-wrap: anywhere;
   }
 
   .guide :where(pre) {
-    @apply mt-3 overflow-x-auto rounded-ui border border-line p-3 text-sm;
+    @apply mt-3 max-w-full overflow-x-auto rounded-ui border border-line p-3 text-sm;
   }
 
   .guide :where(li > pre) {
@@ -314,11 +316,11 @@
 
   /* Docs: guide list beside the guide on wide screens, under it on phones. */
   .docs-page {
-    @apply mx-auto grid max-w-[1280px] gap-4 px-4 py-6 md:grid-cols-[13rem_minmax(0,42rem)] md:gap-16 md:py-16 lg:px-8;
+    @apply mx-auto grid max-w-[1280px] grid-cols-1 gap-4 px-4 py-6 md:grid-cols-[13rem_minmax(0,42rem)] md:gap-16 md:py-16 lg:px-8;
   }
 
   .docs-nav {
-    @apply flex flex-col gap-3 md:sticky md:top-8 md:self-start;
+    @apply flex min-w-0 flex-col gap-3 md:sticky md:top-8 md:self-start;
   }
 
   .docs-back {
@@ -342,7 +344,7 @@
   }
 
   .docs-guide {
-    @apply mx-0 max-w-none p-0 lg:p-0;
+    @apply mx-0 min-w-0 max-w-none p-0 lg:p-0;
     counter-reset: step;
   }
 
